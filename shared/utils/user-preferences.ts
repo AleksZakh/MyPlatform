@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { homeBackgroundSchema } from './home-background-schema';
+// SPACE_HOME_BACKGROUND_SETTINGS_V1
 const recentNames = z.array(z.string().min(1)).max(50);
 const labRecentSchema = z.object({
   plp: recentNames.optional(), object: recentNames.optional(), location: recentNames.optional(),
@@ -10,6 +12,7 @@ export const displaySchema = z.object({
   textSize: z.enum(['normal', 'large', 'largest']).default('normal'),
   density: z.enum(['compact', 'comfortable']).default('compact'),
   expandedForms: z.boolean().default(false),
+  homeBackground: homeBackgroundSchema.default(() => homeBackgroundSchema.parse({})),
 }).strict();
 export const notificationsSchema = z.object({
   information: z.boolean().default(true), success: z.boolean().default(true),
@@ -22,7 +25,7 @@ export const preferencesSchema = z.object({
   labTable: tableSchema.default(null),
   labRecent: labRecentSchema.default(() => ({})),
 }).strict();
-export const preferencesPatchSchema = z.object({ display: displaySchema.optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
+export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional() }).optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
 export type UserPreferences = z.infer<typeof preferencesSchema>;
 export function defaultPreferences(): UserPreferences { return preferencesSchema.parse({}); }
 export function normalizePreferences(value: unknown): UserPreferences {
@@ -32,4 +35,15 @@ export function normalizePreferences(value: unknown): UserPreferences {
 export function allowNotification(settings: UserPreferences['notifications'], color?: string) {
   if (color === 'error' || color === 'warning') return true;
   return color === 'success' ? settings.success : settings.information;
+}
+
+/** Keep saved background settings when an older client omits the new field. */
+export function mergePreferencesPatch(current: UserPreferences, patch: z.infer<typeof preferencesPatchSchema>): UserPreferences {
+  return {
+    ...current,
+    ...patch,
+    display: patch.display
+      ? { ...patch.display, homeBackground: patch.display.homeBackground ?? current.display.homeBackground }
+      : current.display,
+  };
 }

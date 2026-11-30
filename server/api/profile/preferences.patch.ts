@@ -1,6 +1,6 @@
 import { getAccessActor } from '../../services/access-control.service';
 import { prisma } from '../../utils/prisma';
-import { normalizePreferences, preferencesPatchSchema } from '../../../shared/utils/user-preferences';
+import { normalizePreferences, preferencesPatchSchema, mergePreferencesPatch } from '../../../shared/utils/user-preferences';
 export default defineEventHandler(async event => {
   setHeader(event, 'Cache-Control', 'no-store');
   if (event.context.externalSessionRevoked) throw createError({ statusCode: 401 });
@@ -14,7 +14,8 @@ export default defineEventHandler(async event => {
     const actor = await tx.user.findUnique({ where: { id: user.id }, select: { status: true } });
     if (actor?.status !== 'ACTIVE') throw createError({ statusCode: 403 });
     const row = await tx.userPreference.findUnique({ where: { userId: user.id } });
-    const data = { ...normalizePreferences(row?.data), ...parsed.data };
+    // SPACE_HOME_BACKGROUND_SETTINGS_V1
+    const data = mergePreferencesPatch(normalizePreferences(row?.data), parsed.data);
     await tx.userPreference.upsert({ where: { userId: user.id }, create: { userId: user.id, data }, update: { data } });
     return data;
   }, {

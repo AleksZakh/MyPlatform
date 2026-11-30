@@ -2,7 +2,11 @@
   <div class="space-home-slideshow">
     <div
       class="space-home-slideshow__media"
-      :class="{ 'space-home-slideshow__media--reduced': reducedMotion }"
+      :class="{
+        'space-home-slideshow__media--reduced': !canAnimate,
+        'space-home-slideshow__media--zoom': zoomEnabled,
+      }"
+      :style="{ '--space-home-slide-duration': `${settings.intervalSeconds}s` }"
       aria-hidden="true"
     >
       <div
@@ -26,84 +30,71 @@
 </template>
 
 <script setup lang="ts">
-const slides = [
-  {
-    src: '/images/home-slideshow/slide-blueprint.webp',
-    position: 'right center',
-  },
-  {
-    src: '/images/home-slideshow/slide-campus.webp',
-    position: 'center center',
-  },
-  {
-    src: '/images/home-slideshow/slide-corporate.webp',
-    position: 'center center',
-  },
-  {
-    src: '/images/home-slideshow/slide-infrastructure.webp',
-    position: 'center center',
-  },
-  {
-    src: '/images/home-slideshow/slide-laboratory.webp',
-    position: 'center center',
-  },
-] as const
+import {
+  HOME_BACKGROUND_SLIDES, defaultHomeBackground, homeBackgroundIndex,
+  animateHomeBackground, rotateHomeBackground, nextHomeBackgroundIndex,
+} from '~~/shared/utils/home-background';
 
-const currentIndex = ref(0)
-const reducedMotion = ref(false)
-let intervalId: ReturnType<typeof window.setInterval> | null = null
-let mediaQuery: MediaQueryList | null = null
-let removeListener: (() => void) | null = null
+const slides = HOME_BACKGROUND_SLIDES;
+const { preferences } = useUserPreferences();
+const settings = computed(() => preferences.value.display.homeBackground ?? defaultHomeBackground());
+const highContrast = computed(() => preferences.value.display.contrast === 'high');
+const currentIndex = ref(homeBackgroundIndex(settings.value.fixedSlide));
+// Avoid an initial animated transition before the system preference is known.
+const reducedMotion = ref(true);
+const canAnimate = computed(() => animateHomeBackground(settings.value.animation, reducedMotion.value));
+const zoomEnabled = computed(() => settings.value.enabled && settings.value.zoom && canAnimate.value);
+let intervalId: ReturnType<typeof window.setInterval> | null = null;
+let removeMotionListener: (() => void) | undefined;
+let stopSettingsWatch: (() => void) | undefined;
 
-const startRotation = () => {
-  stopRotation()
-  if (reducedMotion.value || slides.length <= 1) {
-    return
+function stopRotation() {
+  if (intervalId !== null) {
+    window.clearInterval(intervalId);
+    intervalId = null;
   }
-  intervalId = window.setInterval(() => {
-    currentIndex.value = (currentIndex.value + 1) % slides.length
-  }, 9000)
 }
 
-const stopRotation = () => {
-  if (intervalId !== null) {
-    window.clearInterval(intervalId)
-    intervalId = null
-  }
+function startRotation() {
+  stopRotation();
+  if (!rotateHomeBackground(settings.value, highContrast.value, document.hidden)) return;
+  intervalId = window.setInterval(() => {
+    if (!rotateHomeBackground(settings.value, highContrast.value, document.hidden)) return;
+    currentIndex.value = nextHomeBackgroundIndex(currentIndex.value, slides.length, settings.value.order);
+  }, settings.value.intervalSeconds * 1000);
 }
 
 onMounted(() => {
-  mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const applyPreference = (matches: boolean) => {
-    reducedMotion.value = matches
-    if (matches) {
-      currentIndex.value = 0
-    }
-    startRotation()
-  }
-
-  applyPreference(mediaQuery.matches)
-
-  const handler = (event: MediaQueryListEvent) => {
-    applyPreference(event.matches)
-  }
-
+  const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  reducedMotion.value = mediaQuery.matches;
+  const handler = (event: MediaQueryListEvent) => { reducedMotion.value = event.matches; };
   if (typeof mediaQuery.addEventListener === 'function') {
-    mediaQuery.addEventListener('change', handler)
-    removeListener = () => mediaQuery?.removeEventListener('change', handler)
-  } else if (typeof mediaQuery.addListener === 'function') {
-    mediaQuery.addListener(handler)
-    removeListener = () => mediaQuery?.removeListener(handler)
+    mediaQuery.addEventListener('change', handler);
+    removeMotionListener = () => mediaQuery.removeEventListener('change', handler);
+  } else {
+    mediaQuery.addListener(handler);
+    removeMotionListener = () => mediaQuery.removeListener(handler);
   }
-})
+  // Reconfigure on a saved profile update or account switch, but not on unrelated preference edits.
+  stopSettingsWatch = watch([
+    () => settings.value.enabled, () => settings.value.intervalSeconds,
+    () => settings.value.order, () => settings.value.fixedSlide, highContrast,
+  ], () => {
+    currentIndex.value = homeBackgroundIndex(settings.value.fixedSlide);
+    startRotation();
+  }, { immediate: true });
+  document.addEventListener('visibilitychange', startRotation);
+});
 
 onBeforeUnmount(() => {
-  stopRotation()
-  removeListener?.()
-})
+  stopRotation();
+  stopSettingsWatch?.();
+  removeMotionListener?.();
+  document.removeEventListener('visibilitychange', startRotation);
+});
 </script>
 
-<style scoped>
+<style>
 .space-home-slideshow {
   position: relative;
   min-width: 0;
@@ -125,14 +116,21 @@ onBeforeUnmount(() => {
   background-repeat: no-repeat;
   background-size: cover;
   opacity: 0;
-  transition: opacity 1600ms ease-in-out, transform 9000ms linear;
-  transform: scale(1.02);
-  will-change: opacity, transform;
+  transition: opacity 3000ms ease-in-out;
+  transform: none;
 }
 
 .space-home-slideshow__slide--active {
   opacity: 1;
-  transform: scale(1.06);
+}
+
+.space-home-slideshow__media--zoom .space-home-slideshow__slide {
+  transition: opacity 3000ms ease-in-out, transform var(--space-home-slide-duration, 30s) linear;
+  transform: scale(1);
+}
+
+.space-home-slideshow__media--zoom .space-home-slideshow__slide--active {
+  transform: scale(1.03);
 }
 
 .space-home-slideshow__media--reduced .space-home-slideshow__slide {
@@ -155,23 +153,24 @@ onBeforeUnmount(() => {
   display: none;
 }
 
-:global(html.dark:not([data-space-contrast="high"])) .space-home-slideshow {
+html.dark:not([data-space-contrast="high"]) .space-home-slideshow {
   background: #2b3946;
 }
 
-:global(html.dark:not([data-space-contrast="high"])) .space-home-slideshow__overlay--light {
+html.dark:not([data-space-contrast="high"]) .space-home-slideshow__overlay--light {
   display: none;
 }
 
-:global(html.dark:not([data-space-contrast="high"])) .space-home-slideshow__overlay--dark {
+html.dark:not([data-space-contrast="high"]) .space-home-slideshow__overlay--dark {
   display: block;
   background:
     linear-gradient(90deg, rgba(38, 51, 63, 0.94) 0%, rgba(38, 51, 63, 0.88) 28%, rgba(38, 51, 63, 0.76) 48%, rgba(38, 51, 63, 0.50) 72%, rgba(38, 51, 63, 0.28) 100%),
     linear-gradient(180deg, rgba(27, 38, 49, 0.22) 0%, rgba(27, 38, 49, 0.38) 100%);
 }
 
-:global(html[data-space-contrast="high"]) .space-home-slideshow__media,
-:global(html[data-space-contrast="high"]) .space-home-slideshow__overlay {
+html[data-space-contrast="high"] .space-home-slideshow { background: transparent; }
+html[data-space-contrast="high"] .space-home-slideshow__media,
+html[data-space-contrast="high"] .space-home-slideshow__overlay {
   display: none;
 }
 
@@ -191,13 +190,14 @@ onBeforeUnmount(() => {
       linear-gradient(180deg, rgba(244, 247, 250, 0.95) 0%, rgba(244, 247, 250, 0.86) 38%, rgba(244, 247, 250, 0.68) 72%, rgba(244, 247, 250, 0.50) 100%);
   }
 
-  :global(html.dark:not([data-space-contrast="high"])) .space-home-slideshow__overlay--dark {
+  html.dark:not([data-space-contrast="high"]) .space-home-slideshow__overlay--dark {
     background:
       linear-gradient(180deg, rgba(38, 51, 63, 0.93) 0%, rgba(38, 51, 63, 0.84) 42%, rgba(38, 51, 63, 0.66) 74%, rgba(38, 51, 63, 0.48) 100%);
   }
 }
 
 @media print {
+  .space-home-slideshow, html.dark:not([data-space-contrast="high"]) .space-home-slideshow { background: none; }
   .space-home-slideshow__media {
     display: none;
   }

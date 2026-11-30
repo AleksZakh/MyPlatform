@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HomeBackgroundSettings from '~/components/profile/HomeBackgroundSettings.vue';
 import { useProfileSettings } from '~/composables/useProfileSettings';
 
 definePageMeta({ public: false });
@@ -101,6 +102,8 @@ async function sendTestEmail() {
             <label class="profile-checkbox"><input v-model="draft.display.expandedForms" type="checkbox"> Разворачивать формы реестра на всю область браузера</label>
             <p class="profile-hint">Повышенный контраст использует светлую палитру независимо от выбранной темы.</p>
             <div><UButton type="button" variant="outline" color="neutral" @click="draft.display = { ...draft.display, contrast: 'high', textSize: 'large', density: 'comfortable' }">Повышенная читаемость</UButton></div>
+            <!-- SPACE_HOME_BACKGROUND_SETTINGS_V1 -->
+            <HomeBackgroundSettings v-model="draft.display.homeBackground" :high-contrast="draft.display.contrast === 'high'" />
           </fieldset>
           <p v-if="error" role="alert" class="profile-error">{{ error }}</p>
           <p v-if="notice" role="status" class="profile-feedback">{{ notice }}</p>
