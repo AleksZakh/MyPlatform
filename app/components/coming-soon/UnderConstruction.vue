@@ -1,5 +1,34 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import type { BoardSize } from '~/lib/coming-soon/pairs.mjs';
 import PairGame from './PairGame.vue';
+
+const route = useRoute();
+let openedPath: string | undefined;
+const auditUnavailable = ref(false);
+
+async function recordEvent(kind: 'visit' | 'game_start', size?: BoardSize) {
+  if (!openedPath) return;
+  try {
+    await $fetch('/api/coming-soon/events', {
+      method: 'POST', headers: { 'x-space-work': '1' },
+      body: kind === 'visit' ? { kind, path: openedPath } : { kind, path: openedPath, size },
+      retry: 0, keepalive: true,
+    });
+  } catch {
+    auditUnavailable.value = true;
+    console.warn('[coming-soon] Не удалось зарегистрировать событие.');
+  }
+}
+
+onMounted(() => {
+  // Only on a real browser mount; no SSR or timer events.
+  openedPath = route.path.replace(/\/+$/, '') || '/';
+  void recordEvent('visit');
+});
+function recordGameStart(size: BoardSize) {
+  void recordEvent('game_start', size);
+}
 
 const props = defineProps<{ section: string }>();
 useHead({ title: () => `${props.section} — в разработке · Space` });
@@ -39,9 +68,10 @@ useHead({ title: () => `${props.section} — в разработке · Space` }
           </div>
           <div class="cs-hero-footer"><span>Space</span><span>Корпоративный портал</span></div>
         </article>
-        <PairGame />
+        <PairGame @start="recordGameStart" />
       </div>
-      <p class="cs-note"><UIcon name="i-lucide-info" aria-hidden="true" /> Игра работает в браузере, не требует подключения к игровому серверу и не сохраняет результаты.</p>
+      <p class="cs-note"><UIcon name="i-lucide-info" aria-hidden="true" /> Игра работает в браузере. Открытие раздела и запуск игры регистрируются в журнале событий Space. Ходы и результаты игры не сохраняются.</p>
+      <p v-if="auditUnavailable" class="cs-note" role="status">Не удалось зарегистрировать одно из событий. Журнал временно недоступен.</p>
     </div>
   </section>
 </template>

@@ -6,6 +6,7 @@ import {
   type BoardSize, type PairRound,
 } from '~/lib/coming-soon/pairs.mjs';
 
+const emit = defineEmits<{ start: [size: BoardSize] }>();
 const size = ref<BoardSize>(4);
 const round = shallowRef<PairRound | null>(null);
 const clock = ref(0);
@@ -46,6 +47,7 @@ function start() {
   clock.value = Date.now();
   round.value = newRound(size.value, clock.value);
   timer = setInterval(tick, 150);
+  emit('start', round.value.size);
 }
 function selectSize(value: BoardSize) {
   if (value === size.value) return;

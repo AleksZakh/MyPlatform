@@ -1209,6 +1209,8 @@ const actionLabel =
     const labels:
       Record<string, string> = {
 
+        'PLACEHOLDER_VIEW': 'Открытие страницы-заглушки',
+        'GAME_START': 'Запуск игры «Пары»',
         APPLY: 'Применение набора работ',
         ARCHIVE: 'Архивирование',
         RESTORE: 'Восстановление',
@@ -1368,6 +1370,7 @@ const resourceLabel =
     const labels:
       Record<string, string> = {
 
+        'system.coming-soon': 'Незавершённые разделы Space',
         'upts.objects': 'УПТС — объекты и работы',
         'upts.documents': 'УПТС — документы',
         'upts.exports': 'УПТС — выгрузки',
