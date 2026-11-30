@@ -1781,6 +1781,7 @@ model UptsProjectObject {
   @@map("upts_project_objects")
 }
 model UptsContract {
+  bitrixRecords UptsBitrixRecord[]
   storageFolder String? @unique @db.VarChar(240)
   createdAt DateTime? @default(now())
   deletedAt DateTime?
@@ -2055,4 +2056,354 @@ model DiagnosticWorklogFile {
   actorId Int
   rows Json
   @@map("diagnostic_worklog_files")
+}
+
+// Bitrix import: several original deals may later point to one merged UPTS object.
+model UptsBitrixRecord {
+  id Int @id @default(autoincrement())
+  sourcePortal String @db.VarChar(250)
+  entityType String @db.VarChar(40)
+  externalId String @db.VarChar(100)
+  contractId Int
+  contract UptsContract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  cadastralKey String? @db.Text
+  sourceHash String @db.VarChar(64)
+  rawValues Json
+  documentLinks Json
+  importedAt DateTime @default(now())
+  importedBy Int
+  /// Воронка#1
+  field002 String? @db.Text
+  /// Повторная сделка#1
+  field003 String? @db.Text
+  /// Повторное обращение#1
+  field004 String? @db.Text
+  /// Стадия сделки#1
+  field005 String? @db.Text
+  /// Контакт#1
+  field006 String? @db.Text
+  /// Наблюдатели#1
+  field008 String? @db.Text
+  /// Вероятность#1
+  field009 String? @db.Text
+  /// Статус оплаты#1
+  field010 String? @db.Text
+  /// Статус доставки#1
+  field011 String? @db.Text
+  /// Ответственный#1
+  field012 String? @db.Text
+  /// Привязка#1
+  field013 String? @db.Text
+  /// Тип#1
+  field015 String? @db.Text
+  /// Источник#1
+  field016 String? @db.Text
+  /// Дополнительно об источнике#1
+  field017 String? @db.Text
+  /// Валюта#1
+  field019 String? @db.Text
+  /// Сделка закрыта#1
+  field020 String? @db.Text
+  /// Кем создана#1
+  field022 String? @db.Text
+  /// Дата изменения#1
+  field023 String? @db.Text
+  /// Кем изменена#1
+  field024 String? @db.Text
+  /// Товар#1
+  field027 String? @db.Text
+  /// Цена#1
+  field028 String? @db.Text
+  /// Количество#1
+  field029 String? @db.Text
+  /// Комментарий#1
+  field030 String? @db.Text
+  /// Дата события#1
+  field031 String? @db.Text
+  /// Тип события#1
+  field032 String? @db.Text
+  /// Описание события#1
+  field033 String? @db.Text
+  /// Создана CRM-формой#1
+  field034 String? @db.Text
+  /// Путь клиента#1
+  field035 String? @db.Text
+  /// UTM Source#1
+  field036 String? @db.Text
+  /// UTM Medium#1
+  field037 String? @db.Text
+  /// UTM Campaign#1
+  field038 String? @db.Text
+  /// UTM Content#1
+  field039 String? @db.Text
+  /// UTM Term#1
+  field040 String? @db.Text
+  /// Номер лицевого счета для привязки к транспондеру#1
+  field041 String? @db.Text
+  /// Номер заказа в ИМ#1
+  field042 String? @db.Text
+  /// Лицевой счет#1
+  field043 String? @db.Text
+  /// ЭСРП#1
+  field044 String? @db.Text
+  /// Дата подключения#1
+  field045 String? @db.Text
+  /// Баланс#1
+  field046 String? @db.Text
+  /// Дата отключения#1
+  field047 String? @db.Text
+  /// Статус оплаты услуги#1
+  field048 String? @db.Text
+  /// Выкупная стоимость#1
+  field049 String? @db.Text
+  /// ЛС откуда#1
+  field050 String? @db.Text
+  /// ЛС куда#1
+  field051 String? @db.Text
+  /// Дата переноса#1
+  field052 String? @db.Text
+  /// Дата блокировки #1
+  field053 String? @db.Text
+  /// Допник#1
+  field054 String? @db.Text
+  /// № оферты#1
+  field055 String? @db.Text
+  /// Дата оферты#1
+  field056 String? @db.Text
+  /// old Площадь образованного ОН, кв.м#1
+  field064 String? @db.Text
+  /// Площадь ЗУ в ПО, кв. м#1
+  field065 String? @db.Text
+  /// № распоряжения об изъятии#1
+  field067 String? @db.Text
+  /// Дата распоряжения об изъятии#1
+  field068 String? @db.Text
+  /// Дата отправки распоряжения об изъятии правообладателю#1
+  field069 String? @db.Text
+  /// Дата получения оферты правообладателем#1
+  field070 String? @db.Text
+  /// Дата отправки Почтой России#1
+  field071 String? @db.Text
+  /// Дата получения по почте#1
+  field072 String? @db.Text
+  /// Дата истечения 45-дневного срока#1
+  field073 String? @db.Text
+  /// № иска#1
+  field074 String? @db.Text
+  /// Дата подачи иска#1
+  field075 String? @db.Text
+  /// Дата фактического подписания соглашения или вступления в силу решения суда#1
+  field076 String? @db.Text
+  /// Дата оплаты#1
+  field077 String? @db.Text
+  /// Дата регистрации права / договора#1
+  field078 String? @db.Text
+  /// Дата передачи экз. правообладателю#1
+  field079 String? @db.Text
+  /// Ответственный  ЮД#1
+  field080 String? @db.Text
+  /// СУД#1
+  field081 String? @db.Text
+  /// № дела#1
+  field082 String? @db.Text
+  /// Сумма компенсации ИТОГО (по решению суда)#1
+  field083 String? @db.Text
+  /// Сумма компенсации, руб#1
+  field084 String? @db.Text
+  /// Номер регистрации#1
+  field085 String? @db.Text
+  /// Входящий кадастровый номер (только для ЕЗ)#1
+  field086 String? @db.Text
+  /// Дата КУ#1
+  field090 String? @db.Text
+  /// Кадастровый номер образованного ЗУ#1
+  field091 String? @db.Text
+  /// № заявления в ФДА (аренда)#1
+  field092 String? @db.Text
+  /// Дата заявления в ФДА (аренда)#1
+  field093 String? @db.Text
+  /// № распоряжения об аренде#1
+  field094 String? @db.Text
+  /// Дата распоряжения об аренде#1
+  field095 String? @db.Text
+  /// № договора аренды#1
+  field096 String? @db.Text
+  /// Дата договора аренды#1
+  field097 String? @db.Text
+  /// № акта передачи ЗУ#1
+  field098 String? @db.Text
+  /// Дата акта передачи ЗУ подрядчику#1
+  field099 String? @db.Text
+  /// Дата подготовки схемы-описания границ публичного сервитута#1
+  field100 String? @db.Text
+  /// № распоряжения об установлении сервитута#1
+  field101 String? @db.Text
+  /// Дата распоряжения об установлении сервитута#1
+  field102 String? @db.Text
+  /// Дата направления ходатайств на публ.сервитут в ГК#1
+  field103 String? @db.Text
+  /// Дата направления в Росреестр#1
+  field104 String? @db.Text
+  /// Дата направления схем на заверение в ФДА#1
+  field105 String? @db.Text
+  /// Дата заверения XML-схемы#1
+  field106 String? @db.Text
+  /// Дата отправки XML-схемы Заказчику#1
+  field107 String? @db.Text
+  /// Дата направления ЗОУИТ в Росреестр#1
+  field108 String? @db.Text
+  /// Дата внесения ЗОУИТ в ГКН#1
+  field109 String? @db.Text
+  /// Кадастровый (инвентарный) номер ОКС расположенного на  исх. ЗУ#1
+  field110 String? @db.Text
+  /// Срок исполнения соглашения#1
+  field111 String? @db.Text
+  /// № СКП#1
+  field112 String? @db.Text
+  /// Дата СКП#1
+  field113 String? @db.Text
+  /// Наименование ОКС#1
+  field114 String? @db.Text
+  /// Распоряжение об изъятии#1
+  field115 String? @db.Text
+  /// Выписка из ЕГРН#1
+  field116 String? @db.Text
+  /// Адрес для корреспонденции#1
+  field119 String? @db.Text
+  /// Изъят Да/Нет#1
+  field120 String? @db.Text
+  /// № согласия на образование ЗУ#1
+  field121 String? @db.Text
+  /// Дата согласия#1
+  field122 String? @db.Text
+  /// № обращения за согласием на раздел#1
+  field123 String? @db.Text
+  /// Дата обращения за согласием на раздел#1
+  field124 String? @db.Text
+  /// Номер заявления в ФДА на публ. сервитут#1
+  field125 String? @db.Text
+  /// Дата заявления в ФДА на публ. сервитут#1
+  field126 String? @db.Text
+  /// Дата направления МП, ОМГ, ЗКИ заказчику#1
+  field127 String? @db.Text
+  /// № ЗОУИТ#1
+  field128 String? @db.Text
+  /// Дата заключения КИ#1
+  field129 String? @db.Text
+  /// № Вх. ФДА Публ. Сервитут#1
+  field130 String? @db.Text
+  /// Дата Вх. ФДА Публ. Сервитут#1
+  field131 String? @db.Text
+  /// № Распоряжения ФДА (Придорожка)#1
+  field134 String? @db.Text
+  /// Дата Распоряжения ФДА (Придорожка)#1
+  field135 String? @db.Text
+  /// Дата в ГК (Придорожка)#1
+  field136 String? @db.Text
+  /// Дата в ФДА (Придорожка)#1
+  field137 String? @db.Text
+  /// № Акта приемки работ#1
+  field138 String? @db.Text
+  /// Дата акта приемки#1
+  field139 String? @db.Text
+  /// ВРИold#1
+  field140 String? @db.Text
+  /// Дата подготовки Схемы на КПТ ЗУ#1
+  field141 String? @db.Text
+  /// Дата направления Схемы на КПТ в ФДА#1
+  field142 String? @db.Text
+  /// Дата утверждения Схемы на КПТ#1
+  field143 String? @db.Text
+  /// № Распоряжения об утверждении Схемы на КПТ ЗУ#1
+  field144 String? @db.Text
+  /// Вид работ по договору#1
+  field145 String? @db.Text
+  /// Процедура#1
+  field146 String? @db.Text
+  /// Кадастровый инженер (Схема КПТ)#1
+  field147 String? @db.Text
+  /// Схема КПТ#1
+  field148 String? @db.Text
+  /// Распоряжение об утверждении Схемы на КПТ#1
+  field149 String? @db.Text
+  /// sig Распоряжение об утверждении Схемы на КПТ / Сервитута#1
+  field150 String? @db.Text
+  /// XML-схема ЭЦП#1
+  field151 String? @db.Text
+  /// ВРИ#1
+  field152 String? @db.Text
+  /// XML-схема#1
+  field153 String? @db.Text
+  /// Тестовый список#1
+  field154 String? @db.Text
+  /// ЗКИ#1
+  field155 String? @db.Text
+  /// Дата ЗКИ#1
+  field156 String? @db.Text
+  /// Дата подготовки ОМГ#1
+  field157 String? @db.Text
+  /// Кадастровый инженер (ЗКИ)#1
+  field158 String? @db.Text
+  /// Кадастровый инженер (ОМГ)#1
+  field159 String? @db.Text
+  /// Кадастровый инженер (ПМТ)#1
+  field160 String? @db.Text
+  /// Ссылка на объекты#1
+  field161 String? @db.Text
+  /// Кадастровый инженер (Инв.)#1
+  field162 String? @db.Text
+  /// Дата подготовки отчёта по инвентаризации#1
+  field163 String? @db.Text
+  /// КН исх. зем. уч.#1
+  field164 String? @db.Text
+  /// Проблемный вопрос#1
+  field165 String? @db.Text
+  /// Что именно нужно решить#1
+  field166 String? @db.Text
+  /// ТП - Проблемный вопрос#1
+  field167 String? @db.Text
+  /// ТП - Что именно нужно решить#1
+  field168 String? @db.Text
+  /// ИНН#1
+  field169 String? @db.Text
+  /// Исходная #1
+  field170 String? @db.Text
+  /// Кадастровый инженер (Рег.прав)#1
+  field171 String? @db.Text
+  /// Кадастровый номер ОКС#1
+  field172 String? @db.Text
+  /// Номер заявки ТП LMS#1
+  field173 String? @db.Text
+  /// Исполнитель по заявке#1
+  field174 String? @db.Text
+  /// Комментарий#2
+  field175 String? @db.Text
+  /// GUID#1
+  field176 String? @db.Text
+  /// Дата GUID#1
+  field177 String? @db.Text
+  /// Категория земель образованного земельного участка#1
+  field179 String? @db.Text
+  /// Площадь образованного ОН#1
+  field181 String? @db.Text
+  /// Выписка ЕГРН#1
+  field184 String? @db.Text
+  /// сотрудники ЦПиО#1
+  field185 String? @db.Text
+  /// Услуги#1
+  field186 String? @db.Text
+  /// Заявки#1
+  field187 String? @db.Text
+  /// Акт выполненных работ#1
+  field188 String? @db.Text
+  /// Последняя активность#1
+  field189 String? @db.Text
+  /// Выполнение по стадиям#1
+  field190 String? @db.Text
+  /// Сделка интернет-магазина#1
+  field191 String? @db.Text
+  @@unique([sourcePortal, entityType, externalId])
+  @@index([contractId])
+  @@index([cadastralKey])
+  @@map("upts_bitrix_records")
 }

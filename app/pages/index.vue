@@ -12,7 +12,7 @@
 </template> -->
 
 <template>
-  <div class="space-home-background">
+  <HomeBackgroundSlideshow>
     <div class="max-w-7xl mx-full p-8">
       <!-- Секция отделов -->
       <section class="space-y-6">
@@ -57,7 +57,7 @@
       </section>
       <LibraryHomeTile />
     </div>
-  </div>
+  </HomeBackgroundSlideshow>
 </template>
 
 <style scoped>
@@ -95,41 +95,3 @@ const userStore = useUserStore();
 const { data: departments, pending } = await useFetch('/api/departments');
 </script>
 
-<style>
-/* SPACE_HOME_BACKGROUND_V1: decorative background on the homepage only. */
-.space-home-background {
-  min-width: 0;
-  min-height: 100%;
-  box-sizing: border-box;
-  background-color: #f4f7fa;
-  background-image: url('/images/space-home-infrastructure-light.webp');
-  background-repeat: no-repeat;
-  background-position: right bottom;
-  background-size: cover;
-}
-
-html.dark:not([data-space-contrast="high"]) .space-home-background {
-  background-color: #2a3a48;
-  background-image: url('/images/space-home-infrastructure-dark.webp');
-}
-
-/* Preserve the existing accessibility palette. */
-html[data-space-contrast="high"] .space-home-background {
-  background-color: transparent;
-  background-image: none;
-}
-
-/* Keep the artwork unobtrusive when the cards stack on narrow screens. */
-@media (max-width: 767px) {
-  .space-home-background {
-    background-size: 100% auto;
-  }
-}
-
-@media print {
-  .space-home-background,
-  html.dark:not([data-space-contrast="high"]) .space-home-background {
-    background: none;
-  }
-}
-</style>
