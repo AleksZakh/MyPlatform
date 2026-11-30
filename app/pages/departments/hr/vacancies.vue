@@ -1,7 +1,8 @@
+<!-- SPACE-COMING-SOON: replace this wrapper when the section is implemented. -->
+<script setup lang="ts">
+import UnderConstruction from '~/components/coming-soon/UnderConstruction.vue';
+</script>
+
 <template>
-  <div></div>
+  <UnderConstruction section="Отдел кадров — Вакансии" />
 </template>
-
-<script setup lang="ts"></script>
-
-<style lang="stylus" scoped></style>
