@@ -4,7 +4,7 @@
   <UModal
     :close="{ onClick: () => emit('close') }"
     class="custom-modal"
-    :ui="{ content: 'h-fit' }"
+    :ui="{ content: 'space-lab-table-modal h-fit' }"
   >
     <template #header>
       <div class="flex items-center gap-3">

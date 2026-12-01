@@ -1,0 +1,228 @@
+/* SPACE_MODAL_STANDARD_V1
+ * Common window chrome, using the ODIS ContractEditor / TripEditor palette.
+ * The selectors address window shells and their own chrome only, not arbitrary
+ * headers/footers, cards, tabs, tables, document previews or popovers.
+ * The separate high-contrast and print modes retain their existing styling.
+ */
+@media screen {
+  :root {
+    --space-window-body: #fff;
+    --space-window-chrome: #e8e8ea;
+    --space-window-panel: #f2f5f8;
+    --space-window-line: #c7d3df;
+    --space-window-text: #253647;
+    --space-window-muted: #52657a;
+    --space-window-field: #fff;
+    --space-window-hover: #edf4fa;
+    --space-window-selection: #dcebf6;
+    --space-window-own: #dcebf6;
+    --space-window-peer: #edf1f5;
+    --space-window-close-bg: #d7dce2;
+    --space-window-close-hover: #c3d2df;
+    --space-window-close-text: #253647;
+  }
+  html.dark:not([data-space-contrast="high"]) {
+    --space-window-body: #293b4a;
+    --space-window-chrome: #465765;
+    --space-window-panel: #344757;
+    --space-window-line: #61778b;
+    --space-window-text: #edf3f8;
+    --space-window-muted: #bac9d6;
+    --space-window-field: #20313f;
+    --space-window-hover: #3b4f60;
+    --space-window-selection: #284968;
+    --space-window-own: #284968;
+    --space-window-peer: #344757;
+    --space-window-close-bg: #cbd5e1;
+    --space-window-close-hover: #e2e8f0;
+    --space-window-close-text: #172b3a;
+  }
+
+  /* Nuxt UI (including teleported UModal and USlideover), native work dialogs,
+     and the custom library/lab/admin shells discovered in the source audit. */
+  html:not([data-space-contrast="high"]) :is(
+    dialog.work-dialog,
+    [role="dialog"][data-slot="content"]:has(> :is([data-slot="header"], [data-slot="body"], [data-slot="footer"])),
+    [role="dialog"]:has(> [data-slot="header"]),
+    [role="dialog"].space-chat-dialog,
+    [role="dialog"].custom-modal,
+    [role="dialog"].history-modal,
+    [role="dialog"].rp-dialog,
+    [role="dialog"].dialog,
+    [role="dialog"].library-dialog,
+    [role="alertdialog"].library-dialog,
+    .space-legacy-confirm
+  ) {
+    background-color: var(--space-window-body) !important;
+    color: var(--space-window-text) !important;
+    border: 1px solid var(--space-window-line) !important;
+    box-sizing: border-box;
+    /* Preserve the portal's existing modal-surfaces.css shadow. */
+    --ui-border: var(--space-window-line);
+  }
+
+  html:not([data-space-contrast="high"]) :is([role="dialog"], [role="alertdialog"]) > :is([data-slot="header"], [data-slot="footer"]),
+  html:not([data-space-contrast="high"]) dialog.work-dialog > .work-modal-head,
+  html:not([data-space-contrast="high"]) .history-modal[role="dialog"] > .history-header,
+  html:not([data-space-contrast="high"]) .custom-modal[role="dialog"] > .modal-header,
+  html:not([data-space-contrast="high"]) .rp-dialog[role="dialog"] > :is(header, footer),
+  html:not([data-space-contrast="high"]) .library-dialog:is([role="dialog"], [role="alertdialog"]) > :is(header, footer, h2:first-child),
+  html:not([data-space-contrast="high"]) .library-dialog[role="dialog"] > form > footer,
+  html:not([data-space-contrast="high"]) .custom-modal[role="dialog"] > .modal-form > .modal-actions,
+  html:not([data-space-contrast="high"]) .dialog[role="dialog"] > :is(#storage-operation-title, .actions),
+  html:not([data-space-contrast="high"]) .space-legacy-confirm > :is(.space-confirm-heading, .space-confirm-actions) {
+    background-color: var(--space-window-chrome) !important;
+    color: var(--space-window-text) !important;
+    border-color: var(--space-window-line) !important;
+  }
+
+  /* Retain dimensions, scroll containers, and positioning of specialist windows.
+     The custom shells have their own outer padding, so their chrome stays inset
+     rather than changing the geometry of their existing forms. */
+  html:not([data-space-contrast="high"]) .custom-modal[role="dialog"] > .modal-header,
+  html:not([data-space-contrast="high"]) .rp-dialog[role="dialog"] > header,
+  html:not([data-space-contrast="high"]) .library-dialog:is([role="dialog"], [role="alertdialog"]) > :is(header, h2:first-child),
+  html:not([data-space-contrast="high"]) .dialog[role="dialog"] > #storage-operation-title,
+  html:not([data-space-contrast="high"]) .space-legacy-confirm > .space-confirm-heading {
+    padding: 10px 12px;
+    border: 1px solid var(--space-window-line);
+    border-radius: 5px;
+    box-sizing: border-box;
+  }
+  html:not([data-space-contrast="high"]) .custom-modal[role="dialog"] > .modal-form > .modal-actions,
+  html:not([data-space-contrast="high"]) .rp-dialog[role="dialog"] > footer,
+  html:not([data-space-contrast="high"]) .library-dialog:is([role="dialog"], [role="alertdialog"]) > footer,
+  html:not([data-space-contrast="high"]) .library-dialog[role="dialog"] > form > footer,
+  html:not([data-space-contrast="high"]) .dialog[role="dialog"] > .actions,
+  html:not([data-space-contrast="high"]) .space-legacy-confirm > .space-confirm-actions {
+    padding: 10px 12px;
+    border: 1px solid var(--space-window-line);
+    border-radius: 5px;
+    box-sizing: border-box;
+  }
+  html:not([data-space-contrast="high"]) .library-dialog:is([role="dialog"], [role="alertdialog"]) > header > h2,
+  html:not([data-space-contrast="high"]) .library-dialog:is([role="dialog"], [role="alertdialog"]) > h2:first-child {
+    color: var(--space-window-text) !important;
+  }
+  html:not([data-space-contrast="high"]) .space-legacy-confirm {
+    box-shadow: var(--space-modal-shadow, 0 0 22px 3px rgb(59 130 246 / .32)) !important;
+  }
+  html:not([data-space-contrast="high"]) dialog.work-dialog :is(.upts-object-form-actions, .upts-task-footer, .upts-export > footer) {
+    background-color: var(--space-window-chrome) !important;
+    border-color: var(--space-window-line) !important;
+  }
+  /* A final action row inside an ordinary work form serves as its footer.
+     Do not touch the fixed-section UPTS cards, which already have own chrome. */
+  html:not([data-space-contrast="high"]) dialog.work-dialog:not(.work-dialog-fixed-sections) > .work-modal-body > .work-form > .work-actions:last-child {
+    background-color: var(--space-window-chrome) !important;
+    border: 1px solid var(--space-window-line);
+    border-radius: 5px;
+    padding: 10px 12px;
+  }
+  /* Only the lab's known secondary form surfaces: no global recolouring of
+     fieldsets (which would change ODIS's intentional white table bodies). */
+  html.dark:not([data-space-contrast="high"]) :is(.space-lab-filter-modal, .space-lab-table-modal) :is(form[class*="bg-white"], fieldset[class*="bg-white"]) {
+    background-color: var(--space-window-panel) !important;
+    color: var(--space-window-text) !important;
+    border-color: var(--space-window-line) !important;
+  }
+
+  /* Built-in close buttons and the explicit close controls of custom windows.
+     Neither destructive actions nor ordinary buttons are restyled here. */
+  html:not([data-space-contrast="high"]) :is(dialog, [role="dialog"], [role="alertdialog"]) :is([data-slot="close"], .modal-close, .space-task-close, button[aria-label="Закрыть"], button[title="Закрыть"]) {
+    color: var(--space-window-close-text) !important;
+    background-color: var(--space-window-close-bg) !important;
+    border: 1px solid var(--space-window-line) !important;
+    border-radius: 6px;
+  }
+  html:not([data-space-contrast="high"]) :is(dialog, [role="dialog"], [role="alertdialog"]) :is([data-slot="close"], .modal-close, .space-task-close, button[aria-label="Закрыть"], button[title="Закрыть"]):hover:not(:disabled) {
+    background-color: var(--space-window-close-hover) !important;
+  }
+  /* Coloured icons used in headers contain dark strokes. Give them the same
+     pale backing used in the portal sidebar, rather than inverting SVGs. */
+  html.dark:not([data-space-contrast="high"]) :is(dialog, [role="dialog"], [role="alertdialog"]) > :is([data-slot="header"], header, .modal-header) .iconify[class*="streamline-freehand-color"],
+  html.dark:not([data-space-contrast="high"]) :is(.space-lab-filter-modal, .space-lab-table-modal) :is(legend, label) .iconify[class*="streamline-freehand-color"] {
+    background-color: #cbd5e1 !important;
+    border-radius: 5px;
+    box-shadow: 0 0 0 2px #cbd5e1;
+  }
+
+  /* Chat has a single modal shell with independent scrolling in the contact
+     list and message history. Keep the existing UModal width and interactions. */
+  .space-chat-dialog--main { height: min(760px, calc(100dvh - 2rem)); }
+  .space-chat-dialog--main > :is([data-slot="header"], [data-slot="footer"]) { flex: 0 0 auto; }
+  .space-chat-dialog--main > [data-slot="body"] {
+    display: flex !important;
+    min-height: 0;
+    flex: 1 1 0%;
+    overflow: hidden;
+  }
+  .space-chat-dialog--main .space-chat-grid {
+    min-height: 0;
+    flex: 1 1 auto;
+    height: auto;
+  }
+  .space-chat-title { display: inline-flex; align-items: center; gap: 8px; }
+  .space-chat-title .iconify { flex-shrink: 0; }
+  .space-chat-dialog--main .space-chat-toolbar { flex-shrink: 0; }
+  .space-chat-dialog--main .space-chat-peer,
+  .space-chat-dialog--main .space-chat-composer { flex-shrink: 0; }
+  .space-chat-dialog--main .space-chat-list,
+  .space-chat-dialog--main .space-chat-history { overscroll-behavior: contain; }
+  .space-chat-dialog--main .space-chat-row { overflow-wrap: anywhere; }
+  .space-chat-dialog--main .space-chat-footer { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-sidebar {
+    background-color: var(--space-window-panel) !important;
+    border-color: var(--space-window-line) !important;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main :is(.space-chat-toolbar, .space-chat-peer, .space-chat-composer) {
+    background-color: var(--space-window-panel) !important;
+    border-color: var(--space-window-line) !important;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-toolbar {
+    border-bottom: 1px solid var(--space-window-line);
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-conversation {
+    background-color: var(--space-window-body) !important;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-row {
+    border-bottom-color: var(--space-window-line) !important;
+    color: var(--space-window-text) !important;
+    text-align: left;
+    padding-block: 9px;
+    border-inline-start: 3px solid transparent;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-row:hover {
+    background-color: var(--space-window-hover) !important;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-row.is-active {
+    background-color: var(--space-window-selection) !important;
+    border-inline-start-color: var(--space-blue-accent, #2563eb);
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-bubble {
+    background-color: var(--space-window-peer) !important;
+    color: var(--space-window-text) !important;
+    border: 1px solid var(--space-window-line);
+    border-radius: 7px;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-bubble.is-own {
+    background-color: var(--space-window-own) !important;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog :is(.text-gray-500, .text-gray-400, .space-chat-footer-note) {
+    color: var(--space-window-muted) !important;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog :is(textarea, input:not([type="checkbox"]):not([type="radio"])) {
+    background-color: var(--space-window-field) !important;
+    color: var(--space-window-text) !important;
+    border-color: var(--space-window-line) !important;
+  }
+  html:not([data-space-contrast="high"]) .space-chat-dialog--main .space-chat-tabs {
+    border-bottom: 1px solid var(--space-window-line);
+  }
+  @media (max-height: 540px) {
+    .space-chat-dialog--main > [data-slot="body"] { overflow: auto; }
+    .space-chat-dialog--main .space-chat-grid { min-height: 360px; }
+  }
+  /* Keep semantic warnings and destructive actions intact; no recolouring of
+     message text, status roles, badges or disabled controls. */
+}

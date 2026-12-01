@@ -7,7 +7,7 @@ const { open, group, name, search, candidates, selected, more, loading, busy, er
 const roleName = (role: string) => (({ OWNER: 'Владелец', ADMIN: 'Администратор', MEMBER: 'Участник' } as Record<string, string>)[role] || role);
 </script>
 <template>
- <UModal v-model:open="open" :dismissible="!busy" :title="groupId ? 'Участники и настройки группы' : 'Создать группу'" description="Все участники группы видят полную историю переписки" :ui="{ content: 'sm:max-w-2xl', body: 'block max-h-[75dvh] overflow-y-auto p-4 sm:p-6' }">
+ <UModal v-model:open="open" :dismissible="!busy" :title="groupId ? 'Участники и настройки группы' : 'Создать группу'" description="Все участники группы видят полную историю переписки" :ui="{ content: 'space-chat-dialog space-chat-dialog--group sm:max-w-2xl', body: 'block max-h-[75dvh] overflow-y-auto p-4 sm:p-6' }">
   <UButton size="xs" variant="soft" :icon="groupId ? 'i-lucide-users' : 'i-lucide-users-round'">{{ groupId ? 'Участники' : 'Создать группу' }}</UButton>
   <template #body>
    <div class="w-full min-w-0 space-y-4">
