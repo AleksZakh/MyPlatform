@@ -42,6 +42,7 @@ export type UptsObjectLink = {
   version: number;
 } & Record<keyof typeof UPTS_AXES, Readiness>;
 export type UptsContractDTO = {
+  workProgress?: import('../utils/upts-object-status').ObjectProgress;
   objectStatus?: import('../utils/upts-object-status').ObjectStatus;
   documentTypes?:string[];
   createdAt?:string|null;

@@ -27,16 +27,18 @@ export function effectiveCompletionPolicy(meta:UptsWorkMeta):CompletionPolicy {
 export type ResultDocument=string|null|{documentType:string|null;documentDate?:string|Date|null};
 export function evaluateWorkResult(meta:UptsWorkMeta,documents:ResultDocument[]){
  const policy=effectiveCompletionPolicy(meta);
- const checks=policy.requirements.map(r=>({...r,done:!!(
-  (r.field==='resultText'&&meta.resultText?.trim()) ||
-  (r.field==='textValues'&&meta.textValues&&Object.hasOwn(meta.textValues,r.key)&&meta.textValues[r.key]?.trim()) ||
-  (r.field==='kuvdEntries'&&meta.kuvdEntries?.some(e=>e.number.trim()&&e.date)) ||
-  (r.documents && documents.some(file=>{
+ const checks=policy.requirements.map(r=>{
+  const parts:boolean[]=[];
+  if(r.field==='resultText')parts.push(!!meta.resultText?.trim());
+  if(r.field==='textValues')parts.push(!!(meta.textValues&&Object.hasOwn(meta.textValues,r.key)&&meta.textValues[r.key]?.trim()));
+  if(r.field==='kuvdEntries')parts.push(!!meta.kuvdEntries?.some(e=>e.number.trim()&&e.date));
+  if(r.documents)parts.push(documents.some(file=>{
    const type=typeof file==='string'?file:file?.documentType;
    return (r.documents!.length===0||r.documents!.includes(type||'')) &&
     (!r.documentDate || (!!file && typeof file==='object' && !!file.documentDate));
-  }))
- )}));
+  }));
+  return {...r,done:parts.length>0&&(r.combination==='ALL'?parts.every(Boolean):parts.some(Boolean))};
+ });
  return {complete:checks.length>0&&(policy.mode==='ANY'?checks.some(r=>r.done):checks.every(r=>r.done)),checks};
 }
 export function workResultInstructions(value:string|UptsWorkMeta=''){
@@ -46,7 +48,7 @@ export function workResultInstructions(value:string|UptsWorkMeta=''){
   if(r.field==='kuvdEntries')parts.push('укажите номер и дату КУВД');
   else if(r.field)parts.push('заполните поле «'+r.label+'»');
   if(r.documents)parts.push('загрузите '+(r.documents.length?'документ типа '+r.documents.map(t=>'«'+t+'»').join(' или '):'документ любого типа')+(r.documentDate?' с заполненной датой документа':''));
-  return parts.join(' или ');
+  return parts.join(r.combination==='ALL'?' и ':' или ');
  });
  const target=policy.targetStatus==='REVIEW'?'«На проверке»'+(policy.reviewerName?' — '+policy.reviewerName:''):'«Выполнена»';
  return 'Для перехода в статус '+target+' '+(policy.mode==='ALL'?'выполните все условия: ':'выполните хотя бы одно условие: ')+actions.join('; ')+'. Текст сохраните кнопкой «Сохранить»; документы учитываются после успешной загрузки.';

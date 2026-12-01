@@ -14,3 +14,9 @@ export function objectStatus(c:WorkCounts):ObjectStatus{
  return 'TODO';
 }
 export function parseObjectStatus(value:unknown):ObjectStatus|''{return typeof value==='string'&&Object.hasOwn(OBJECT_STATUSES,value)?value as ObjectStatus:'';}
+
+export type ObjectProgress={total:number;done:number;active:number;review:number;todo:number;cancelled:number;percent:number};
+export function objectProgress(c:WorkCounts):ObjectProgress{
+ const total=c.todo+c.active+c.review+c.done;
+ return {total,done:c.done,active:c.active,review:c.review,todo:c.todo,cancelled:c.cancelled,percent:total?Math.floor(100*c.done/total):0};
+}

@@ -3,6 +3,7 @@ import {UPTS_DOCUMENT_TYPES} from '../../shared/utils/upts-work-results';
 const requirement=z.object({
  key:z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).refine(k=>!['__proto__','prototype','constructor'].includes(k)),label:z.string().trim().min(1).max(250),
  field:z.enum(['resultText','kuvdEntries','textValues']).optional(),
+ combination:z.enum(['ALL','ANY']).optional(),
  documents:z.array(z.enum(UPTS_DOCUMENT_TYPES)).max(30).optional(),documentDate:z.boolean().optional()
 }).strict().refine(r=>!!r.field||r.documents!==undefined,'Выберите текстовое поле или документ.')
  .refine(r=>!r.documentDate||r.documents!==undefined,'Дата относится к документу.');

@@ -1,4 +1,4 @@
-import {objectStatuses} from './upts-object-status';
+import {objectSummaries} from './upts-object-status';
 import {parseObjectStatus} from '../../shared/utils/upts-object-status';
 import {taskStagesSchema,saveTaskStages} from './upts-work-stages';
 import { objectDetailsSchema, checkObjectKind, checkObjectPeople, checkObjectSchedule } from './upts-object-input';
@@ -141,10 +141,10 @@ export async function snapshot(event: H3Event, reportFilters?: Record<string, un
       const documents=await tx.workProjectFile.groupBy({by:['contractId','documentType'],where:{contractId:{in:projects.flatMap(p=>p.upts!.contracts.map(c=>c.id))},scope:'SHARED',deletedAt:null}});
       const documentTypes=new Map<number,string[]>();
       for(const d of documents){if(d.contractId){const list=documentTypes.get(d.contractId)||[];const type=d.documentType||'Иное';if(!list.includes(type))list.push(type);documentTypes.set(d.contractId,list);}}
-      const statuses=await objectStatuses(tx,projects.flatMap(p=>p.upts!.contracts.map(c=>c.id)));
+      const statuses=await objectSummaries(tx,projects.flatMap(p=>p.upts!.contracts.map(c=>c.id)));
       const byId = new Map(projects.map((p) => [p.id, p]));
       return {
-        projects: projects.map((p) => ({ ...projectDTO(p, a), upts: {...p.upts,contracts:p.upts!.contracts.map(c=>({...c,objectStatus:statuses.get(c.id)||'EMPTY',documentTypes:documentTypes.get(c.id)||[]}))} })),
+        projects: projects.map((p) => ({ ...projectDTO(p, a), upts: {...p.upts,contracts:p.upts!.contracts.map(c=>({...c,objectStatus:statuses.get(c.id)?.status||'EMPTY',workProgress:statuses.get(c.id)?.progress,documentTypes:documentTypes.get(c.id)||[]}))} })),
         tasks: tasks.map((t) => {
           const p = byId.get(t.projectId!)!;
           return {
