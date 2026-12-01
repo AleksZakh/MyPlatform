@@ -1,0 +1,23 @@
+<script setup lang="ts">
+import type {UptsContractDTO,UptsProjectDTO} from '~~/shared/types/upts';
+import {workUserName} from '~~/shared/types/work';
+import {TILE_FIELDS,tileValue,type TileField} from '~~/shared/utils/upts-tile-fields';
+import {OBJECT_STATUS_COLORS,OBJECT_STATUS_TINTS,OBJECT_STATUS_DARK_TINTS} from '~~/shared/utils/upts-object-status';
+import ShareButton from '../common/ShareButton.vue';
+import UpcomingWorks from './UpcomingWorks.vue';
+import ObjectAuthor from './ObjectAuthor.vue';
+type Row=UptsContractDTO&{project:UptsProjectDTO};
+defineProps<{objects:Row[];fields:TileField[];newAssignments:Set<number|null>}>();
+const emit=defineEmits<{view:[Row];edit:[Row];files:[Row];add:[Row];remove:[Row];task:[number]}>();
+const manageable=(c:Row)=>c.project.canManage&&!c.project.archivedAt;
+</script>
+<template><div class="object-registry-scroll"><table class="object-registry-table"><thead><tr><th v-for="field in fields" :key="field" scope="col">{{TILE_FIELDS[field]}}</th><th scope="col">Автор</th><th scope="col">Действия</th></tr></thead><tbody>
+ <tr v-for="c in objects" :key="c.id" :class="{'object-row-new':newAssignments.has(c.id)}" :style="{'--object-color':OBJECT_STATUS_COLORS[c.objectStatus||'EMPTY'],'--object-tint':OBJECT_STATUS_TINTS[c.objectStatus||'EMPTY'],'--object-dark-tint':OBJECT_STATUS_DARK_TINTS[c.objectStatus||'EMPTY']}" @dblclick="!($event.target as HTMLElement).closest('button,a,input') && emit('view',c)">
+  <td v-for="(field,i) in fields" :key="field" :class="{'first-field':i===0}"><UpcomingWorks v-if="field==='upcoming'" :object="c" @open="emit('task',$event)" @all="emit('view',c)"/><template v-else><button type="button" class="object-cell-link" :title="tileValue(c,field,workUserName(c.project.owner))" @click="emit('view',c)">{{tileValue(c,field,workUserName(c.project.owner))}}</button><progress v-if="field==='progress'&&c.workProgress?.total" :value="c.workProgress.percent" max="100" :aria-label="tileValue(c,field)"/></template></td>
+  <td><ObjectAuthor :author="c.author" :owner="c.project.owner"/></td>
+  <td><div class="object-row-actions"><button type="button" aria-label="Открыть карточку объекта" title="Открыть карточку объекта" @click="emit('view',c)"><Icon name="lucide:panels-top-left"/></button><ShareButton kind="upts-object" :id="c.id"/><button v-if="manageable(c)" type="button" aria-label="Редактировать объект" title="Редактировать объект" @click="emit('edit',c)"><Icon name="lucide:pencil"/></button><button type="button" aria-label="Документы объекта" title="Документы объекта" @click="emit('files',c)"><Icon name="lucide:folder-open"/></button><button v-if="manageable(c)" type="button" aria-label="Добавить работу" title="Добавить работу" @click="emit('add',c)"><Icon name="lucide:plus"/></button><button v-if="manageable(c)" class="delete-object" type="button" aria-label="Удалить объект" title="Удалить объект" @click="emit('remove',c)"><Icon name="lucide:trash-2"/></button></div></td>
+ </tr></tbody></table></div></template>
+<style scoped>.object-registry-scroll{max-width:100%;overflow:auto;margin-top:12px}.object-registry-table{border-collapse:collapse;width:100%;font-size:12px}.object-registry-table th{padding:7px 9px;text-align:left;background:var(--work-bg);border-bottom:1px solid var(--work-line);white-space:nowrap}.object-registry-table td{padding:6px 9px;border-bottom:1px solid var(--work-line);vertical-align:top;min-width:100px;max-width:300px;background:var(--object-tint)}.object-registry-table td:first-child{border-left:3px solid var(--object-color)}.object-registry-table .first-field .object-cell-link{font-weight:700}.object-cell-link{border:0;background:transparent;padding:0;text-align:left;color:inherit;font:inherit;overflow-wrap:anywhere;cursor:pointer}.object-registry-table td:has(.upcoming-works){min-width:240px}.object-registry-table td:has(.object-author){min-width:35px;width:35px}.object-row-actions{display:flex;align-items:center;gap:7px;white-space:nowrap}.object-row-actions>button{border:0;background:transparent;color:inherit;padding:2px;font-size:16px;cursor:pointer}.object-row-actions .delete-object{color:var(--space-danger,#b91c1c)}.object-registry-table progress{display:block;width:100%;height:6px;margin-top:5px;accent-color:#7fa58d}.object-row-new{outline:2px solid #799ab8;outline-offset:-2px}.object-registry-table button:focus-visible{outline:2px solid var(--work-accent);outline-offset:2px}
+:global(html.dark .object-registry-table td){background:var(--object-dark-tint)}
+.first-field :deep(.upcoming-works button:not(.upcoming-more)){font-weight:700}
+</style>

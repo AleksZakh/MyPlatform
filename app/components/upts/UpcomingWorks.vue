@@ -1,0 +1,8 @@
+<script setup lang="ts">
+import type {UptsContractDTO} from '~~/shared/types/upts';
+import {formatWorkDate} from '~~/shared/utils/work-board';
+defineProps<{object:UptsContractDTO}>();
+const emit=defineEmits<{open:[number];all:[]}>();
+</script>
+<template><div class="upcoming-works"><p v-if="!object.upcomingWorks?.length">Нет запланированных работ</p><button v-for="work in object.upcomingWorks" :key="work.id" type="button" :title="work.title+(work.dueDate?' · до '+formatWorkDate(work.dueDate):' · срок не указан')" @click.stop="emit('open',work.id)"><span>{{work.title}}</span><time v-if="work.dueDate" :datetime="work.dueDate">{{formatWorkDate(work.dueDate)}}</time></button><button v-if="(object.workProgress?.todo||0)>(object.upcomingWorks?.length||0)" type="button" class="upcoming-more" @click.stop="emit('all')">Ещё {{(object.workProgress?.todo||0)-(object.upcomingWorks?.length||0)}}</button></div></template>
+<style scoped>.upcoming-works{display:grid;gap:4px;font-size:11px;font-weight:400;min-width:0}.upcoming-works p{margin:0;color:var(--work-muted)}.upcoming-works button{display:flex;align-items:baseline;gap:6px;min-width:0;max-width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer}.upcoming-works button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}.upcoming-works time{font-size:10px;opacity:.75;white-space:nowrap}.upcoming-works button:hover{color:var(--work-accent)}.upcoming-works .upcoming-more{color:var(--work-accent);justify-self:start}.upcoming-works button:focus-visible{outline:2px solid var(--work-accent);outline-offset:2px}</style>
