@@ -23,7 +23,7 @@ const taskDTO=(t:Task,a:Actor)=>({...t,...taskRights(t,a),project:t.project ? {i
 export async function visibleProject(db:DB,id:number,a:Actor){
  if(a.uptsMember){const user=await db.user.findUnique({where:{id:a.id},select:{id:true,status:true,department:{select:{key:true,name:true,isActive:true}}}});a={...a,uptsStaff:await hasUptsMembership(db,user,false,a.directoryGroupIds),uptsMember:await hasUptsMembership(db,user,!!a.isSystemAdmin,a.directoryGroupIds)};}
  const p=await db.workProject.findFirst({where:{id,...projectWhere(a)},include:projectInclude});return p || fail(404,'Проект не найден или недоступен.');}
-async function visibleTask(db:DB,id:number,a:Actor){const t=await db.workTask.findFirst({where:{id,...taskWhere(a)},include:taskInclude});return t || fail(404,'Задача не найдена или недоступна.');}
+export async function visibleTask(db:DB,id:number,a:Actor){const t=await db.workTask.findFirst({where:{id,...taskWhere(a)},include:taskInclude});return t || fail(404,'Задача не найдена или недоступна.');}
 export async function activeUsers(db:DB,ids:number[]){if(!ids.length)return;const unique=[...new Set(ids)];const n=await db.user.count({where:{id:{in:unique},status:'ACTIVE'}});if(n!==unique.length)fail(400,'Один из участников неактивен или не найден.');}
 function auditSnapshot(value:unknown):Prisma.InputJsonValue {
  const v=value as Record<string,any>; const result:Record<string,any>={};

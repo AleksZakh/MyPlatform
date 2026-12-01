@@ -34,6 +34,8 @@ export function chatBodyParts(body: string): {text:string;href:string|null;attac
       const target = parseShareTarget(share[1], share[2]);
       if (target) return { text: 'Открыть: ' + SHARE_LABELS[target.kind], href: shareUrl(target) };
     }
+    const legacyObject=/^\/(?:departments\/)?upts\?contractId=([1-9]\d{0,9})$/.exec(line);
+    if(legacyObject&&positiveShareId(legacyObject[1]))return {text:'Открыть: Объект УПТС',href:shareUrl({kind:'upts-object',id:legacyObject[1]!})};
     const attachment = /^\/api\/chat\/attachments\/([a-f0-9-]{36})$/i.exec(line);
     if (attachment && CHAT_UUID.test(attachment[1]!)) return { text: 'Скачать файл', href: attachmentUrl(attachment[1]!.toLowerCase()), attachmentId: attachment[1]!.toLowerCase() };
     return { text: line, href: null };

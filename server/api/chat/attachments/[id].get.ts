@@ -1,3 +1,4 @@
+import {sendFilePreview} from '../../../services/file-preview';
 import { createError, getRouterParam, sendStream, setHeader } from 'h3';
 import { chatActor } from '../../../services/chat/service';
 import { openChatFile } from '../../../services/chat/attachment-storage';
@@ -9,6 +10,7 @@ export default defineEventHandler(async event => {
   const f = await prisma.chatAttachment.findFirst({ where: { id, message: { deletedAt: null, conversation: { members: { some: { userId: actor.id, user: { status: 'ACTIVE' } } } } } }, include: { message: { select: { body: true } } } });
   if (!f || !f.message.body.split('\n').includes('/api/chat/attachments/' + f.id)) throw createError({ statusCode: 404, message: 'Файл не найден или недоступен.' });
   let handle; try { handle = await openChatFile(f.storageKey, f.size); } catch { throw createError({ statusCode: 404, message: 'Файл отсутствует в хранилище.' }); }
+  if(getQuery(event).preview==='1')return sendFilePreview(event,handle,f.name,f.size);
   setHeader(event, 'Content-Type', 'application/octet-stream');
   setHeader(event, 'Content-Disposition', contentDisposition(f.name));
   setHeader(event, 'Cache-Control', 'private, no-store');

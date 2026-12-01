@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {OBJECT_STATUSES} from '~~/shared/utils/upts-object-status';
+import {useUptsAssignments} from '~/composables/useUptsAssignments';
 import { positiveShareId } from '~~/shared/utils/chat-share';
 const shareRoute = useRoute();
 import WorkName from './WorkName.vue';
@@ -49,7 +51,7 @@ import { ref,computed,watch } from 'vue';
 import { UPTS_CONTRACT_TYPES } from '~~/shared/types/upts-library';
 const contractWorks = ref(false);
 const {
-  documentType, selectedContractId, allContracts, contract, openContract, contractStats, contractSaved,
+  documentType, objectStatus, selectedContractId, allContracts, contract, openContract, contractStats, contractSaved,
   context,
   data,
   loading,
@@ -114,10 +116,14 @@ const documentExport=ref(false),eventJournal=ref(false),reportBuilder=ref(report
 const initialReportId=computed(()=>typeof reportRoute.query.reportId==='string'?reportRoute.query.reportId:undefined);
 watch(()=>[reportRoute.query.reports,reportRoute.query.reportId],()=>{if(reportRoute.query.reports==='1')reportBuilder.value=true;});
 const documentTypes=computed(()=>[...new Set(allContracts.value.flatMap(c=>c.documentTypes||[]))].sort((a,b)=>a.localeCompare(b,'ru')));
-const exportFilters=computed(()=>({projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,archived:archived.value?'1':'0'}));
+const exportFilters=computed(()=>({projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,objectStatus:objectStatus.value,archived:archived.value?'1':'0'}));
 const overviewId=ref<number|null>(null),deletingObject=ref<UptsContractDTO|null>(null),deleteError=ref(''),deleteBusy=ref(false);
-let sharedOpened=false;
-watch(context,c=>{if(!c||sharedOpened)return;const taskId=positiveShareId(shareRoute.query.shareTask),objectId=positiveShareId(shareRoute.query.shareObject);if(taskId||objectId){sharedOpened=true;if(taskId)void editTask({id:taskId});else overviewId.value=objectId;}},{immediate:true,flush:'post'});
+const assignments=useUptsAssignments(computed(()=>context.value?.userId));
+let openedShare='';
+watch([context,()=>shareRoute.query.shareTask,()=>shareRoute.query.shareObject],()=>{if(!context.value)return;const taskId=positiveShareId(shareRoute.query.shareTask),objectId=positiveShareId(shareRoute.query.shareObject),key=taskId?'task:'+taskId:objectId?'object:'+objectId:'';if(key&&key!==openedShare){openedShare=key;if(taskId)void editTask({id:taskId});else overviewId.value=objectId;}},{immediate:true,flush:'post'});
+watch(assignments.taskIds,(ids,old)=>{if([...ids].some(id=>!old?.has(id)))void load();});
+watch([editingTask,taskEditor,assignments.taskIds],()=>{const t=editingTask.value;if(t&&taskEditor.value)void assignments.read(t.id);});
+
 const overviewRef=ref<InstanceType<typeof ObjectOverview>|null>(null);
 async function saveWorkAndRefresh(){await taskSaved();await overviewRef.value?.refresh();}
 const returnOverviewId=ref<number|null>(null);
@@ -177,8 +183,9 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
         <button class="upts-events-button" @click="eventJournal=true"><Icon name="lucide:list" /> Журнал событий</button></div>
         <p class="upts-department-name">Управление подготовки территории строительства</p>
       </header>
-      <div v-if="section!=='library'" class="upts-filters"><div class="upts-filter-heading"><strong>Фильтр</strong><button type="button" :disabled="!(selectedContractId || selectedId || employeeId || search || documentType || archived)" title="Очистить все параметры фильтра" @click="clearFilters"><Icon name="lucide:filter-x" /> Очистить</button></div>
+      <div v-if="section!=='library'" class="upts-filters"><div class="upts-filter-heading"><strong>Фильтр</strong><button type="button" :disabled="!(selectedContractId || selectedId || employeeId || search || documentType || objectStatus || archived)" title="Очистить все параметры фильтра" @click="clearFilters"><Icon name="lucide:filter-x" /> Очистить</button></div>
         <div class="upts-picker-field"><span>Объект</span><ObjectPicker v-model="selectedContractId" :items="allContracts" label="Объект" /></div>
+        <label>Статус<select v-model="objectStatus"><option value="">Все статусы</option><option v-for="(label,key) in OBJECT_STATUSES" :key="key" :value="key">{{ label }}</option></select></label>
         <label>Документы<select v-model="documentType"><option value="">Все документы</option><option v-for="t in documentTypes" :key="t" :value="t">{{ t }}</option></select></label>
         <label v-if="section==='projects'">Проект Space<select v-model="selectedId"><option :value="null">Все проекты</option><option v-for="p in data.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
         <label
@@ -259,7 +266,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           <div class="upts-dashboard">
             <div class="upts-dashboard-main">
               <section v-if="contract" class="upts-object-summary">
-                <ObjectCard :object="contract" @view="overviewId=contract.id" @remove="deletingObject=contract" :owner="contract.project.owner" :count="contractStats(contract).total" :can-manage="canManage" @open="canManage ? editContract(contract) : section='tasks'" @edit="editContract(contract)" @works="section='tasks'" @add="contractWorks=true" @files="showFiles(contract.project,contract.id)" />
+                <ObjectCard :object="contract" :new-assignment="assignments.contractIds.value.has(contract.id)" @view="overviewId=contract.id" @remove="deletingObject=contract" :owner="contract.project.owner" :count="contractStats(contract).total" :can-manage="canManage" @open="canManage ? editContract(contract) : section='tasks'" @edit="editContract(contract)" @works="section='tasks'" @add="contractWorks=true" @files="showFiles(contract.project,contract.id)" />
               </section>
               <section v-else-if="project" class="upts-panel">
                 <div class="upts-panel-head">
@@ -301,7 +308,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
               </section>
               <section v-else class="upts-panel">
                 <div class="upts-panel-head"><h2>Реестр объектов</h2><button @click="section='contracts'">Все объекты →</button></div>
-                <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard v-for="c in contractRows.slice(0,6)" :key="c.id" :object="c" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div>
+                <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard v-for="c in contractRows.slice(0,6)" :key="c.id" :object="c" :new-assignment="assignments.contractIds.value.has(c.id)" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div>
                 <p v-else class="work-empty">Объектов в выбранном срезе нет. Создайте объект кнопкой «+ Объект».</p>
                 <p class="work-muted">Показатели объектов рассчитаны только по привязанным задачам. Старые задачи без привязки доступны во вкладке «Задачи» при выборе всех объектов.</p>
               </section>
@@ -502,7 +509,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           <p v-if="!project" class="work-muted">
             Для добавления работ выберите объект.
           </p>
-          <Board
+          <Board :new-task-ids="assignments.taskIds.value"
             v-if="view === 'board'"
             :tasks="tasks"
             mode="status"
@@ -534,7 +541,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="t in tasks" :key="t.id" class="upts-colored-row" :style="{'--contract-color':workTaskColor(t)}">
+                <tr v-for="t in tasks" :key="t.id" class="upts-colored-row" :class="{'upts-new-task-row':assignments.taskIds.value.has(t.id)}" :style="{'--contract-color':workTaskColor(t)}">
                   <td>
                     <button class="upts-link" @click="editTask(t)">
                       <WorkName :meta="t.uptsWorkMeta" emphasize>{{ t.title }}</WorkName></button
@@ -701,7 +708,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
         <section v-else-if="section === 'contracts'" class="upts-panel">
           <div class="upts-section-head"><h2>Объекты · {{ contractRows.length }}</h2></div>
           <ObjectPagination v-if="contractRows.length" v-model="contractPage" v-model:page-size="contractPageSize" :total="contractRows.length" />
-          <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard v-for="c in pagedContractRows" :key="c.id" :object="c" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div><p v-else class="work-empty">{{ allContracts.length?'По заданным фильтрам объектов нет.':'Объектов пока нет.' }}</p>
+          <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard v-for="c in pagedContractRows" :key="c.id" :object="c" :new-assignment="assignments.contractIds.value.has(c.id)" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div><p v-else class="work-empty">{{ allContracts.length?'По заданным фильтрам объектов нет.':'Объектов пока нет.' }}</p>
           <ObjectPagination v-if="contractRows.length>contractPageSize" v-model="contractPage" v-model:page-size="contractPageSize" :total="contractRows.length" />
         </section>
         <section v-else-if="section === 'files' && project" class="upts-panel">
@@ -785,7 +792,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
         load();
       "
     />
-    <ObjectOverview ref="overviewRef" v-if="overviewId" :contract-id="overviewId" @close="overviewId=null" @changed="load" @work="editTask($event)" @edit="editFromOverview" @files="(p,id)=>{overviewId=null;showFiles(p,id)}" />
+    <ObjectOverview ref="overviewRef" v-if="overviewId" :contract-id="overviewId" :new-task-ids="assignments.taskIds.value" @close="overviewId=null" @changed="load" @work="editTask($event)" @edit="editFromOverview" @files="(p,id)=>{overviewId=null;showFiles(p,id)}" />
     <Modal v-if="deletingObject" title="Удаление объекта" @close="!deleteBusy&&(deletingObject=null)"><p>Удалить объект «{{ deletingObject.number }}» вместе с его работами и документами из действующего реестра? Данные останутся в базе для восстановления администратором.</p><p v-if="deleteError" class="work-error" role="alert">{{ deleteError }}</p><div class="work-actions"><button :disabled="deleteBusy" @click="removeObject">Удалить объект</button><button :disabled="deleteBusy" @click="deletingObject=null">Отмена</button></div></Modal>
     <ContractEditor v-if="contractEditor" :tasks="data.tasks" :project-id="project?.id" :projects="data.projects" :contract="editingContract" :return-to-overview="!!returnOverviewId" @close="closeContractEditor" @saved="saveContractAndReturn" />
     <ContractWorks v-if="contractWorks && contract" :contract="contract" @close="contractWorks=false" @saved="contractWorks=false; load()" />
@@ -856,5 +863,5 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
 <style src="~/assets/css/work.css"></style>
 <style src="~/assets/css/upts.css"></style>
 
-<style scoped>.upts-picker-field{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;font-size:12px;color:var(--work-muted)}.upts-filters .upts-picker-field{min-width:220px}.upts-heading-row{display:grid;grid-template-columns:minmax(220px,1fr) auto minmax(165px,1fr);align-items:center;gap:12px}.upts-heading-row h1{font-size:20px}.upts-heading-row button{display:flex;gap:6px;align-items:center}.upts-events-button{justify-self:end}.upts-header-metrics{display:flex;gap:10px;align-items:center;justify-content:center;background:transparent}.upts-header-metrics article{padding:0 7px;text-align:center;border:0;border-right:1px solid var(--work-line);box-shadow:none;background:transparent}.upts-header-metrics article:last-child{border:0}.upts-header-metrics span{display:block;font-size:10px;line-height:1.15;color:var(--work-muted);white-space:nowrap}.upts-header-metrics strong{display:block;font-size:20px;line-height:1.2;font-weight:700}.upts-header-metrics small{font-size:12px;font-weight:500;color:var(--work-muted)}.upts-filter-heading{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px}.upts-filter-heading strong{font-size:13px}.upts-filter-heading button{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 8px}.upts-filters{padding-top:7px;gap:6px}
+<style scoped>.upts-new-task-row{box-shadow:inset 3px 0 #3b82f6;background:color-mix(in srgb,#3b82f6 10%,var(--work-panel))}.upts-picker-field{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;font-size:12px;color:var(--work-muted)}.upts-filters .upts-picker-field{min-width:220px}.upts-heading-row{display:grid;grid-template-columns:minmax(220px,1fr) auto minmax(165px,1fr);align-items:center;gap:12px}.upts-heading-row h1{font-size:20px}.upts-heading-row button{display:flex;gap:6px;align-items:center}.upts-events-button{justify-self:end}.upts-header-metrics{display:flex;gap:10px;align-items:center;justify-content:center;background:transparent}.upts-header-metrics article{padding:0 7px;text-align:center;border:0;border-right:1px solid var(--work-line);box-shadow:none;background:transparent}.upts-header-metrics article:last-child{border:0}.upts-header-metrics span{display:block;font-size:10px;line-height:1.15;color:var(--work-muted);white-space:nowrap}.upts-header-metrics strong{display:block;font-size:20px;line-height:1.2;font-weight:700}.upts-header-metrics small{font-size:12px;font-weight:500;color:var(--work-muted)}.upts-filter-heading{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px}.upts-filter-heading strong{font-size:13px}.upts-filter-heading button{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 8px}.upts-filters{padding-top:7px;gap:6px}
 @media(max-width:1200px){.upts-heading-row{grid-template-columns:minmax(0,1fr) auto}.upts-header-metrics{grid-column:1/-1;grid-row:2}.upts-events-button{grid-column:2;grid-row:1}}@media(max-width:600px){.upts-heading-row h1{font-size:17px}.upts-header-metrics{gap:2px;flex-wrap:wrap}.upts-header-metrics article{padding:0 4px}.upts-header-metrics span{font-size:9px}.upts-header-metrics strong{font-size:17px}.upts-events-button{font-size:11px}}.upts-object-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),250px));gap:12px;align-items:start;margin-top:12px}.upts-object-summary{min-width:0}</style>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import ShareButton from '~/components/common/ShareButton.vue';
+import {OBJECT_STATUSES,OBJECT_STATUS_COLORS} from '~~/shared/utils/upts-object-status';
 import { computed } from 'vue';
 import type { UptsContractDTO } from '~~/shared/types/upts';
 import type { WorkUser } from '~~/shared/types/work';
 import { workUserName } from '~~/shared/types/work';
 import { formatWorkDate,portalToday } from '~~/shared/utils/work-board';
-const props=defineProps<{object:UptsContractDTO;owner?:WorkUser;count?:number;canManage?:boolean}>();
+const props=defineProps<{object:UptsContractDTO;owner?:WorkUser;count?:number;canManage?:boolean;newAssignment?:boolean}>();
 const emit=defineEmits<{open:[];works:[];add:[];files:[];edit:[];view:[];remove:[]}>();
 const title=computed(()=>props.object.objectDetails?.sourceCadastralNumber || props.object.number || props.object.name);
 const creationDate=computed(()=>props.object.createdAt?formatWorkDate(portalToday(new Date(props.object.createdAt))):'Дата не указана');
@@ -16,13 +17,13 @@ const contractText=computed(()=>{
 });
 </script>
 <template>
-  <article class="upts-object-card" tabindex="0" @keydown.enter.self="emit('view')" @dblclick="!($event.target as HTMLElement).closest('button:not(.upts-object-card-title),a,input') && emit('view')">
+  <article class="upts-object-card" :class="{'upts-object-new':newAssignment}" :style="{'--object-status-color':OBJECT_STATUS_COLORS[object.objectStatus||'EMPTY']}" tabindex="0" @keydown.enter.self="emit('view')" @dblclick="!($event.target as HTMLElement).closest('button:not(.upts-object-card-title),a,input') && emit('view')">
     <div class="upts-object-card-body">
-      <header>
+      <span v-if="newAssignment" class="upts-new-assignment">Новое назначение</span><header>
         <button class="upts-object-card-title" type="button" @click="emit('view')">{{ title }}</button>
         <button class="upts-object-card-count" type="button" :aria-label="'Работы объекта: '+(count || 0)" @click="emit('works')">{{ count || 0 }}</button>
       </header>
-      <p class="upts-object-card-period" title="Период работ">с {{ formatWorkDate(object.objectDetails?.workStartDate) || '—' }} по {{ formatWorkDate(object.dueDate) || '—' }}</p>
+      <span class="upts-object-status" title="Статус по всем имеющимся работам объекта">{{OBJECT_STATUSES[object.objectStatus||'EMPTY']}}</span><p class="upts-object-card-period" title="Период работ">с {{ formatWorkDate(object.objectDetails?.workStartDate) || '—' }} по {{ formatWorkDate(object.dueDate) || '—' }}</p>
       <div class="upts-object-card-content">
         <dl><div><dt>Объект</dt><dd>{{ object.objectDetails?.road || 'Не указан' }}</dd></div><div><dt>Этап</dt><dd>{{ object.objectDetails?.stage || 'Не указан' }}</dd></div><div><dt>Договор</dt><dd>{{ contractText }}</dd></div></dl>
         <div class="upts-object-card-tools"><ShareButton kind="upts-object" :id="object.id" icon-only/>
@@ -36,6 +37,10 @@ const contractText=computed(()=>{
   </article>
 </template>
 <style scoped>
+.upts-object-card{border-left:4px solid var(--object-status-color)!important}.upts-object-status{font-size:10px;line-height:1.4;margin-top:3px;align-self:start;display:inline-flex;align-items:center;gap:5px}.upts-object-status:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--object-status-color);flex:none}
+
+.upts-object-new{outline:2px solid #3b82f6;outline-offset:2px}.upts-new-assignment{font-size:10px;color:#1d4ed8;background:#dbeafe;border-radius:4px;padding:2px 5px;align-self:start}
+
 .upts-object-card{width:250px;height:240px;max-width:100%;min-width:0;border:1px solid var(--work-line);border-radius:9px;background:whitesmoke;box-shadow:0 2px 7px #80808055;align-self:start;transition:transform .15s,box-shadow .15s}
 .upts-object-card:hover{transform:translateY(-2px);box-shadow:0 4px 10px #80808066}
 .upts-object-card-body{height:100%;box-sizing:border-box;color:var(--work-text);border-radius:inherit;background:inherit;padding:10px;display:flex;flex-direction:column}

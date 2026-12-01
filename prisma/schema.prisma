@@ -1896,6 +1896,7 @@ model UptsWorkApplication {
 }
 
 model UptsNotification {
+ readAt DateTime?
   actor User @relation("UptsNotificationActor",fields:[actorId],references:[id],onDelete:Restrict)
   recipient User @relation("UptsNotificationRecipient",fields:[recipientId],references:[id],onDelete:Restrict)
   task WorkTask @relation(fields:[taskId],references:[id],onDelete:Restrict)
@@ -1913,6 +1914,7 @@ model UptsNotification {
  lastError String? @db.VarChar(500)
  createdAt DateTime @default(now())
  @@index([nextAttemptAt])
+ @@index([recipientId, readAt])
  @@map("upts_notifications")
 }
 

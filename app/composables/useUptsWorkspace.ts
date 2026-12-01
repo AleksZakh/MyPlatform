@@ -38,6 +38,7 @@ export function useUptsWorkspace() {
     employeeId = ref<number | null>(null),
     search = ref(''),
     documentType = ref(''),
+    objectStatus = ref(''),
     archived = ref(false);
   const project = computed(
     () => data.value.projects.find((p) => p.id === selectedId.value) || null,
@@ -49,6 +50,7 @@ export function useUptsWorkspace() {
       employeeId: employeeId.value,
       q: search.value,
       documentType:documentType.value,
+      objectStatus:objectStatus.value,
     }),
   );
   const summary = computed(() =>
@@ -121,7 +123,7 @@ export function useUptsWorkspace() {
   const contractPage=ref(1),contractPageSize=ref(48);
   const contractWindow=computed(()=>pageWindow(contractRows.value.length,contractPage.value,contractPageSize.value));
   const pagedContractRows=computed(()=>contractRows.value.slice(contractWindow.value.start,contractWindow.value.end));
-  watch([selectedContractId,selectedId,employeeId,search,documentType,archived,contractPageSize],()=>{contractPage.value=1;},{flush:'sync'});
+  watch([selectedContractId,selectedId,employeeId,search,documentType,objectStatus,archived,contractPageSize],()=>{contractPage.value=1;},{flush:'sync'});
   watch(()=>contractWindow.value.page,page=>{contractPage.value=page;});
   const nav = [
     { key: 'overview', label: 'Обзор', icon: 'lucide:layout-dashboard' },
@@ -342,6 +344,7 @@ export function useUptsWorkspace() {
           employeeId: employeeId.value || undefined,
           q: search.value,
       documentType:documentType.value,
+      objectStatus:objectStatus.value,
           archived: archived.value ? '1' : '0',
         },
       });
@@ -364,7 +367,7 @@ export function useUptsWorkspace() {
     selectedId.value = null;
     employeeId.value = null;
     search.value = '';
-    documentType.value='';
+    documentType.value='';objectStatus.value='';
     archived.value=false;
   }
   function initials(u: WorkUser) {
@@ -390,7 +393,7 @@ export function useUptsWorkspace() {
     })[status] || 'blue';
 
   return {
-    documentType,
+    documentType, objectStatus,
     selectedContractId, allContracts, contract, openContract, contractStats, contractSaved,
     context,
     data,

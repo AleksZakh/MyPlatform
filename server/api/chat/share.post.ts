@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { chatActor, input, openDialog, saveMessage } from '../../services/chat/service';
-import { resolveShareTarget, accessibleChatAttachment } from '../../services/chat/share-target';
+import { resolveShareTarget, requireShareRecipient } from '../../services/chat/share-target';
 import { sendShareMail } from '../../services/chat/share-mail';
 import { notifyDialog } from '../../services/chat/notify';
 import { parseShareTarget, shareUrl, SHARE_LABELS } from '../../../shared/utils/chat-share';
@@ -11,7 +11,7 @@ export default defineEventHandler(async event => {
   const t = parseShareTarget(v.kind, v.id);
   if (!t) throw createError({ statusCode: 400, message: 'Объект не поддерживается.' });
   await resolveShareTarget(event, t); // sender must already have access
-  if (t.kind === 'chat-attachment') await accessibleChatAttachment(t.id, v.recipientId); // No implicit grant to a different dialog.
+  await requireShareRecipient(event, t, v.recipientId); // All resource kinds, before any message or mail write.
   const url = shareUrl(t), body = ['Поделился: ' + SHARE_LABELS[t.kind], v.comment, url].filter(Boolean).join('\n');
   const { id } = await openDialog(actor.id, v.recipientId);
   const message = await saveMessage(actor.id, id, body, v.clientId);

@@ -1,3 +1,4 @@
+import {sendFilePreview} from '../file-preview';
 import {ensureObjectStorage} from '../upts-storage';
 import {uptsDay} from '../upts-input';
 import {uptsPeople} from '../upts-people';
@@ -148,6 +149,10 @@ export async function downloadProjectFile(event: H3Event, projectId: number, raw
   if (!f) fail(404, 'Файл не найден или недоступен.');
   let handle;
   try { handle = await openProjectFile(f); } catch { return fail(404, 'Файл отсутствует в хранилище.'); }
+  if(getQuery(event).preview==='1'){
+    if(f.contractId)await writeAuditEvent({event,actorUserId:a.id,category:'DATA',result:'SUCCESS',resourceKey:'upts.documents',entityType:'WorkProjectFile',entityId:projectId,action:'VIEW',note:'УПТС: просмотр документа '+f.name,afterData:{fileId:f.id,contractId:f.contractId}});
+    return sendFilePreview(event,handle,f.name,f.size);
+  }
   setHeader(event, 'Content-Type', 'application/octet-stream');
   setHeader(event, 'Content-Disposition', `attachment; filename="document"; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())}`);
   setHeader(event, 'X-Content-Type-Options', 'nosniff');

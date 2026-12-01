@@ -1,3 +1,4 @@
+import { accessSubject } from './access-subject'
 import { isStatisticsOwner } from './usage-owner'
 import { spaceGroupMembership } from './space-group-access.service'
 import { AccessAction, type Prisma } from '@prisma/client'
@@ -23,7 +24,7 @@ export type PermissionContext = {
 
 export async function getAccessActor(event: H3Event, db: Prisma.TransactionClient = prisma) {
   const session = await getUserSession(event)
-  const userId = session?.user?.id
+  const userId = accessSubject(event) ?? session?.user?.id
   if (typeof userId !== 'number' || !Number.isSafeInteger(userId) || userId <= 0) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }
@@ -48,6 +49,8 @@ export async function requirePermission(
   event: H3Event, resourceKey: string, action: AccessAction,
   options: { auditDenial?: boolean } = {},
 ): Promise<PermissionContext> {
+  if(accessSubject(event)!==undefined && action!=='VIEW')throw createError({statusCode:403,message:'Проверка получателя разрешена только для просмотра.'})
+  if(accessSubject(event)!==undefined)options={...options,auditDenial:false}
   const actor = await getAccessActor(event)
   if(resourceKey === 'system.usage-statistics' && (!isStatisticsOwner(actor.user) || action !== 'VIEW')) {
     event.context.usageDeniedResource = { key: resourceKey, action };

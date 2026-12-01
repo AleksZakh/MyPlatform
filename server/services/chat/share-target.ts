@@ -1,3 +1,4 @@
+import {withAccessSubject} from '../access-subject';
 import { createError, type H3Event } from 'h3';
 import { prisma } from '../../utils/prisma';
 import { getAccessActor, requirePermission } from '../access-control.service';
@@ -6,7 +7,7 @@ import { structureAccess } from '../diagnostic/structure-access';
 import { uptsActor } from '../upts-access';
 import { objectAccess } from '../upts-workflow';
 import { workActor } from '../work/access';
-import { getTask, visibleProject } from '../work/service';
+import { visibleTask, visibleProject } from '../work/service';
 import { libraryReader } from '../library/access';
 import { readVideo } from '../library-video/core';
 import { attachmentUrl, type ShareTarget } from '../../../shared/utils/chat-share';
@@ -82,9 +83,9 @@ export async function resolveShareTarget(event: H3Event, t: ShareTarget): Promis
       return `${upts}?shareObject=${id}`;
     }
     case 'work-task': {
-      const task = await getTask(event, id);
+      const task = await visibleTask(prisma, id, await workActor(event));
       if (task.uptsContractId) {
-        await uptsActor(event);
+        await objectAccess(prisma, task.uptsContractId, await uptsActor(event));
         return `${upts}?shareTask=${id}`;
       }
       return `/projects?shareTask=${id}`;
@@ -123,4 +124,21 @@ export async function resolveShareTarget(event: H3Event, t: ShareTarget): Promis
       return `/library/videos/${t.id}`;
     }
   }
+}
+
+export async function requireShareRecipient(event:H3Event,target:ShareTarget,recipientId:number){
+ try{
+  if(!await prisma.user.findFirst({where:{id:recipientId,status:'ACTIVE',deletedAt:null},select:{id:true}}))throw createError({statusCode:403});
+  await withAccessSubject(event,recipientId,probe=>resolveShareTarget(probe,target));
+ }
+ catch(error:any){
+  if([401,403,404].includes(error?.statusCode))throw createError({statusCode:403,message:'У получателя нет доступа к этому ресурсу. Пересылка не выполнена.',data:{code:'RECIPIENT_ACCESS_DENIED'}});
+  throw createError({statusCode:503,message:'Не удалось подтвердить права получателя. Повторите позже; сообщение не отправлено.',data:{code:'RECIPIENT_ACCESS_UNVERIFIED'}});
+ }
+}
+export async function shareFileName(target:ShareTarget):Promise<string|null>{
+ const id=target.id;
+ if(target.kind==='project-file')return (await prisma.workProjectFile.findUnique({where:{id},select:{name:true}}))?.name??null;
+ if(target.kind==='chat-attachment')return (await prisma.chatAttachment.findUnique({where:{id},select:{name:true}}))?.name??null;
+ return null;
 }
