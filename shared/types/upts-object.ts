@@ -2,7 +2,7 @@
 export type UptsObjectDetails = {
   /** Stages are stored separately from task results and actual dates. */
   stages?: UptsObjectStage[];
-  oksKind?: 'AREA' | 'LINEAR';
+  oksKind?: 'AREA' | 'LINEAR' | 'UNKNOWN';
   sourceLength?: string;
   basisContractNumber?: string;
   requestNumber?: string;

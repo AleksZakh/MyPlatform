@@ -35,6 +35,8 @@ export const contractTypeSchema = z.enum([
   "IPE",
   "MARKS",
   "OTHER",
+  "TERRITORY",
+  "DPT",
 ]);
 const entry = z
   .object({

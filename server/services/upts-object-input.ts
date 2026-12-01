@@ -9,7 +9,7 @@ import { fail } from './work/service';
 const text = z.string().trim().max(500);
 const person = z.number().int().positive().max(2147483647).nullable().optional();
 export const objectDetailsSchema = z.object({
-  oksKind:z.enum(['AREA','LINEAR']).optional(),
+  oksKind:z.enum(['AREA','LINEAR','UNKNOWN']).optional(),
   sourceLength:z.string().trim().max(30).refine(v=>!v || /^\d+(?:[.,]\d+)?$/.test(v),'Протяжённость должна быть неотрицательным числом.').optional(),
   stages:z.array(z.object({number:z.number().int().positive().max(2147483647),workKindKey:z.string().max(40).nullable().optional(),startDate:uptsDay,endDate:uptsDay}).strict()).refine(rows=>new Set(rows.map(r=>r.number)).size===rows.length,'Номера этапов не должны повторяться.').optional(),
   basisContractNumber: z.string().trim().max(250).optional(),

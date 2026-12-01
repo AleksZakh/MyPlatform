@@ -104,7 +104,7 @@ const selectedKind=ref('');
 const existingKinds=computed(()=>c?usedWorkKinds(c.objectDetails,existingWorks.value):[]);
 const usedKinds=computed(()=>new Set([...existingKinds.value,...batches.value.map(b=>b.workKindKey)]));
 const selectedKindKeys=computed(()=>[...new Set([...(c?(details.value.workKindKeys||(details.value.workKindKey?[details.value.workKindKey]:[])):[]),...batches.value.map(b=>b.workKindKey)])]);
-const objectType=computed({get:()=>form.contractType==='OKS'&&details.value.oksKind==='LINEAR'?'OKS_LINEAR':form.contractType,set:(type:string)=>{form.contractType=(type==='OKS_LINEAR'?'OKS':type) as UptsContractType;details.value.oksKind=type==='OKS_LINEAR'?'LINEAR':'AREA';}});
+const objectType=computed({get:()=>form.contractType==='OKS'?(details.value.oksKind==='UNKNOWN'?'OKS_UNKNOWN':details.value.oksKind==='LINEAR'?'OKS_LINEAR':'OKS'):form.contractType,set:(type:string)=>{form.contractType=(type==='OKS_LINEAR'||type==='OKS_UNKNOWN'?'OKS':type) as UptsContractType;details.value.oksKind=type==='OKS_UNKNOWN'?'UNKNOWN':type==='OKS_LINEAR'?'LINEAR':'AREA';}});
 const measurement=computed({get:()=>form.contractType==='OKS'&&details.value.oksKind==='LINEAR'?details.value.sourceLength:details.value.sourceArea,set:(value:string|undefined)=>{if(form.contractType==='OKS'&&details.value.oksKind==='LINEAR')details.value.sourceLength=value;else details.value.sourceArea=value;}});
 async function addKind(){if(usedKinds.value.has(selectedKind.value))return;activeTab.value='works';await nextTick();stageComposer.value?.add(selectedKind.value);}
 watch(selectedKind,()=>{if(!c&&!batches.value.length&&selectedKind.value&&library.value)addKind();});
@@ -219,8 +219,8 @@ async function save() {
           <label>Кадастровый номер<input v-model="details.sourceCadastralNumber" maxlength="100" /></label>
           <label>Объект<input v-model="details.road" list="upts-object-roads" maxlength="500" placeholder="Автомобильная дорога" /><datalist id="upts-object-roads"><option v-for="road in roads" :key="road" :value="road" /></datalist></label>
           <label>Местоположение (область, район)<input v-model="details.address" maxlength="500" /></label>
-          <label>Тип<select v-model="objectType" required ><option value="" disabled>Не выбрано</option><template v-for="(label,key) in UPTS_CONTRACT_TYPES" :key="key"><option :value="key">{{ key==='OKS'?'Объект капитального строительства (площ.)':label }}</option><option v-if="key==='OKS'" value="OKS_LINEAR">Объект капитального строительства (лин.)</option></template></select></label>
-          <label>{{ objectMeasureLabel(form.contractType,details) }}<input v-model="measurement" inputmode="decimal" maxlength="30" pattern="[0-9]+([.,][0-9]+)?" /></label>
+          <label>Тип<select v-model="objectType" required ><option value="" disabled>Не выбрано</option><template v-for="(label,key) in UPTS_CONTRACT_TYPES" :key="key"><option :value="key">{{ key==='OKS'?'Объект капитального строительства (площ.)':label }}</option><option v-if="key==='OKS'" value="OKS_LINEAR">Объект капитального строительства (лин.)</option><option v-if="key==='OKS'" value="OKS_UNKNOWN">Объект капитального строительства (подвид не уточнён)</option></template></select></label>
+          <label>{{ objectMeasureLabel(form.contractType,details) }}<input v-model="measurement" :disabled="form.contractType==='OKS'&&details.oksKind==='UNKNOWN'" inputmode="decimal" maxlength="30" pattern="[0-9]+([.,][0-9]+)?" /></label>
           <label>Номер заявки<input v-model="details.requestNumber" maxlength="100" /></label>
           <div class="upts-contract-requisites"><label>Номер договора<input v-model="details.basisContractNumber" maxlength="250" /></label><label>От<input v-model="details.basisContractDate" type="date" aria-label="Дата договора" min="1900-01-01" max="2200-12-31" /></label></div>
         </div>

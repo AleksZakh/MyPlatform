@@ -712,6 +712,8 @@ enum AccessAction {
 }
 
 model User {
+  historicalWorksAssigned UptsHistoricalWork[] @relation("HistoricalWorkAssignee")
+  historicalWorksImported UptsHistoricalWork[] @relation("HistoricalWorkActor")
   uptsCaseAssignments UptsCaseAssignment[]
   uptsImportSources UptsImportSource[]
   diagnosticTripEmails DiagnosticTripEmail[]
@@ -1786,6 +1788,7 @@ model UptsProjectObject {
   @@map("upts_project_objects")
 }
 model UptsContract {
+  historicalWorks UptsHistoricalWork[]
   importedEvents UptsCaseEvent[]
   importedPayments UptsPayment[]
   importedCompensations UptsCompensation[]
@@ -2078,6 +2081,8 @@ model DiagnosticWorklogFile {
 // Bitrix import: several original deals may later point to one merged UPTS object.
 
 model UptsImportSource {
+  historicalWorks UptsHistoricalWork[]
+  historyReceipts UptsHistoryImportReceipt[]
   id String @id @db.Uuid
   sourcePortal String @db.VarChar(250)
   entityType String @db.VarChar(40)
@@ -2225,6 +2230,7 @@ model UptsCaseDocument {
 }
 
 model UptsDocumentResource {
+  historicalWorks UptsHistoricalWorkResource[]
   origin UptsImportEntity @relation(fields: [id], references: [id], onDelete: Restrict)
   id String @id @db.Uuid
   contractId Int
@@ -2336,4 +2342,54 @@ model UptsImportEntity {
   uptsCaseEvent UptsCaseEvent?
   @@index([sourceId, kind])
   @@map("upts_import_entities")
+}
+
+// Read-only imported history. These rows are not operational WorkTask records.
+model UptsHistoricalWork {
+  id String @id @db.Uuid
+  sourceId String @db.Uuid
+  source UptsImportSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  contractId Int
+  contract UptsContract @relation(fields: [contractId], references: [id], onDelete: Restrict)
+  operationKey String @db.VarChar(60)
+  title String @db.VarChar(250)
+  historicalState String @db.VarChar(40)
+  reportedCompletionDate DateTime? @db.Date
+  assigneeId Int?
+  assignee User? @relation("HistoricalWorkAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  sourceHash String @db.VarChar(64)
+  evidenceHash String @db.VarChar(64)
+  recordHash String @db.VarChar(64)
+  importVersion String @db.VarChar(40)
+  snapshot Json
+  createdAt DateTime @default(now())
+  createdBy Int
+  actor User @relation("HistoricalWorkActor", fields: [createdBy], references: [id], onDelete: Restrict)
+  resources UptsHistoricalWorkResource[]
+  @@unique([sourceId, operationKey])
+  @@index([contractId, operationKey])
+  @@index([assigneeId])
+  @@index([createdBy])
+  @@map("upts_historical_works")
+}
+
+model UptsHistoricalWorkResource {
+  workId String @db.Uuid
+  work UptsHistoricalWork @relation(fields: [workId], references: [id], onDelete: Restrict)
+  resourceId String @db.Uuid
+  resource UptsDocumentResource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  @@id([workId, resourceId])
+  @@index([resourceId])
+  @@map("upts_historical_work_resources")
+}
+
+model UptsHistoryImportReceipt {
+  sourceId String @db.Uuid
+  source UptsImportSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  planHash String @db.VarChar(64)
+  createdAt DateTime @default(now())
+  summary Json
+  @@id([sourceId, planHash])
+  @@index([planHash])
+  @@map("upts_history_import_receipts")
 }

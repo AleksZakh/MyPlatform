@@ -5,6 +5,8 @@ export const UPTS_CONTRACT_TYPES = {
   IPE: "Имущественно-правовая экспертиза",
   MARKS: "Межевые знаки",
   OTHER: "Иное",
+  TERRITORY: "Территория",
+  DPT: "ДПТ",
 } as const;
 export type UptsContractType = keyof typeof UPTS_CONTRACT_TYPES;
 export type UptsWorkDefinition = {

@@ -1,8 +1,8 @@
 import type {UptsObjectDetails,UptsObjectStage,UptsWorkMeta} from '../types/upts-object';
 import {UPTS_CONTRACT_TYPES} from '../types/upts-library';
 import {workKindName} from './upts-work-kinds';
-export const objectTypeName=(type?:string|null,d?:UptsObjectDetails|null)=>type==='OKS'?(d?.oksKind==='LINEAR'?'Объект капитального строительства (лин.)':'Объект капитального строительства (площ.)'):UPTS_CONTRACT_TYPES[type as keyof typeof UPTS_CONTRACT_TYPES]||'';
-export const objectMeasureLabel=(type?:string|null,d?:UptsObjectDetails|null)=>type==='OKS'&&d?.oksKind==='LINEAR'?'Протяжённость, км':'Площадь, кв. м';
+export const objectTypeName=(type?:string|null,d?:UptsObjectDetails|null)=>type==='OKS'?(d?.oksKind==='UNKNOWN'?'Объект капитального строительства (подвид не уточнён)':d?.oksKind==='LINEAR'?'Объект капитального строительства (лин.)':'Объект капитального строительства (площ.)'):UPTS_CONTRACT_TYPES[type as keyof typeof UPTS_CONTRACT_TYPES]||'';
+export const objectMeasureLabel=(type?:string|null,d?:UptsObjectDetails|null)=>type==='OKS'&&d?.oksKind==='UNKNOWN'?'Размер (единица не определена)':type==='OKS'&&d?.oksKind==='LINEAR'?'Протяжённость, км':'Площадь, кв. м';
 export const objectMeasureValue=(type?:string|null,d?:UptsObjectDetails|null)=>type==='OKS'&&d?.oksKind==='LINEAR'?d?.sourceLength:d?.sourceArea;
 export function lastStage(d?:UptsObjectDetails|null,tasks:{uptsWorkMeta?:UptsWorkMeta|null}[]=[]){
  return Math.max(d?.stageCount||1,...(d?.stages||[]).map(s=>s.number),...tasks.map(t=>t.uptsWorkMeta?.stageNumber||1));
