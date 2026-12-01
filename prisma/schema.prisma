@@ -1850,6 +1850,7 @@ model UptsContract {
 }
 
 model UptsWorkDefinition {
+  completionPolicy Json?
   responsibleRole String? @db.VarChar(20)
   expectedResult String @default("") @db.Text
   id Int @id @default(autoincrement())

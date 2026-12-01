@@ -1,3 +1,4 @@
+import type {CompletionPolicy} from './upts-completion';
 /** Object card. Internal contract IDs/routes remain stable for existing links and files. */
 export type UptsObjectDetails = {
   /** Stages are stored separately from task results and actual dates. */
@@ -29,6 +30,12 @@ export type UptsObjectDetails = {
   otherDescription?: string;
 };
 export type UptsWorkMeta = {
+  completionPolicy?: CompletionPolicy;
+  textValues?: Record<string,string>;
+  reviewRequestedAt?: string;
+  reviewedAt?: string;
+  reviewedBy?: number;
+  reviewComment?: string;
   kuvdEntries?:{number:string;date:string|null}[];
   resultText?:string;
   startedAt?:string;

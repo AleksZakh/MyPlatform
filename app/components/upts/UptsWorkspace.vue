@@ -43,6 +43,8 @@ import Modal from '../work/Modal.vue';
 import ObjectEditor from './ObjectEditor.vue';
 import ObjectOverview from './ObjectOverview.vue';
 import ObjectCard from './ObjectCard.vue';
+import TileFieldsEditor from './TileFieldsEditor.vue';
+import {useUptsTileFields} from '~/composables/useUptsTileFields';
 import ContractEditor from './ContractEditor.vue';
 import TemplateEditor from './TemplateEditor.vue';
 import WorkLibrary from './WorkLibrary.vue';
@@ -118,6 +120,8 @@ watch(()=>[reportRoute.query.reports,reportRoute.query.reportId],()=>{if(reportR
 const documentTypes=computed(()=>[...new Set(allContracts.value.flatMap(c=>c.documentTypes||[]))].sort((a,b)=>a.localeCompare(b,'ru')));
 const exportFilters=computed(()=>({projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,objectStatus:objectStatus.value,archived:archived.value?'1':'0'}));
 const overviewId=ref<number|null>(null),deletingObject=ref<UptsContractDTO|null>(null),deleteError=ref(''),deleteBusy=ref(false);
+const tileSettings=ref(false);
+const tileFields=useUptsTileFields(computed(()=>context.value?.userId));
 const assignments=useUptsAssignments(computed(()=>context.value?.userId));
 let openedShare='';
 watch([context,()=>shareRoute.query.shareTask,()=>shareRoute.query.shareObject],()=>{if(!context.value)return;const taskId=positiveShareId(shareRoute.query.shareTask),objectId=positiveShareId(shareRoute.query.shareObject),key=taskId?'task:'+taskId:objectId?'object:'+objectId:'';if(key&&key!==openedShare){openedShare=key;if(taskId)void editTask({id:taskId});else overviewId.value=objectId;}},{immediate:true,flush:'post'});
@@ -266,7 +270,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           <div class="upts-dashboard">
             <div class="upts-dashboard-main">
               <section v-if="contract" class="upts-object-summary">
-                <ObjectCard :object="contract" :new-assignment="assignments.contractIds.value.has(contract.id)" @view="overviewId=contract.id" @remove="deletingObject=contract" :owner="contract.project.owner" :count="contractStats(contract).total" :can-manage="canManage" @open="canManage ? editContract(contract) : section='tasks'" @edit="editContract(contract)" @works="section='tasks'" @add="contractWorks=true" @files="showFiles(contract.project,contract.id)" />
+                <ObjectCard :fields="tileFields.fields.value" :object="contract" :new-assignment="assignments.contractIds.value.has(contract.id)" @view="overviewId=contract.id" @remove="deletingObject=contract" :owner="contract.project.owner" :count="contractStats(contract).total" :can-manage="canManage" @open="canManage ? editContract(contract) : section='tasks'" @edit="editContract(contract)" @works="section='tasks'" @add="contractWorks=true" @files="showFiles(contract.project,contract.id)" />
               </section>
               <section v-else-if="project" class="upts-panel">
                 <div class="upts-panel-head">
@@ -308,7 +312,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
               </section>
               <section v-else class="upts-panel">
                 <div class="upts-panel-head"><h2>Реестр объектов</h2><button @click="section='contracts'">Все объекты →</button></div>
-                <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard v-for="c in contractRows.slice(0,6)" :key="c.id" :object="c" :new-assignment="assignments.contractIds.value.has(c.id)" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div>
+                <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard :fields="tileFields.fields.value" v-for="c in contractRows.slice(0,6)" :key="c.id" :object="c" :new-assignment="assignments.contractIds.value.has(c.id)" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div>
                 <p v-else class="work-empty">Объектов в выбранном срезе нет. Создайте объект кнопкой «+ Объект».</p>
                 <p class="work-muted">Показатели объектов рассчитаны только по привязанным задачам. Старые задачи без привязки доступны во вкладке «Задачи» при выборе всех объектов.</p>
               </section>
@@ -706,9 +710,9 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           </div>
         </section>
         <section v-else-if="section === 'contracts'" class="upts-panel">
-          <div class="upts-section-head"><h2>Объекты · {{ contractRows.length }}</h2></div>
+          <div class="upts-section-head"><h2>Объекты · {{ contractRows.length }}</h2><button type="button" @click="tileSettings=true"><Icon name="lucide:settings-2"/> Поля плитки</button></div><p v-if="tileFields.warning.value" role="status">{{tileFields.warning.value}}</p><TileFieldsEditor v-if="tileSettings" :fields="tileFields.fields.value" @close="tileSettings=false" @save="tileFields.save($event);tileSettings=false"/>
           <ObjectPagination v-if="contractRows.length" v-model="contractPage" v-model:page-size="contractPageSize" :total="contractRows.length" />
-          <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard v-for="c in pagedContractRows" :key="c.id" :object="c" :new-assignment="assignments.contractIds.value.has(c.id)" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div><p v-else class="work-empty">{{ allContracts.length?'По заданным фильтрам объектов нет.':'Объектов пока нет.' }}</p>
+          <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard :fields="tileFields.fields.value" v-for="c in pagedContractRows" :key="c.id" :object="c" :new-assignment="assignments.contractIds.value.has(c.id)" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div><p v-else class="work-empty">{{ allContracts.length?'По заданным фильтрам объектов нет.':'Объектов пока нет.' }}</p>
           <ObjectPagination v-if="contractRows.length>contractPageSize" v-model="contractPage" v-model:page-size="contractPageSize" :total="contractRows.length" />
         </section>
         <section v-else-if="section === 'files' && project" class="upts-panel">

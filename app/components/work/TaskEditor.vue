@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ShareButton from '~/components/common/ShareButton.vue';
-import {evaluateWorkResult,workResultInstructions} from '~~/shared/utils/upts-work-results';
+import {evaluateWorkResult,workResultInstructions,effectiveCompletionPolicy} from '~~/shared/utils/upts-work-results';
 import type {UptsFileWorkState} from '~~/shared/types/project-files';
 import WorkName from '../upts/WorkName.vue';
 import { ref, reactive, computed, onMounted, watch } from 'vue';
@@ -26,9 +26,14 @@ function fileWorkState(state:UptsFileWorkState){
 }
 const resultText=ref(task?.uptsWorkMeta?.resultText||''),filesPending=ref(false);
 const kuvdEntries=ref((task?.uptsWorkMeta?.kuvdEntries||[]).map(e=>({...e})));
-const needsKuvd=computed(()=>/КУВД/i.test(task?.uptsWorkMeta?.expectedResult||'')||kuvdEntries.value.length>0);
+const policy=effectiveCompletionPolicy(task?.uptsWorkMeta||{});
+const textValues=reactive<Record<string,string>>({...task?.uptsWorkMeta?.textValues});
+const reviewComment=ref('');
+const canReview=computed(()=>form.status==='REVIEW'&&policy.reviewerId===own);
+const needsKuvd=computed(()=>policy.requirements.some(r=>r.field==='kuvdEntries')||kuvdEntries.value.length>0);
+async function review(action:'APPROVE'|'RETURN'){if(filesPending.value||workConflict.value)return;const result=await send('/api/upts/tasks/'+task!.id+'/review','POST',{version:workVersion.value,action,comment:reviewComment.value});if(result)emit('saved');}
 const relationship=ref(form.projectId?'PROJECT':'STANDALONE');const participant=ref<number|null>(null);
-const readOnly=computed(()=>!!task&&!task.canEditDetails);const canProgress=computed(()=>!!task?.canEdit&&!task.canEditDetails);
+const readOnly=computed(()=>(!!task&&!task.canEditDetails)|| (!!task?.uptsContractId&&form.status==='REVIEW'&&policy.targetStatus==='REVIEW'));const canProgress=computed(()=>!!task?.canEdit&&!task.canEditDetails);
 const selectedProject=computed(()=>props.projects.find(p=>p.id===form.projectId)|| (props.project?.id===form.projectId?props.project:null));
 const isUpts=computed(()=>!!form.uptsContractId || !!(selectedProject.value as any)?.upts || contractOptions.value.length>0);
 const selectedContract=computed(()=>contractOptions.value.find(c=>c.id===form.uptsContractId));
@@ -51,7 +56,7 @@ watch(()=>form.projectId,async (id,old)=>{const serial=++objectRequest;if(old!==
 let contractRequest=0;
 watch(()=>form.projectId,async (id,old)=>{const serial=++contractRequest;if(old!==undefined&&id!==old)form.uptsContractId=null;contractOptions.value=[];if(!id)return;try{const rows=await $fetch<typeof contractOptions.value>(`/api/upts/projects/${id}/contracts`);if(serial===contractRequest)contractOptions.value=rows;}catch{}},{immediate:true});
 async function save(){if(filesPending.value||workConflict.value)return;
- if(task?.uptsContractId){const r=await send('/api/upts/tasks/'+task.id,'PUT',{version:workVersion.value,title:form.title,assigneeId:form.assigneeId,status:form.status,resultText:resultText.value,kuvdEntries:kuvdEntries.value.filter(e=>e.number.trim()||e.date)});if(r)emit('saved');return;}
+ if(task?.uptsContractId){const r=await send('/api/upts/tasks/'+task.id,'PUT',{version:workVersion.value,title:form.title,assigneeId:form.assigneeId,status:form.status,resultText:resultText.value,textValues:{...textValues},kuvdEntries:kuvdEntries.value.filter(e=>e.number.trim()||e.date)});if(r)emit('saved');return;}
  if(canProgress.value){const r=await send('/api/work/tasks/'+task!.id,'PATCH',{version:task!.version,status:form.status,plannedDate:form.plannedDate||null});if(r)emit('saved');return;}
  const body={...form,plannedDate:form.plannedDate||null,startDate:form.startDate||null,dueDate:form.dueDate||null};
  const r=await send(task?'/api/work/tasks/'+task.id:'/api/work/tasks',task?'PUT':'POST',body);if(r)emit('saved');}
@@ -93,20 +98,24 @@ defineExpose({useProject:(p:WorkProjectDTO)=>{relationship.value='PROJECT';form.
   </fieldset>
   <template v-if="task?.uptsContractId">
    <fieldset v-if="needsKuvd" :disabled="saving || readOnly" class="upts-kuvd"><legend>КУВД</legend><div v-for="(entry,i) in kuvdEntries" :key="i" class="upts-kuvd-row"><label>№ КУВД<input v-model="entry.number" maxlength="100" required /></label><label>Дата КУВД<input v-model="entry.date" type="date" min="1900-01-01" max="2200-12-31" required /></label><button type="button" :aria-label="'Удалить запись КУВД '+(i+1)" @click="kuvdEntries.splice(i,1)">×</button></div><button type="button" @click="kuvdEntries.push({number:'',date:null})">+ Добавить КУВД</button></fieldset>
-   <div class="upts-result-check" aria-live="polite"><strong>Условия завершения</strong><div v-for="check in resultCheck.checks" :key="check.key"><Icon :name="check.done?'lucide:circle-check':'lucide:circle'" /> {{ check.label }} — {{ check.done?'сохранено':'ожидается' }}</div></div>
+   <div class="upts-result-check" aria-live="polite"><strong>Условия завершения</strong><div v-for="check in resultCheck.checks" :key="check.key"><Icon :name="check.done?'lucide:circle-check':'lucide:circle'" /> {{ check.label }}{{ check.documentDate?' (с датой документа)':'' }} — {{ check.done?'сохранено':'ожидается' }}</div></div>
    <label>{{ resultCheck.checks.find(c=>c.field==='resultText')?.label || 'Результат работы / примечание' }}<textarea class="upts-result-text" v-model="resultText" :disabled="saving || (readOnly&&!canProgress)" rows="1" maxlength="5000" placeholder="Результат работы или примечание" /></label>
-   <p class="upts-result-help">{{ workResultInstructions(task?.uptsWorkMeta?.expectedResult) }}</p>
+   <label v-for="condition in policy.requirements.filter(r=>r.field==='textValues')" :key="condition.key">{{condition.label}}<textarea v-model="textValues[condition.key]" :disabled="saving||readOnly" rows="2" maxlength="5000"/></label>
+   <p v-if="task.uptsWorkMeta?.reviewComment" class="work-error">Замечание проверяющего: {{task.uptsWorkMeta.reviewComment}}</p>
+   <p class="upts-result-help">{{ workResultInstructions(task?.uptsWorkMeta||{}) }}</p>
   </template>
  </div>
  <section v-if="task?.uptsContractId" class="upts-task-files" aria-label="Документы работы">
    <ProjectFiles v-if="selectedProject" :project="selectedProject" :contract-id="task.uptsContractId" :task-id="task.id" default-scope="SHARED" @pending="filesPending=$event" @work-state="fileWorkState" />
-   <p class="work-muted">Статус меняется автоматически после сохранения требуемых полей или загрузки документов нужного типа. Все условия завершения должны быть выполнены.</p>
+   <p class="work-muted">{{ workResultInstructions(task?.uptsWorkMeta||{}) }}</p>
    <p v-if="filesPending" class="work-muted">Завершите загрузку или очистите очередь файлов перед сохранением.</p>
  </section>
  <div class="task-editor-footer" :class="{'upts-task-footer':isUpts}">
   <p v-if="isUpts" class="upts-auto-state" role="status">Состояние: <strong>{{ ({TODO:'Запланировано',IN_PROGRESS:'Выполняется',REVIEW:'На проверке',DONE:'Выполнена'} as Record<string,string>)[form.status] || form.status }}</strong> · автоматически по результату</p>
   <fieldset v-if="!isUpts" :disabled="saving||(readOnly&&!canProgress)"><div class="work-two"><label v-if="!isUpts">Состояние<select v-model="form.status"><option v-for="(label,key) in WORK_STATUSES" :key="key" :value="key">{{ label }}</option></select></label><label v-if="!isUpts">Запланировать работу на<input v-model="form.plannedDate" type="date" /></label></div></fieldset>
   <p v-if="!isUpts" class="work-muted">Плановый день можно переносить независимо от крайнего срока. Календарь — по московскому времени.</p>
+  <div v-if="canReview" class="work-confirm"><label>Комментарий проверяющего<textarea v-model="reviewComment" rows="2" maxlength="2000"/></label><div class="work-actions"><button type="button" class="work-primary" :disabled="saving||filesPending||workConflict||!resultCheck.complete" @click="review('APPROVE')">Принять работу</button><button type="button" :disabled="saving||filesPending||workConflict||!reviewComment.trim()" @click="review('RETURN')">Вернуть на доработку</button></div></div>
+  <p v-else-if="form.status==='REVIEW'&&isUpts&&policy.targetStatus==='REVIEW'" class="work-muted">Проверяющий: {{policy.reviewerName||'не указан'}}. Изменения результатов доступны после возврата на доработку.</p>
   <div class="work-actions"><ShareButton v-if="task" kind="work-task" :id="task.id"/><button v-if="isUpts||!readOnly||canProgress" class="work-primary" :disabled="saving || filesPending || workConflict || (readOnly&&!canProgress)" type="submit">{{ saving?'Сохранение…':'Сохранить' }}</button><button type="button" @click="emit('close')">Закрыть</button><button v-if="task && (isUpts || task.canDelete)" type="button" class="work-danger" :disabled="saving || filesPending || workConflict || !task.canDelete" :title="task.canDelete ? undefined : 'Недостаточно прав для удаления работы'" @click="confirmingDelete=true">Удалить</button></div>
   <p v-if="isUpts && readOnly && !canProgress" class="work-muted" role="status">Работа доступна только для просмотра. Для изменения нужны права руководителя, куратора объекта, кадастрового инженера или назначенного исполнителя.</p>
   <div v-if="confirmingDelete" class="work-confirm"><p>Удалить задачу из рабочих списков? История сохранится.</p><button type="button" :disabled="saving || filesPending" @click="remove">Да, удалить</button><button type="button" @click="confirmingDelete=false">Отмена</button></div>

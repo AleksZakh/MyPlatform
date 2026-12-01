@@ -1,6 +1,7 @@
+import type {CompletionPolicy,CompletionRequirement} from '../types/upts-completion';
 import type {UptsWorkMeta} from '../types/upts-object';
 export const UPTS_DOCUMENT_TYPES=['Выписка из ЕГРН','Чертёж','Схема','Приостановка/отказ Росреестра','Отчёт','Межевой план','Технический план','КУВД','Результаты измерений','Акт обследования','Акт выполненных работ','Подписанный комплект','XML-схема','Итоговый документ','Иное'] as const;
-export type WorkResultRequirement={key:string;label:string;field?:'resultText'|'kuvdEntries';documents?:string[]};
+export type WorkResultRequirement=CompletionRequirement;
 const norm=(s:string)=>s.toLocaleLowerCase('ru').replace(/ё/g,'е').replace(/\s+/g,' ').trim();
 /** Explicit rules for the result names in the UPTS library. Unrecognised results require text. */
 export function workResultRequirements(expected=''):WorkResultRequirement[]{
@@ -20,18 +21,33 @@ export function workResultRequirements(expected=''):WorkResultRequirement[]{
  if(value.includes('распоряжени'))return [{key:'order',label:'№ распоряжения',field:'resultText'}];
  return [{key:'result',label:expected||'Результат работы: текст или итоговый документ',field:'resultText',...(!expected?{documents:['Итоговый документ']}: {})}];
 }
-export function evaluateWorkResult(meta:UptsWorkMeta,documentTypes:(string|null)[]){
- const requirements=workResultRequirements(meta.expectedResult);
- const checks=requirements.map(r=>({...r,done:!!((r.field==='resultText'&&meta.resultText?.trim())||(r.field==='kuvdEntries'&&meta.kuvdEntries?.some(e=>e.number.trim()&&e.date))||r.documents?.some(type=>documentTypes.includes(type)))}));
- return {complete:checks.every(r=>r.done),checks};
+export function effectiveCompletionPolicy(meta:UptsWorkMeta):CompletionPolicy {
+ return meta.completionPolicy || {version:1,mode:'ALL',requirements:workResultRequirements(meta.expectedResult),targetStatus:'DONE',reviewerId:null};
 }
-export function workResultInstructions(expected=''){
- const actions=workResultRequirements(expected).map(r=>{
-  const documents=r.documents?.map(t=>'«'+t+'»').join(' или ');
-  if(r.field==='kuvdEntries')return 'укажите номер и дату КУВД';
-  if(r.field==='resultText'&&documents)return 'внесите результат в текстовое поле или прикрепите документ типа '+documents;
-  if(documents)return 'прикрепите документ типа '+documents;
-  return r.key==='order'?'укажите номер распоряжения':'заполните поле «'+r.label+'»';
+export type ResultDocument=string|null|{documentType:string|null;documentDate?:string|Date|null};
+export function evaluateWorkResult(meta:UptsWorkMeta,documents:ResultDocument[]){
+ const policy=effectiveCompletionPolicy(meta);
+ const checks=policy.requirements.map(r=>({...r,done:!!(
+  (r.field==='resultText'&&meta.resultText?.trim()) ||
+  (r.field==='textValues'&&meta.textValues&&Object.hasOwn(meta.textValues,r.key)&&meta.textValues[r.key]?.trim()) ||
+  (r.field==='kuvdEntries'&&meta.kuvdEntries?.some(e=>e.number.trim()&&e.date)) ||
+  (r.documents && documents.some(file=>{
+   const type=typeof file==='string'?file:file?.documentType;
+   return (r.documents!.length===0||r.documents!.includes(type||'')) &&
+    (!r.documentDate || (!!file && typeof file==='object' && !!file.documentDate));
+  }))
+ )}));
+ return {complete:checks.length>0&&(policy.mode==='ANY'?checks.some(r=>r.done):checks.every(r=>r.done)),checks};
+}
+export function workResultInstructions(value:string|UptsWorkMeta=''){
+ const policy=effectiveCompletionPolicy(typeof value==='string'?{expectedResult:value}:value);
+ const actions=policy.requirements.map(r=>{
+  const parts:string[]=[];
+  if(r.field==='kuvdEntries')parts.push('укажите номер и дату КУВД');
+  else if(r.field)parts.push('заполните поле «'+r.label+'»');
+  if(r.documents)parts.push('загрузите '+(r.documents.length?'документ типа '+r.documents.map(t=>'«'+t+'»').join(' или '):'документ любого типа')+(r.documentDate?' с заполненной датой документа':''));
+  return parts.join(' или ');
  });
- return 'Для автоматического завершения работы и перехода в статус «Выполнена» '+actions.join(' и ')+'. Текстовые данные сохраните кнопкой «Сохранить»; документы учитываются после успешной загрузки.';
+ const target=policy.targetStatus==='REVIEW'?'«На проверке»'+(policy.reviewerName?' — '+policy.reviewerName:''):'«Выполнена»';
+ return 'Для перехода в статус '+target+' '+(policy.mode==='ALL'?'выполните все условия: ':'выполните хотя бы одно условие: ')+actions.join('; ')+'. Текст сохраните кнопкой «Сохранить»; документы учитываются после успешной загрузки.';
 }

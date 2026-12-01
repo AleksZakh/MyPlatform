@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CompletionRulesEditor from './CompletionRulesEditor.vue';
+import {effectiveCompletionPolicy} from '~~/shared/utils/upts-work-results';
 import WorkName from './WorkName.vue';
 import { ref, reactive, computed, watch, onMounted } from "vue";
 import { workKindsFor, workKindName, UPTS_WORK_ROLES } from '~~/shared/utils/upts-work-kinds';
@@ -59,6 +61,7 @@ const form = reactive({
   workKindKey:null as string|null,
   responsibleRole:null as "CURATOR"|"ENGINEER"|null,
   expectedResult:"",
+  completionPolicy:effectiveCompletionPolicy({}),
 });
 const choices = computed(
   () =>
@@ -106,6 +109,7 @@ function edit(
     workKindKey:item && "items" in item ? item.workKindKey ?? null : workKindKey.value,
     responsibleRole:item && !('items' in item) ? item.responsibleRole ?? null : null,
     expectedResult:item && !('items' in item) ? item.expectedResult ?? '' : '',
+    completionPolicy:JSON.parse(JSON.stringify(effectiveCompletionPolicy(item && !('items' in item)?{expectedResult:item.expectedResult,completionPolicy:item.completionPolicy||undefined}:{}))),
 
   });
 }
@@ -119,11 +123,11 @@ function shift(index: number, delta: number) {
 async function save() {
   const base =
     "/api/upts/library/" + (editing.value === "work" ? "works" : "templates");
-  const { workIds,workKindKey,responsibleRole,expectedResult, ...fields } = form;
+  const { workIds,workKindKey,responsibleRole,expectedResult,completionPolicy, ...fields } = form;
   const result = await send(
     editingId.value ? `${base}/${editingId.value}` : base,
     editingId.value ? "PUT" : "POST",
-    editing.value === "template" ? { ...fields, workIds,workKindKey } : {...fields,responsibleRole,expectedResult},
+    editing.value === "template" ? { ...fields, workIds,workKindKey } : {...fields,responsibleRole,expectedResult,completionPolicy},
   );
   if (result) {
     editing.value = null;
@@ -263,7 +267,9 @@ async function save() {
             ><input v-model="form.active" type="checkbox" />Действует (снимите
             отметку для архива)</label
           >
-          <template v-if="editing === 'work'"><label>Ответственная роль<select v-model="form.responsibleRole"><option :value="null">Не указана</option><option v-for="(label,key) in UPTS_WORK_ROLES" :key="key" :value="key">{{ label }}</option></select></label><label>Ожидаемый результат<textarea v-model="form.expectedResult" rows="3" maxlength="2000" /></label></template>
+          <template v-if="editing === 'work'"><label>Ответственная роль<select v-model="form.responsibleRole"><option :value="null">Не указана</option><option v-for="(label,key) in UPTS_WORK_ROLES" :key="key" :value="key">{{ label }}</option></select></label><label>Ожидаемый результат<textarea v-model="form.expectedResult" rows="3" maxlength="2000" /></label>
+          <CompletionRulesEditor v-model="form.completionPolicy"/>
+</template>
           <label v-if="editing === 'template'">Вид работ<select v-model="form.workKindKey"><option :value="null">Не задан</option><option v-for="k in workKindsFor(form.contractType)" :key="k.key" :value="k.key">{{ k.name }}</option></select></label>
           <template v-if="editing === 'template'"
             ><p>Выберите работы, затем задайте их порядок.</p>

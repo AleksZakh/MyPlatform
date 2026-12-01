@@ -10,6 +10,7 @@ export const UPTS_CONTRACT_TYPES = {
 } as const;
 export type UptsContractType = keyof typeof UPTS_CONTRACT_TYPES;
 export type UptsWorkDefinition = {
+  completionPolicy?: import('./upts-completion').CompletionPolicy|null;
   responsibleRole?: "CURATOR" | "ENGINEER" | null;
   expectedResult?: string;
   id: number;

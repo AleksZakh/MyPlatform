@@ -1,3 +1,6 @@
+import {completionPolicySchema} from './upts-completion-input';
+import type {CompletionPolicy} from '../../shared/types/upts-completion';
+import {effectiveCompletionPolicy} from '../../shared/utils/upts-work-results';
 import {lastStage,usedWorkKinds} from '../../shared/utils/upts-object-stages';
 import {ensureObjectStorage} from './upts-storage';
 import {addObjectMember,queueUptsNotice} from './upts-workflow';
@@ -47,7 +50,7 @@ const entry = z
     active: z.boolean(),
   })
   .strict();
-const workInput = entry.extend({responsibleRole:z.enum(["CURATOR","ENGINEER"]).nullable().optional(),expectedResult:z.string().trim().max(2000).optional()}).strict();
+const workInput = entry.extend({completionPolicy:completionPolicySchema.optional(),responsibleRole:z.enum(["CURATOR","ENGINEER"]).nullable().optional(),expectedResult:z.string().trim().max(2000).optional()}).strict();
 const templateInput = entry
   .extend({ workIds: z.array(id).min(1).max(50), workKindKey:z.string().max(40).nullable().optional() })
   .strict()
@@ -146,13 +149,20 @@ export async function library(event: H3Event) {
 export async function saveWork(event: H3Event, raw: unknown, workId?: number) {
   const a = await editor(event),
     v = parse(workInput, raw);
+  if(v.completionPolicy){
+    if(v.completionPolicy.targetStatus==='REVIEW'){
+      const reviewer=(await uptsPeople(event)).find(p=>p.id===v.completionPolicy!.reviewerId);
+      if(!reviewer)fail(400,'Выберите действующего проверяющего УПТС.');
+      v.completionPolicy.reviewerName=reviewer.fullName||String(reviewer.id);
+    }else{v.completionPolicy.reviewerId=null;delete v.completionPolicy.reviewerName;}
+  }
   return transact(event, a, async (tx) => {
     const old = await tx.uptsWorkDefinition.findUnique({
       where: workId ? { id: workId } : { clientKey: v.clientKey },
     });
     if (workId && !old) fail(404, "Работа не найдена.");
     if (!workId && old) {
-      if (old.name !== v.name || old.contractType !== v.contractType || (v.responsibleRole!==undefined && old.responsibleRole!==v.responsibleRole) || (v.expectedResult!==undefined && old.expectedResult!==v.expectedResult))
+      if ((v.completionPolicy!==undefined && stableJson(old.completionPolicy)!==stableJson(v.completionPolicy)) || old.name !== v.name || old.contractType !== v.contractType || (v.responsibleRole!==undefined && old.responsibleRole!==v.responsibleRole) || (v.expectedResult!==undefined && old.expectedResult!==v.expectedResult))
         fail(409, "Ключ операции уже использован.");
       return old;
     }
@@ -175,6 +185,7 @@ export async function saveWork(event: H3Event, raw: unknown, workId?: number) {
     )
       fail(409, "Работа с таким названием уже существует для этого типа.");
     const data = {
+      ...(v.completionPolicy?{completionPolicy:v.completionPolicy}:{}),
       name: v.name,
       contractType: v.contractType,
       active: v.active,
@@ -189,6 +200,26 @@ export async function saveWork(event: H3Event, raw: unknown, workId?: number) {
       : await tx.uptsWorkDefinition.create({
           data: { ...data, clientKey: v.clientKey },
         });
+    // One locked bulk update; no workflow execution while changing library rules.
+    // Existing started/finished works keep their snapshot and all result values.
+    if(old && (stableJson(old.completionPolicy)!==stableJson(saved.completionPolicy) || old.expectedResult!==saved.expectedResult)){
+      const policy=effectiveCompletionPolicy({expectedResult:saved.expectedResult,completionPolicy:saved.completionPolicy as CompletionPolicy|undefined});
+      const patch=JSON.stringify({completionPolicy:policy,expectedResult:saved.expectedResult});
+      const ids=await tx.$queryRaw<{id:number}[]>`
+        UPDATE "work_tasks" t SET "uptsWorkMeta"=t."uptsWorkMeta" || ${patch}::jsonb,
+          "version"=t."version"+1,"updatedAt"=NOW()
+        WHERE t."status"='TODO' AND t."deletedAt" IS NULL AND t."uptsContractId" IS NOT NULL
+          AND t."uptsWorkMeta"->>'definitionId'=${String(saved.id)}
+          AND COALESCE(t."uptsWorkMeta"->>'startedAt','')=''
+          AND COALESCE(t."uptsWorkMeta"->>'completedAt','')=''
+          AND COALESCE(t."uptsWorkMeta"->>'reviewRequestedAt','')=''
+          AND COALESCE(t."uptsWorkMeta"->>'resultText','')=''
+          AND COALESCE(t."uptsWorkMeta"->'kuvdEntries','[]'::jsonb)='[]'::jsonb
+          AND COALESCE(t."uptsWorkMeta"->'textValues','{}'::jsonb)='{}'::jsonb
+          AND NOT EXISTS (SELECT 1 FROM "work_project_files" f WHERE f."taskId"=t.id)
+        RETURNING t.id`;
+      await audit(tx,event,a,'UptsWorkDefinition',saved.id,'APPLY_COMPLETION_POLICY',{taskIds:ids.map(t=>t.id),completionPolicy:policy});
+    }
     // A renamed/archived work changes template previews: invalidate their versions too.
     if (old)
       await tx.uptsWorkTemplate.updateMany({
@@ -361,7 +392,7 @@ export async function appendStageBatches(tx:DB,event:H3Event,a:Actor,c:{id:numbe
  await audit(tx,event,a,'UptsContract',c.id,'APPLY',{stageBatches:batches,taskIds,objectDetails:details});
  return updated;
 }
-type ResolvedWork={name:string;definitionId:number|undefined;responsibleRole:string|null;expectedResult:string;workKindKey:string|null;workKindKeys?:string[]};
+type ResolvedWork={completionPolicy?:CompletionPolicy;name:string;definitionId:number|undefined;responsibleRole:string|null;expectedResult:string;workKindKey:string|null;workKindKeys?:string[]};
 async function titlesFor(
   tx: DB,
   type: string | null,
@@ -389,7 +420,7 @@ async function titlesFor(
       version(work.version,item.version);
       const workKindKeys=v.workKindKeys?.filter(key=>matrix?.some(t=>t.workKindKey===key && t.items.some(i=>i.workId===work.id)));
       if(workKindKeys && !workKindKeys.length)fail(400,'Работа не входит в выбранные виды работ. Обновите библиотеку.');
-      return {name:work.name,definitionId:work.id,responsibleRole:work.responsibleRole,expectedResult:work.expectedResult,workKindKey:workKindKeys?.[0] || v.workKindKey || null,...(workKindKeys?{workKindKeys}:{})};
+      return {name:work.name,definitionId:work.id,responsibleRole:work.responsibleRole,expectedResult:work.expectedResult,completionPolicy:effectiveCompletionPolicy({expectedResult:work.expectedResult,completionPolicy:work.completionPolicy as CompletionPolicy|undefined}),workKindKey:workKindKeys?.[0] || v.workKindKey || null,...(workKindKeys?{workKindKeys}:{})};
     });
   }
   if (v.templateId) {
@@ -408,7 +439,7 @@ async function titlesFor(
       fail(400, "Шаблон недоступен или не соответствует типу объекта.");
     version(t.version, v.templateVersion ?? undefined);
     if(v.workKindKey && t.workKindKey!==v.workKindKey)fail(400,"Шаблон не соответствует виду работ.");
-    return t.items.map((i) => ({name:i.work.name,definitionId:i.work.id,responsibleRole:i.work.responsibleRole,expectedResult:i.work.expectedResult,workKindKey:t.workKindKey}));
+    return t.items.map((i) => ({name:i.work.name,definitionId:i.work.id,responsibleRole:i.work.responsibleRole,expectedResult:i.work.expectedResult,completionPolicy:effectiveCompletionPolicy({expectedResult:i.work.expectedResult,completionPolicy:i.work.completionPolicy as CompletionPolicy|undefined}),workKindKey:t.workKindKey}));
   }
   if (v.manualWorks.length && type !== "OTHER" && !allowManual)
     fail(
@@ -439,11 +470,13 @@ async function addWorks(
   if(assigneeId){const p=await visibleProject(tx,c.projectId,a);await addObjectMember(tx,p,assigneeId);}
   const taskIds: number[] = [];
   for (let i = 0; i < titles.length; i++) {
+    const reviewerId=titles[i]!.completionPolicy?.targetStatus==='REVIEW'?titles[i]!.completionPolicy?.reviewerId:null;
+    if(reviewerId)await addObjectMember(tx,await visibleProject(tx,c.projectId,a),reviewerId);
     const task = await tx.workTask.create({
       data: {
         clientKey: randomUUID(),
         title: titles[i]!.name,
-        uptsWorkMeta: {...(titles[i]!.workKindKeys?{workKindKeys:titles[i]!.workKindKeys}:{}),...(workStages ? {stageNumber:workStages[i]} : {}),definitionId:titles[i]!.definitionId,workKindKey:titles[i]!.workKindKey,responsibleRole:titles[i]!.responsibleRole,expectedResult:titles[i]!.expectedResult},
+        uptsWorkMeta: {...(titles[i]!.completionPolicy?{completionPolicy:titles[i]!.completionPolicy}:{}),...(titles[i]!.workKindKeys?{workKindKeys:titles[i]!.workKindKeys}:{}),...(workStages ? {stageNumber:workStages[i]} : {}),definitionId:titles[i]!.definitionId,workKindKey:titles[i]!.workKindKey,responsibleRole:titles[i]!.responsibleRole,expectedResult:titles[i]!.expectedResult},
         projectId: c.projectId,
         uptsContractId: c.id,
         creatorId: a.id,

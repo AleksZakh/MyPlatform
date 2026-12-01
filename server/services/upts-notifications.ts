@@ -12,7 +12,7 @@ export async function deliverUptsNotifications(){
   let error='';
   const recipient=await prisma.user.findUnique({where:{id:job.recipientId},select:{email:true,status:true,deletedAt:true}});
   const task=await prisma.workTask.findUnique({where:{id:job.taskId},include:{uptsContract:true}});
-  if(!recipient||recipient.status!=='ACTIVE'||recipient.deletedAt||!task||task.deletedAt||task.uptsContract?.deletedAt||task.assigneeId!==job.recipientId){await prisma.uptsNotification.update({where:{id:job.id},data:{lockedUntil:null,nextAttemptAt:new Date(Date.now()+86400000),lastError:'Получатель или объект недоступен. Доставка отложена.'}});continue;}
+  if(!recipient||recipient.status!=='ACTIVE'||recipient.deletedAt||!task||task.deletedAt||task.uptsContract?.deletedAt||(task.assigneeId!==job.recipientId && !(task.status==='REVIEW'&&(task.uptsWorkMeta as any)?.completionPolicy?.reviewerId===job.recipientId))){await prisma.uptsNotification.update({where:{id:job.id},data:{lockedUntil:null,nextAttemptAt:new Date(Date.now()+86400000),lastError:'Получатель или объект недоступен. Доставка отложена.'}});continue;}
   const urlPath=`/shared-item?kind=work-task&id=${task.id}`;
   if(!job.chatSentAt)try{
    const conversationId=await prisma.$transaction(async tx=>{

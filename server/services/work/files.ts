@@ -29,6 +29,7 @@ function writable(p: ProjectPolicy, a: Actor, scope: string) {
 async function canManage(file: WorkProjectFile, p: ProjectPolicy, a: Actor,db:Prisma.TransactionClient=prisma) {
   if (p.archivedAt) return false;
   if (file.scope === 'PRIVATE') return file.ownerId === a.id;
+  if(file.taskId){const task=await db.workTask.findUnique({where:{id:file.taskId},select:{status:true,uptsWorkMeta:true}});if(task?.status==='REVIEW'&&(task.uptsWorkMeta as import('../../../shared/types/upts-object').UptsWorkMeta|null)?.completionPolicy?.targetStatus==='REVIEW')return false;}
   if(managesProject(p,a))return true;
   if(file.ownerId!==a.id)return false;
   const role=projectRole(p,a);
