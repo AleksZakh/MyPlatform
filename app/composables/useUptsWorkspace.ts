@@ -1,4 +1,4 @@
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+import { ref, shallowRef, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import {
   UPTS_TYPES,
   UPTS_STATUSES,
@@ -18,13 +18,14 @@ import {
   type WorkUser,
 } from '~~/shared/types/work';
 import { taskSummary, filterUpts } from '~~/shared/utils/upts';
+import {pageWindow} from '~~/shared/utils/upts-pagination';
 import { formatWorkDate, portalToday } from '~~/shared/utils/work-board';
 import type TaskEditor from '~/components/work/TaskEditor.vue';
 
 export function useUptsWorkspace() {
   const route = useRoute();
   const context = ref<WorkContext | null>(null),
-    data = ref<UptsSnapshot>({ projects: [], tasks: [], today: portalToday() });
+    data = shallowRef<UptsSnapshot>({ projects: [], tasks: [], today: portalToday() });
   const loading = ref(true),
     error = ref(''),
     exporting = ref(false),
@@ -117,6 +118,11 @@ export function useUptsWorkspace() {
       p.upts.contracts.map((c) => ({ ...c, project: p })),
     ),
   );
+  const contractPage=ref(1),contractPageSize=ref(48);
+  const contractWindow=computed(()=>pageWindow(contractRows.value.length,contractPage.value,contractPageSize.value));
+  const pagedContractRows=computed(()=>contractRows.value.slice(contractWindow.value.start,contractWindow.value.end));
+  watch([selectedContractId,selectedId,employeeId,search,documentType,archived,contractPageSize],()=>{contractPage.value=1;},{flush:'sync'});
+  watch(()=>contractWindow.value.page,page=>{contractPage.value=page;});
   const nav = [
     { key: 'overview', label: 'Обзор', icon: 'lucide:layout-dashboard' },
     { key: 'contracts', label: 'Объекты', icon: 'lucide:files' },
@@ -185,7 +191,8 @@ export function useUptsWorkspace() {
     demoKey.value = crypto.randomUUID();
     load();
     dayTimer = setInterval(() => {
-      data.value.today = portalToday();
+      const today=portalToday();
+      if(data.value.today!==today)data.value={...data.value,today};
     }, 60000);
   });
   onBeforeUnmount(() => {
@@ -204,7 +211,13 @@ export function useUptsWorkspace() {
   }, {flush:'sync'});
   watch(selectedContractId, id=>{const c=allContracts.value.find(c=>c.id===id);if(c) selectedId.value=c.projectId;else selectedId.value=null;activeContract.value=id;}, {flush:'sync'});
   function openContract(c: UptsContractDTO) { selectedContractId.value=c.id; section.value='overview'; }
-  function contractStats(c: UptsContractDTO) { return taskSummary(tasks.value.filter(t=>t.uptsContractId===c.id),data.value.today); }
+  const contractSummaries=computed(()=>{
+    const groups=new Map<number,WorkTaskDTO[]>();
+    for(const task of tasks.value){if(task.uptsContractId){const list=groups.get(task.uptsContractId)||[];list.push(task);groups.set(task.uptsContractId,list);}}
+    return new Map([...groups].map(([id,rows])=>[id,taskSummary(rows,data.value.today)]));
+  });
+  const emptyContractSummary=computed(()=>taskSummary([],data.value.today));
+  function contractStats(c: UptsContractDTO) { return contractSummaries.value.get(c.id)||emptyContractSummary.value; }
   async function contractSaved(c: UptsContractDTO) { contractEditor.value=false;await load();openContract(c); }
 
   function openProject(p: UptsProjectDTO) {
@@ -401,7 +414,7 @@ export function useUptsWorkspace() {
     attention,
     nearest,
     objectRows,
-    contractRows,
+    contractRows, pagedContractRows, contractPage, contractPageSize,
     nav,
     projectEditor,
     editingProject,

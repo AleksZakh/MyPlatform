@@ -2,6 +2,8 @@
 import { positiveShareId } from '~~/shared/utils/chat-share';
 const shareRoute = useRoute();
 import WorkName from './WorkName.vue';
+import ObjectPicker from './ObjectPicker.vue';
+import ObjectPagination from './ObjectPagination.vue';
 import DocumentExport from './DocumentExport.vue';
 import ReportBuilder from './ReportBuilder.vue';
 import EventJournal from './EventJournal.vue';
@@ -69,7 +71,7 @@ const {
   attention,
   nearest,
   objectRows,
-  contractRows,
+  contractRows, pagedContractRows, contractPage, contractPageSize,
   nav,
   projectEditor,
   editingProject,
@@ -176,7 +178,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
         <p class="upts-department-name">Управление подготовки территории строительства</p>
       </header>
       <div v-if="section!=='library'" class="upts-filters"><div class="upts-filter-heading"><strong>Фильтр</strong><button type="button" :disabled="!(selectedContractId || selectedId || employeeId || search || documentType || archived)" title="Очистить все параметры фильтра" @click="clearFilters"><Icon name="lucide:filter-x" /> Очистить</button></div>
-        <label>Объект<select v-model="selectedContractId"><option :value="null">Все доступные объекты</option><option v-for="c in allContracts" :key="c.id" :value="c.id">{{ c.number }} · {{ c.name }}</option></select></label>
+        <div class="upts-picker-field"><span>Объект</span><ObjectPicker v-model="selectedContractId" :items="allContracts" label="Объект" /></div>
         <label>Документы<select v-model="documentType"><option value="">Все документы</option><option v-for="t in documentTypes" :key="t" :value="t">{{ t }}</option></select></label>
         <label v-if="section==='projects'">Проект Space<select v-model="selectedId"><option :value="null">Все проекты</option><option v-for="p in data.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
         <label
@@ -697,24 +699,16 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           </div>
         </section>
         <section v-else-if="section === 'contracts'" class="upts-panel">
-          <div class="upts-section-head"><h2>Объекты</h2></div>
-          <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard v-for="c in contractRows" :key="c.id" :object="c" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div><p v-else class="work-empty">Объектов пока нет.</p>
+          <div class="upts-section-head"><h2>Объекты · {{ contractRows.length }}</h2></div>
+          <ObjectPagination v-if="contractRows.length" v-model="contractPage" v-model:page-size="contractPageSize" :total="contractRows.length" />
+          <div v-if="contractRows.length" class="upts-object-cards"><ObjectCard v-for="c in pagedContractRows" :key="c.id" :object="c" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div><p v-else class="work-empty">{{ allContracts.length?'По заданным фильтрам объектов нет.':'Объектов пока нет.' }}</p>
+          <ObjectPagination v-if="contractRows.length>contractPageSize" v-model="contractPage" v-model:page-size="contractPageSize" :total="contractRows.length" />
         </section>
         <section v-else-if="section === 'files' && project" class="upts-panel">
           <div class="upts-section-head">
             <h2>{{ contract ? 'Документы объекта' : 'Документы рабочей области' }}</h2>
-            <label
-              >Папка<select v-model="activeContract">
-                <option :value="null">Общие материалы проекта</option>
-                <option
-                  v-for="c in project.upts.contracts"
-                  :key="c.id"
-                  :value="c.id"
-                >
-                  Объект {{ c.number }} · {{ c.name }}
-                </option>
-              </select></label
-            >
+            <div class="upts-picker-field"><span>Папка</span><ObjectPicker v-model="activeContract" :items="project.upts.contracts" label="Папка объекта" empty-label="Общие материалы проекта" /></div>
+
           </div>
           <ProjectFiles
             :key="project.id + ':' + activeContract"
@@ -862,5 +856,5 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
 <style src="~/assets/css/work.css"></style>
 <style src="~/assets/css/upts.css"></style>
 
-<style scoped>.upts-heading-row{display:grid;grid-template-columns:minmax(220px,1fr) auto minmax(165px,1fr);align-items:center;gap:12px}.upts-heading-row h1{font-size:20px}.upts-heading-row button{display:flex;gap:6px;align-items:center}.upts-events-button{justify-self:end}.upts-header-metrics{display:flex;gap:10px;align-items:center;justify-content:center;background:transparent}.upts-header-metrics article{padding:0 7px;text-align:center;border:0;border-right:1px solid var(--work-line);box-shadow:none;background:transparent}.upts-header-metrics article:last-child{border:0}.upts-header-metrics span{display:block;font-size:10px;line-height:1.15;color:var(--work-muted);white-space:nowrap}.upts-header-metrics strong{display:block;font-size:20px;line-height:1.2;font-weight:700}.upts-header-metrics small{font-size:12px;font-weight:500;color:var(--work-muted)}.upts-filter-heading{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px}.upts-filter-heading strong{font-size:13px}.upts-filter-heading button{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 8px}.upts-filters{padding-top:7px;gap:6px}
+<style scoped>.upts-picker-field{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1;font-size:12px;color:var(--work-muted)}.upts-filters .upts-picker-field{min-width:220px}.upts-heading-row{display:grid;grid-template-columns:minmax(220px,1fr) auto minmax(165px,1fr);align-items:center;gap:12px}.upts-heading-row h1{font-size:20px}.upts-heading-row button{display:flex;gap:6px;align-items:center}.upts-events-button{justify-self:end}.upts-header-metrics{display:flex;gap:10px;align-items:center;justify-content:center;background:transparent}.upts-header-metrics article{padding:0 7px;text-align:center;border:0;border-right:1px solid var(--work-line);box-shadow:none;background:transparent}.upts-header-metrics article:last-child{border:0}.upts-header-metrics span{display:block;font-size:10px;line-height:1.15;color:var(--work-muted);white-space:nowrap}.upts-header-metrics strong{display:block;font-size:20px;line-height:1.2;font-weight:700}.upts-header-metrics small{font-size:12px;font-weight:500;color:var(--work-muted)}.upts-filter-heading{flex-basis:100%;display:flex;align-items:center;justify-content:space-between;gap:10px}.upts-filter-heading strong{font-size:13px}.upts-filter-heading button{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:4px 8px}.upts-filters{padding-top:7px;gap:6px}
 @media(max-width:1200px){.upts-heading-row{grid-template-columns:minmax(0,1fr) auto}.upts-header-metrics{grid-column:1/-1;grid-row:2}.upts-events-button{grid-column:2;grid-row:1}}@media(max-width:600px){.upts-heading-row h1{font-size:17px}.upts-header-metrics{gap:2px;flex-wrap:wrap}.upts-header-metrics article{padding:0 4px}.upts-header-metrics span{font-size:9px}.upts-header-metrics strong{font-size:17px}.upts-events-button{font-size:11px}}.upts-object-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),250px));gap:12px;align-items:start;margin-top:12px}.upts-object-summary{min-width:0}</style>
