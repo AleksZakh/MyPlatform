@@ -106,6 +106,7 @@
                   fileViewerOpen
                 "
               />
+              <ShareButton v-if="data.samplingDocumentPath && data.id" kind="lab-sampling-file" :id="data.id" icon-only/>
 
               <InfoValue
                 label="Дата отбора проб"
@@ -199,6 +200,7 @@
                   fileViewerOpen
                 "
               />
+              <ShareButton v-if="data.receiptMaterial?.qualityDocumentPath && data.id" kind="lab-quality-file" :id="data.id" icon-only/>
 
               <InfoValue
                 label="Номер документа о качестве"
@@ -270,6 +272,7 @@
                   fileViewerOpen
                 "
               />
+              <ShareButton v-if="data.testProtocol?.protocolDocumentPath && data.id" kind="lab-protocol-file" :id="data.id" icon-only/>
 
               <div
                 class="flex flex-col"
@@ -398,7 +401,7 @@
       </div>
       <fieldset v-if="storageAttachments.length" class="border border-gray-200 rounded-md m-4 p-3">
         <legend>Дополнительные документы</legend>
-        <a v-for="file in storageAttachments" :key="file.id" :href="file.url" target="_blank" rel="noopener noreferrer" class="block text-blue-600 my-2">{{ file.name }}</a>
+        <div v-for="file in storageAttachments" :key="file.id" class="flex items-center gap-2"><a :href="file.url" target="_blank" rel="noopener noreferrer" class="block text-blue-600 my-2">{{ file.name }}</a><ShareButton kind="lab-attachment" :id="file.id" icon-only/></div>
       </fieldset>
       <p v-if="storageAttachmentError" class="m-4 text-red-600" role="alert">{{ storageAttachmentError }}</p>
     </template>
@@ -408,6 +411,7 @@
       <div
         class="flex w-full gap-4 justify-end pt-2"
       >
+        <ShareButton v-if="data?.id" kind="lab-record" :id="data.id"/>
         <UButton
           type="button"
           variant="outline"
@@ -431,6 +435,7 @@
 
 
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import '~/assets/css/lab-record-fields.css'
 const { expanded } = useRecordWindow();
 import {

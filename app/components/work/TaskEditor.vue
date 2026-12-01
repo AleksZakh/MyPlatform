@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import {evaluateWorkResult,workResultInstructions} from '~~/shared/utils/upts-work-results';
 import type {UptsFileWorkState} from '~~/shared/types/project-files';
 import WorkName from '../upts/WorkName.vue';
@@ -106,7 +107,7 @@ defineExpose({useProject:(p:WorkProjectDTO)=>{relationship.value='PROJECT';form.
   <p v-if="isUpts" class="upts-auto-state" role="status">Состояние: <strong>{{ ({TODO:'Запланировано',IN_PROGRESS:'Выполняется',REVIEW:'На проверке',DONE:'Выполнена'} as Record<string,string>)[form.status] || form.status }}</strong> · автоматически по результату</p>
   <fieldset v-if="!isUpts" :disabled="saving||(readOnly&&!canProgress)"><div class="work-two"><label v-if="!isUpts">Состояние<select v-model="form.status"><option v-for="(label,key) in WORK_STATUSES" :key="key" :value="key">{{ label }}</option></select></label><label v-if="!isUpts">Запланировать работу на<input v-model="form.plannedDate" type="date" /></label></div></fieldset>
   <p v-if="!isUpts" class="work-muted">Плановый день можно переносить независимо от крайнего срока. Календарь — по московскому времени.</p>
-  <div class="work-actions"><button v-if="isUpts||!readOnly||canProgress" class="work-primary" :disabled="saving || filesPending || workConflict || (readOnly&&!canProgress)" type="submit">{{ saving?'Сохранение…':'Сохранить' }}</button><button type="button" @click="emit('close')">Закрыть</button><button v-if="task && (isUpts || task.canDelete)" type="button" class="work-danger" :disabled="saving || filesPending || workConflict || !task.canDelete" :title="task.canDelete ? undefined : 'Недостаточно прав для удаления работы'" @click="confirmingDelete=true">Удалить</button></div>
+  <div class="work-actions"><ShareButton v-if="task" kind="work-task" :id="task.id"/><button v-if="isUpts||!readOnly||canProgress" class="work-primary" :disabled="saving || filesPending || workConflict || (readOnly&&!canProgress)" type="submit">{{ saving?'Сохранение…':'Сохранить' }}</button><button type="button" @click="emit('close')">Закрыть</button><button v-if="task && (isUpts || task.canDelete)" type="button" class="work-danger" :disabled="saving || filesPending || workConflict || !task.canDelete" :title="task.canDelete ? undefined : 'Недостаточно прав для удаления работы'" @click="confirmingDelete=true">Удалить</button></div>
   <p v-if="isUpts && readOnly && !canProgress" class="work-muted" role="status">Работа доступна только для просмотра. Для изменения нужны права руководителя, куратора объекта, кадастрового инженера или назначенного исполнителя.</p>
   <div v-if="confirmingDelete" class="work-confirm"><p>Удалить задачу из рабочих списков? История сохранится.</p><button type="button" :disabled="saving || filesPending" @click="remove">Да, удалить</button><button type="button" @click="confirmingDelete=false">Отмена</button></div>
  </div>

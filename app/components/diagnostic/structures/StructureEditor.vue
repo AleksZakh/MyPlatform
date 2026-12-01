@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import type {StructureCatalog, StructureDetail, SavedStructure, StructureListRow} from '~~/shared/types/diagnostic-structures-api';
 import {structureGroups, type StructureField} from '~~/shared/types/diagnostic-structures';
 import {structureRequestError} from '~/composables/diagnostic/useStructures';
@@ -132,6 +133,7 @@ function fieldLabel(key:StructureField,label:string) {
       </template>
     </template>
     <template #footer>
+      <ShareButton v-if="!editing && record && id && !loading && !busy && !loadError" kind="odis-structure" :id="id" />
       <button v-if="!editing && record && allowRemove && !record.decommissionedAt" type="button" @click="emit('remove',record)">Удалить</button>
       <button v-if="!editing && record && allowed && !record.decommissionedAt" type="button" class="ow-primary" @click="beginEdit">Редактировать</button>
       <button v-if="editing && !loadError" type="button" class="ow-primary" :disabled="busy || loading || !allowed || !isDirty" @click="save">Сохранить</button>

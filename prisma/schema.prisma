@@ -1008,6 +1008,8 @@ model ChatMessage {
   editedAt DateTime?
   deletedAt DateTime?
   revisions ChatMessageRevision[]
+  attachment ChatAttachment?
+  shareMail ChatShareMail?
   id Int @id @default(autoincrement())
   conversationId Int
   senderId Int
@@ -1020,6 +1022,28 @@ model ChatMessage {
   @@index([conversationId, id])
   @@index([conversationId, revision])
   @@map("chat_messages")
+}
+
+model ChatAttachment {
+  id String @id @db.Uuid
+  messageId Int @unique
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  name String @db.VarChar(240)
+  size Int
+  sha256 String @db.VarChar(64)
+  storageKey String @unique @db.Uuid
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+  @@map("chat_attachments")
+}
+model ChatShareMail {
+  messageId Int @id
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  status String @default("PENDING") @db.VarChar(16)
+  createdAt DateTime @default(now())
+  finishedAt DateTime?
+  @@index([createdAt])
+  @@map("chat_share_mail")
 }
 
 model DomainChatInvitation {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import {UPTS_DOCUMENT_TYPES} from '~~/shared/utils/upts-work-results';
 import type {UptsFileWorkState} from '~~/shared/types/project-files';
 import { useProjectFiles } from '~/composables/useProjectFiles';
@@ -61,7 +62,7 @@ watch(() => props.project.version, () => { if (!busy.value) load(); });
         <template v-for="group in groups" :key="group.folder"><tr v-if="group.folder" class="project-document-folder"><th colspan="5" scope="rowgroup"><Icon name="lucide:folder" /> {{ group.folder }}</th></tr>
         <tr v-for="file in group.files" :key="file.id">
           <td class="project-file-name"><div class="project-file-identity"><span class="project-file-symbol" aria-hidden="true"><Icon :name="fileIcon(file.name)" /><small class="project-file-format">{{ fileFormat(file.name) }}</small></span><div><strong>{{ file.name }}</strong><small v-if="file.documentType || file.taskId" class="project-file-meta">{{ file.documentType }}<template v-if="file.taskId"> · Работа #{{ file.taskId }}</template></small><small v-if="file.documentDate" class="project-file-meta">Дата документа: {{ day(file.documentDate) }}</small><small v-if="file.documentComment" class="project-file-comment">{{ file.documentComment }}</small><small v-if="file.storagePath" class="project-file-meta">Папка: {{ file.storagePath.split('/').slice(0,-1).join(' / ') }}</small></div></div></td><td>{{ size(file.size) }}</td><td>{{ workUserName(file.owner) }}</td><td>{{ dateTime(file.createdAt) }}</td>
-          <td><div class="work-actions"><a v-if="!file.deletedAt" :href="base + '/' + file.id" download>Скачать</a><button type="button" v-if="file.canManage && !project.archivedAt" :disabled="busy" @click="selected = file">{{ file.deletedAt ? 'Восстановить' : 'В корзину' }}</button></div></td>
+          <td><div class="work-actions"><a v-if="!file.deletedAt" :href="base + '/' + file.id" download>Скачать</a><ShareButton v-if="!file.deletedAt&&file.scope==='SHARED'" kind="project-file" :id="file.id" icon-only/><button type="button" v-if="file.canManage && !project.archivedAt" :disabled="busy" @click="selected = file">{{ file.deletedAt ? 'Восстановить' : 'В корзину' }}</button></div></td>
         </tr></template>
       </tbody></table>
     </div>

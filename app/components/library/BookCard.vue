@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import type { LibraryBook } from "../../../shared/types/library";
 import { libraryAssetUrl } from "../../composables/useLibrary";
 defineProps<{ book: LibraryBook; canManage: boolean }>();
@@ -37,7 +38,7 @@ defineEmits<{
     >
     <small :title="book.author">{{ book.author || "Автор не указан" }}</small>
     <small v-if="book.series">{{ book.series }} · {{ book.issue }} </small>
-    <div class="library-card-actions">
+    <div class="library-card-actions"><ShareButton v-if="!book.deletedAt&&book.pdfId" kind="library-pdf" :id="book.pdfId" icon-only/>
       <span>{{ book.year }}</span
       ><a
         :href="libraryAssetUrl(book.pdfId, true)"

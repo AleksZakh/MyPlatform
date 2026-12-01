@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChatAttachmentComposer from './AttachmentComposer.vue';
 import { useMessenger } from '~/composables/useMessenger';
 const chat = useMessenger();
 const { contactsWarning, invitee, inviting, invitationNotice, contactsMore, contactsLoading, open, search, tab, inbox, active, messages, error, sending, loading, hasOlder, draft, myId, people, presence, retrying } = chat;
@@ -34,6 +35,7 @@ const statusText = (s: string) => s === 'online' ? 'В сети' : s === 'away' 
         <aside class="space-chat-sidebar border-r border-gray-200 dark:border-gray-700 flex flex-col min-h-0 min-w-0">
           <div class="space-chat-toolbar p-3 space-y-2">
             <ChatGroupPanel @changed="chat.groupChanged" />
+            <UButton type="button" size="xs" variant="ghost" color="neutral" icon="lucide:volume-2" @click="chat.testSound()">Проверить звук</UButton>
             <UInput v-model="search" class="w-full" placeholder="Найти пользователя" aria-label="Поиск собеседника" />
             <div class="space-chat-tabs flex flex-nowrap gap-1 overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap"><UButton size="xs" :variant="tab === 'dialogs' ? 'solid' : 'ghost'" @click="tab = 'dialogs'">Диалоги</UButton><UButton size="xs" :variant="tab === 'contacts' ? 'solid' : 'ghost'" @click="tab = 'contacts'">Контакты</UButton><UButton size="xs" :variant="tab === 'online' ? 'solid' : 'ghost'" @click="tab = 'online'">В сети</UButton></div>
           </div>
@@ -84,6 +86,7 @@ const statusText = (s: string) => s === 'online' ? 'В сети' : s === 'away' 
             </div>
             <UButton v-if="!atBottom" size="xs" variant="ghost" @click="toBottom">К последним сообщениям</UButton>
             <form class="space-chat-composer px-4 sm:px-6 py-3 border-t border-gray-200 dark:border-gray-700 space-y-2" @submit.prevent="chat.send">
+              <ChatAttachmentComposer :key="active.id" :conversation-id="active.id" :direct="active.kind !== &quot;GROUP&quot;" :disabled="sending || retrying || loading || !!active.archived || active.peer.status !== 'ACTIVE'" @sent="chat.messageChanged" />
               <textarea v-model="draft" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 p-2 resize-none bg-transparent" rows="3" maxlength="4000" aria-label="Текст сообщения" placeholder="Сообщение…" :disabled="sending || retrying || active.archived || active.peer.status !== 'ACTIVE'" @keydown="keydown" />
               <div class="flex items-center justify-between gap-2"><span class="text-xs text-gray-500">Enter — отправить · Shift+Enter — новая строка</span><UButton type="submit" :loading="sending" :disabled="!draft.trim() || loading || active.archived || active.peer.status !== 'ACTIVE'">{{ retrying ? 'Повторить отправку' : 'Отправить' }}</UButton></div>
             </form>

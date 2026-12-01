@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
+import { positiveShareId } from '~~/shared/utils/chat-share';
+const shareRoute = useRoute();
 import DiagnosticModuleTabs from '../DiagnosticModuleTabs.vue';
 import ContractEditor from './ContractEditor.vue';
 import { ref,onMounted } from 'vue';
@@ -33,6 +36,7 @@ function pinStartTab(){
 }
 
 const editorOpen=ref(false),editing=ref<ContractPreview|null>(null);
+onMounted(async()=>{const id=positiveShareId(shareRoute.query.shareContract);if(id===null)return;try{editing.value=await $fetch<ContractPreview>('/api/diagnostic/contracts/'+id);editMode.value=false;editorOpen.value=true;}catch(e){error.value=message(e);}});
 function create(){editMode.value=true;editing.value=null;editorOpen.value=true;}
 function saved(row:ContractPreview){savePreview(row);status.value=row.status;search.value='';editorOpen.value=false;toast.add({title:'Договор сохранён',color:'success'});void load();}
 const columns:{key:keyof ContractPreview;label:string}[]=[{key:'direction',label:'Д/Р'},{key:'number',label:'Номер дог-ра'},{key:'date',label:'Дата закл. дог.'},{key:'counterparty',label:'Контрагент'},{key:'executor',label:'Исполнитель'},{key:'buildings',label:'Кол-во соор-ий'},{key:'finish',label:'Окончание работ'},{key:'amount',label:'Стоимость с НДС, ₽'}];
@@ -65,7 +69,7 @@ async function remove(){const row=selected.value;if(!row||!rights.value.DELETE)r
      </div>
      <footer class="diagnostic-summary">Показано: {{ rows.length }} <span v-if="selected">· Выбран: {{ selected.number }}</span></footer>
     </div>
-    <aside class="diagnostic-actions" aria-label="Действия с договором"><button :disabled="loading||!rights.CREATE||trash" @click="create"><Icon name="lucide:file-plus-2"/>Новый договор</button><button :disabled="loading||!selected||trash" @click="open(false)"><Icon name="lucide:eye"/>Просмотр договора</button><button :disabled="loading||!selected||trash||!rights.UPDATE" @click="open(true)"><Icon name="lucide:pencil"/>Редактировать</button><button :disabled="loading||!selected||!rights.DELETE" @click="remove"><Icon name="lucide:trash-2"/>{{ trash?'Восстановить':'Удалить договор' }}</button><button :disabled="loading" @click="load">Обновить</button><button v-if="catalog.canManageTrash||trash" :disabled="loading" @click="trash=!trash">{{ trash?'Вернуться к договорам':'Корзина' }}</button></aside>
+    <aside class="diagnostic-actions" aria-label="Действия с договором"><ShareButton v-if="selected&&!trash" kind="odis-contract" :id="selected.id"/><button :disabled="loading||!rights.CREATE||trash" @click="create"><Icon name="lucide:file-plus-2"/>Новый договор</button><button :disabled="loading||!selected||trash" @click="open(false)"><Icon name="lucide:eye"/>Просмотр договора</button><button :disabled="loading||!selected||trash||!rights.UPDATE" @click="open(true)"><Icon name="lucide:pencil"/>Редактировать</button><button :disabled="loading||!selected||!rights.DELETE" @click="remove"><Icon name="lucide:trash-2"/>{{ trash?'Восстановить':'Удалить договор' }}</button><button :disabled="loading" @click="load">Обновить</button><button v-if="catalog.canManageTrash||trash" :disabled="loading" @click="trash=!trash">{{ trash?'Вернуться к договорам':'Корзина' }}</button></aside>
    </div>
   </div>
   <ContractEditor v-if="editorOpen" :contract="editing" :catalog="catalog" :read-only="editing ? (!editMode||!rights.UPDATE) : !rights.CREATE" :can-edit="rights.UPDATE" :can-remove="rights.DELETE" @edit="editMode=true" :can-create="rights.CREATE" @close="editorOpen=false" @save="saved"/>

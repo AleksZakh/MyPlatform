@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { positiveShareId } from '~~/shared/utils/chat-share';
+const shareRoute = useRoute();
 import WorkName from './WorkName.vue';
 import DocumentExport from './DocumentExport.vue';
 import ReportBuilder from './ReportBuilder.vue';
@@ -112,6 +114,8 @@ watch(()=>[reportRoute.query.reports,reportRoute.query.reportId],()=>{if(reportR
 const documentTypes=computed(()=>[...new Set(allContracts.value.flatMap(c=>c.documentTypes||[]))].sort((a,b)=>a.localeCompare(b,'ru')));
 const exportFilters=computed(()=>({projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,archived:archived.value?'1':'0'}));
 const overviewId=ref<number|null>(null),deletingObject=ref<UptsContractDTO|null>(null),deleteError=ref(''),deleteBusy=ref(false);
+let sharedOpened=false;
+watch(context,c=>{if(!c||sharedOpened)return;const taskId=positiveShareId(shareRoute.query.shareTask),objectId=positiveShareId(shareRoute.query.shareObject);if(taskId||objectId){sharedOpened=true;if(taskId)void editTask({id:taskId});else overviewId.value=objectId;}},{immediate:true,flush:'post'});
 const overviewRef=ref<InstanceType<typeof ObjectOverview>|null>(null);
 async function saveWorkAndRefresh(){await taskSaved();await overviewRef.value?.refresh();}
 const returnOverviewId=ref<number|null>(null);

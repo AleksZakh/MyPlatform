@@ -1,4 +1,4 @@
-export interface StorageReference { model: string; entity: string; id: number; field: string; path: string; type: string; number: string; date: string | null; samplingId: number | null; object: string; location: string; deleted: boolean }
+export interface StorageReference { model: string; entity: string; id: number; fileId?: string; field: string; path: string; type: string; number: string; date: string | null; samplingId: number | null; object: string; location: string; deleted: boolean }
 export interface StorageItem { name: string; path: string; folder: boolean; size: number | null; modified: string | null; state: string; references: StorageReference[]; url?: string }
 export function useStorageManager() {
   const departments = ref<import('~~/shared/types/department-storage').DepartmentStorage[]>([]), initialized = ref(true)

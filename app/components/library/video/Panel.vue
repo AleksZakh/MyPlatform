@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import { videoStatus, videoDuration, type LibraryVideo } from '~~/shared/types/library-video';
 import type { LibraryCategory } from '~~/shared/types/library';
 const props=defineProps<{category:number|null;query:string;trash:boolean;canManage:boolean;categories:LibraryCategory[]}>();
@@ -30,7 +31,7 @@ defineExpose({ add: () => { if (props.canManage && !props.trash) edit(null); }, 
 <div v-else class="library-cover video-cover video-placeholder"><Icon name="lucide:video" /><span>{{videoStatus[v.status]}}</span><small v-if="v.status==='UPLOADING'">{{Math.floor(v.offset/v.totalBytes*100)}}%</small></div>
 <NuxtLink v-if="v.status==='READY'" :to="`/library/videos/${v.id}`" class="library-title">{{v.title}}</NuxtLink><h3 v-else class="library-title">{{v.title}}</h3><small>{{v.author||'Автор не указан'}}</small><small>{{(v.totalBytes/1024**2).toFixed(1)}} МиБ</small>
 <p v-if="v.error" role="status" class="library-error">{{v.error}}</p>
-<div v-if="canManage" class="library-card-actions video-actions"><template v-if="!v.deletedAt"><button @click="edit(v)">Изменить</button><button v-if="v.status==='UPLOADING'&&v.canResume" @click="edit(v,true)">Продолжить</button><button v-if="v.status==='ERROR'" :disabled="busy" @click="action(v,'retry')">Повторить обработку</button><button @click="removing=v">В корзину</button></template><button v-else :disabled="busy" @click="action(v,'restore')">Восстановить</button></div>
+<div v-if="v.status==='READY'&&!v.deletedAt" class="library-card-actions"><ShareButton kind="library-video" :id="v.id"/></div><div v-if="canManage" class="library-card-actions video-actions"><template v-if="!v.deletedAt"><button @click="edit(v)">Изменить</button><button v-if="v.status==='UPLOADING'&&v.canResume" @click="edit(v,true)">Продолжить</button><button v-if="v.status==='ERROR'" :disabled="busy" @click="action(v,'retry')">Повторить обработку</button><button @click="removing=v">В корзину</button></template><button v-else :disabled="busy" @click="action(v,'restore')">Восстановить</button></div>
 </article></div>
 <nav v-if="total>24" class="library-pagination" aria-label="Страницы видео"><button :disabled="page===1||loading" @click="page--;load()">Назад</button><span>{{page}} / {{Math.ceil(total/24)}}</span><button :disabled="page*24>=total||loading" @click="page++;load()">Далее</button></nav>
 <LibraryVideoEditor v-if="editor" :video="selected" :resume="resume" :categories="categories" :selected="category" @close="editor=false" @changed="changed" />

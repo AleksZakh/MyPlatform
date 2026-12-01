@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import { computed } from 'vue';
 import type { UptsContractDTO } from '~~/shared/types/upts';
 import type { WorkUser } from '~~/shared/types/work';
@@ -24,7 +25,7 @@ const contractText=computed(()=>{
       <p class="upts-object-card-period" title="Период работ">с {{ formatWorkDate(object.objectDetails?.workStartDate) || '—' }} по {{ formatWorkDate(object.dueDate) || '—' }}</p>
       <div class="upts-object-card-content">
         <dl><div><dt>Объект</dt><dd>{{ object.objectDetails?.road || 'Не указан' }}</dd></div><div><dt>Этап</dt><dd>{{ object.objectDetails?.stage || 'Не указан' }}</dd></div><div><dt>Договор</dt><dd>{{ contractText }}</dd></div></dl>
-        <div class="upts-object-card-tools">
+        <div class="upts-object-card-tools"><ShareButton kind="upts-object" :id="object.id" icon-only/>
           <button v-if="canManage" type="button" aria-label="Редактировать объект" title="Редактировать объект" @click.stop="emit('edit')"><Icon name="lucide:pencil" /></button>
           <button type="button" aria-label="Документы объекта" title="Документы объекта" @click.stop="emit('files')"><Icon name="lucide:folder-open" /></button>
           <button v-if="canManage" class="upts-object-card-delete" type="button" aria-label="Удалить объект" title="Удалить объект" @click.stop="emit('remove')"><Icon name="lucide:trash-2" /></button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import { computed, reactive, ref, onMounted } from 'vue';
 import type { ContractWorkRecord } from '~~/shared/types/diagnostic-contract-works';
 import { diagnosticWorkStatus } from '~~/shared/utils/diagnostic-contract-table';
@@ -189,6 +190,7 @@ async function save() {
       <p v-if="error" role="alert">{{ error }}</p>
     </template>
     <template #footer>
+      <ShareButton v-if="!editing && !pending" :kind="kind === 'structure' ? 'odis-structure-work' : 'odis-contract-work'" :id="row.id" />
       <template v-if="editing">
         <button class="ow-primary" :disabled="pending || !dirty || missingExecutor" @click="save">
           {{ pending ? 'Сохранение…' : 'Сохранить' }}

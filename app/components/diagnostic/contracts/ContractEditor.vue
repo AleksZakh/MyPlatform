@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
+import { positiveShareId } from '~~/shared/utils/chat-share';
+const shareRoute = useRoute();
 import {computed,reactive,ref,watch,onBeforeUnmount,onMounted} from 'vue';
 import type {ContractStructureListItem} from '~~/shared/types/diagnostic-contract-structures';
 import type {ContractDetailCounts} from '~~/shared/types/diagnostic-contract-details';
@@ -33,6 +36,9 @@ onMounted(()=>{
    if(props.contract && props.readOnly && !props.focusWork)tab.value=pinnedTab.value;
   }
  }catch{/* The card remains usable when browser storage is unavailable. */}
+ if(!props.focusWork && props.contract && positiveShareId(shareRoute.query.shareContract)===props.contract.id){
+  tab.value=positiveShareId(shareRoute.query.shareContractWork)?1:positiveShareId(shareRoute.query.shareStructureLink)?2:0;
+ }
 });
 function pinStartTab(){
  pinError.value='';
@@ -358,7 +364,7 @@ const summaryColumns=[
      :edit-stages="!readOnly" :show-selection="canEdit || !readOnly" :saving="saving" @change-stages="changeStages" :focus-id="focusWork?.kind==='structure'?focusWork.id:undefined" :focus-link="focusWork?.kind==='structure'?focusWork.linkId:undefined" :contract-id="contract?.id??null" :contract-number="contract?.number??''" :employees="catalog.supervisors" :can-edit="canEditWorks??canEdit" @count="counts.structures=$event" />
    </div>
   </template>
-  <template #footer><div class="contract-footer-content"><div class="contract-secondary-actions"><button type="button" @click="auxiliary='documents'"><Icon name="lucide:folder-open" />Документы к договору</button><button type="button" @click="auxiliary='summary'"><Icon name="lucide:table-2" />Сводная таблица работ</button></div><small>{{ readOnly?'Режим просмотра':'Поля со звёздочкой обязательны. Остальные можно заполнить позже.' }}</small><div v-if="confirmClose" class="contract-discard" role="alert">Отменить несохранённые изменения?<button :disabled="saving" @click="emit('close')">Да, закрыть</button><button @click="confirmClose=false">Продолжить</button></div><div class="contract-footer-actions"><button v-if="contract&&readOnly&&canEdit" type="button" @click="emit('edit')"><Icon name="lucide:pencil" />Редактировать</button><button v-if="!readOnly" :disabled="saving||catalogBusy" class="contract-save" type="submit" form="diagnostic-contract-form">{{ saving?'Сохранение…':'Сохранить' }}</button><button @click="close">{{ readOnly?'Закрыть':'Отменить' }}</button></div></div></template>
+  <template #footer><div class="contract-footer-content"><div class="contract-secondary-actions"><ShareButton v-if="contract" kind="odis-contract" :id="contract.id"/><button type="button" @click="auxiliary='documents'"><Icon name="lucide:folder-open" />Документы к договору</button><button type="button" @click="auxiliary='summary'"><Icon name="lucide:table-2" />Сводная таблица работ</button></div><small>{{ readOnly?'Режим просмотра':'Поля со звёздочкой обязательны. Остальные можно заполнить позже.' }}</small><div v-if="confirmClose" class="contract-discard" role="alert">Отменить несохранённые изменения?<button :disabled="saving" @click="emit('close')">Да, закрыть</button><button @click="confirmClose=false">Продолжить</button></div><div class="contract-footer-actions"><button v-if="contract&&readOnly&&canEdit" type="button" @click="emit('edit')"><Icon name="lucide:pencil" />Редактировать</button><button v-if="!readOnly" :disabled="saving||catalogBusy" class="contract-save" type="submit" form="diagnostic-contract-form">{{ saving?'Сохранение…':'Сохранить' }}</button><button @click="close">{{ readOnly?'Закрыть':'Отменить' }}</button></div></div></template>
  </UModal>
  <UModal v-if="auxiliary" :open="true" :title="auxiliary==='documents'?'Документы к договору':'Сводная таблица работ'" :description="form.number || 'Новый договор'" :ui="{content:'diagnostic-contract-modal w-[96vw] sm:max-w-none h-[90dvh]',body:'contract-modal-body',footer:'contract-modal-footer'}" @update:open="value=>{if(!value)auxiliary=null}">
   <template #body>

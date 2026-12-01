@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
+import { positiveShareId } from '~~/shared/utils/chat-share';
+const shareRoute = useRoute();
 import {computed,ref,watch,onBeforeUnmount} from 'vue';
 import type {DraftWork} from '~~/shared/types/diagnostic-templates';
 import type {ContractStructureListItem} from '~~/shared/types/diagnostic-contract-structures';
@@ -85,7 +88,7 @@ const workActions=computed(()=>props.editStages&&(props.canRemove||pendingWorks.
 const detail=ref<ContractStructureWorkRecord|null>(null);
 const date=(s:string|null)=>s?s.split('-').reverse().join('.'):'—';
 const hasUnknownStatus=computed(()=>visibleWorks.value.some(work=>diagnosticWorkStatus(work.status).key==='unknown'));
-let listGeneration=0,worksGeneration=0;
+let listGeneration=0,worksGeneration=0,sharedOpened=false;
 
 function clearWorks(){worksGeneration++;works.value=[];worksError.value='';worksBusy.value=false;detail.value=null;}
 async function loadWorks(){
@@ -100,6 +103,15 @@ async function loadWorks(){
     const link=persisted.value.find(item=>item.id===linkId);
     if(link)link.workCount=data.works.length;
     focusNotice.value=linkId===props.focusLink && !data.works.some(w=>w.id===props.focusId)?'Выбранная в календаре работа больше недоступна.':'';
+    if(!props.focusId&&!sharedOpened&&positiveShareId(shareRoute.query.shareContract)===contractId&&positiveShareId(shareRoute.query.shareStructureLink)===linkId){
+      const wanted=positiveShareId(shareRoute.query.shareStructureWork);
+      if(wanted!==null){
+        sharedOpened=true;
+        const row=visibleWorks.value.find(w=>w.id===wanted);
+        if(row){highlight.value=row.id;detail.value=row;}
+        else focusNotice.value='Работа по полученной ссылке не найдена или больше недоступна.';
+      }
+    }
   }
  }catch(e:any){if(request===worksGeneration)worksError.value=e?.data?.message||'Не удалось загрузить работы сооружения.';}
  finally{if(request===worksGeneration)worksBusy.value=false;}
@@ -114,7 +126,15 @@ async function load(){
   if(request!==listGeneration)return;
   persisted.value=data;emit('linked',data);emit('count',data.length);const target=props.focusId?data.find(r=>r.id===props.focusLink):undefined;
   focusNotice.value=props.focusId&&!target?'Сооружение выбранной работы больше недоступно.':'';
-  selectedId.value=props.focusId?target?.id??null:visibleRows.value[0]?.id??null;
+  if(props.focusId){selectedId.value=target?.id??null;}
+  else {
+    const wanted=!sharedOpened&&positiveShareId(shareRoute.query.shareContract)===contractId?positiveShareId(shareRoute.query.shareStructureLink):null;
+    if(wanted!==null){
+      const link=visibleRows.value.find(r=>r.id===wanted);
+      selectedId.value=link?.id??null;
+      if(!link){sharedOpened=true;focusNotice.value='Сооружение по полученной ссылке не найдено или больше недоступно.';}
+    }else selectedId.value=visibleRows.value[0]?.id??null;
+  }
  }catch(e:any){if(request===listGeneration)error.value=e?.data?.message||'Не удалось загрузить сооружения.';}
  finally{if(request===listGeneration)busy.value=false;}
 }
@@ -190,7 +210,7 @@ onBeforeUnmount(()=>{listGeneration++;worksGeneration++;});
   </div>
   <section v-if="contractId || pending.length" class="cs-work-panel" aria-label="Работы выбранного сооружения">
    <div class="cs-selected" aria-live="polite">
-    <template v-if="selected"><button type="button" class="cs-open-card" @click="openStructure(selected)">Карточка сооружения</button><p><strong>{{ selected.structureName||'Сооружение' }}</strong> · Код ИССО: <strong>{{ selected.code || 'Без ИССО' }}</strong> · {{ selected.location||'Место не указано' }} <small v-if="selected.sheetOrdinal"> · № п/п {{selected.sheetOrdinal}}</small><small v-if="selected.specNumber"> · № по ТЗ {{selected.specNumber}}</small><small v-if="selected.picket"> · ПК+ {{selected.picket}}</small></p><p class="contract-cell-ellipsis cs-address" :title="[selected.roadName,selected.district].filter(Boolean).join(' · ')">{{ [selected.roadName,selected.district].filter(Boolean).join(' · ') }}</p></template>
+    <template v-if="selected"><button type="button" class="cs-open-card" @click="openStructure(selected)">Карточка сооружения</button><ShareButton v-if="selected.id>0" kind="odis-structure" :id="selected.structureId" icon-only/><p><strong>{{ selected.structureName||'Сооружение' }}</strong> · Код ИССО: <strong>{{ selected.code || 'Без ИССО' }}</strong> · {{ selected.location||'Место не указано' }} <small v-if="selected.sheetOrdinal"> · № п/п {{selected.sheetOrdinal}}</small><small v-if="selected.specNumber"> · № по ТЗ {{selected.specNumber}}</small><small v-if="selected.picket"> · ПК+ {{selected.picket}}</small></p><p class="contract-cell-ellipsis cs-address" :title="[selected.roadName,selected.district].filter(Boolean).join(' · ')">{{ [selected.roadName,selected.district].filter(Boolean).join(' · ') }}</p></template>
     <p v-else>{{ busy?'Загрузка сооружений…':'Выберите сооружение в верхней таблице.' }}</p>
    </div>
    <header class="cs-work-heading"><h3>Работы по сооружению <small v-if="selected&&!worksBusy&&!worksError">· Всего: {{ visibleWorks.length+pendingWorks.length }}</small></h3><div class="odis-work-heading-tools"><WorkStatusLegend :unknown="hasUnknownStatus"/><button type="button" :disabled="!selected||worksBusy" @click="loadWorks">Обновить работы</button></div></header>
@@ -202,7 +222,7 @@ onBeforeUnmount(()=>{listGeneration++;worksGeneration++;});
       <tr v-else-if="worksError"><td :colspan="workActions?9:8" role="alert">{{ worksError }} <button type="button" @click="loadWorks">Повторить</button></td></tr>
       <tr v-else-if="!visibleWorks.length&&!pendingWorks.length"><td :colspan="workActions?9:8">В этом договоре у выбранного сооружения пока нет сохранённых работ.</td></tr>
       <template v-else><tr v-for="(work,index) in visibleWorks" :key="work.id" tabindex="-1" v-reveal-work-row="highlight===work.id?'focus':false" :class="{'odis-work-highlight':highlight===work.id}" @click="highlight=work.id" @keydown.enter.self.prevent="detail=work" @dblclick="detail=work">
-       <td class="odis-status-cell"><WorkStatusIcon :status="work.status"/></td><td data-label="№">{{ index+1 }}</td><td data-label="Код ИССО"><button type="button" class="cw-name contract-cell-ellipsis" :title="work.name" @click="detail=work">{{ work.name }}</button></td>
+       <td class="odis-status-cell"><WorkStatusIcon :status="work.status"/></td><td data-label="№">{{ index+1 }}</td><td data-label="Код ИССО"><button type="button" class="cw-name contract-cell-ellipsis" :title="work.name" @click="detail=work">{{ work.name }}</button><ShareButton kind="odis-structure-work" :id="work.id" icon-only/></td>
        <td>{{ date(work.planStart) }}</td><td>{{ date(work.planFinish) }}</td><td class="cs-hours">{{ work.planHours??'—' }}</td><td>{{ work.planExecutor||'—' }}</td><td><span class="contract-cell-ellipsis cs-note" :title="work.note">{{ work.note||'—' }}</span></td>
        <td v-if="workActions"><button v-if="canRemove" type="button" class="odis-remove-row" :disabled="saving||work.tripManaged" :aria-label="'Удалить работу '+work.name" :title="work.tripManaged?'Работа связана с командировкой':'Удалить работу по сооружению'" @click.stop="emit('removeWork',work)" @dblclick.stop><Icon name="lucide:trash-2"/></button></td>
       </tr>

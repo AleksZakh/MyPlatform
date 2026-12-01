@@ -1,17 +1,20 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
+import { chatBodyParts } from '~~/shared/utils/chat-share';
 import type { ChatMessageDto } from '~~/shared/types/chat';
 import { useChatMessageActions } from '~/composables/useChatMessageActions';
 const props = defineProps<{ message: ChatMessageDto; canChange: boolean }>();
 const emit = defineEmits<{ changed: [message: ChatMessageDto] }>();
 const actions = useChatMessageActions(() => props.message, () => props.canChange && !props.message.deletedAt, value => emit('changed', value));
 const { menu, editing, deleting, busy, error, text } = actions;
+const parts = computed(() => chatBodyParts(props.message.body));
 </script>
 <template>
  <div class="min-w-0">
   <p v-if="message.deletedAt" class="italic text-sm">Сообщение удалено</p>
   <template v-else>
    <div class="flex items-start gap-2">
-    <p v-if="!editing" class="flex-1 min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{ message.body }}</p>
+    <div v-if="!editing" class="flex-1 min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]"><template v-for="(part,i) in parts" :key="i"><a v-if="part.href" :href="part.href" class="underline font-medium" target="_blank" rel="noopener noreferrer">{{ part.text }}</a><span v-else>{{ part.text }}</span><ShareButton v-if="part.attachmentId" kind="chat-attachment" :id="part.attachmentId" icon-only/><br v-if="i<parts.length-1" /></template></div>
     <span v-else class="text-sm font-medium">Редактирование сообщения</span>
     <UButton v-if="canChange" size="xs" color="neutral" variant="ghost" aria-label="Действия с сообщением" :aria-expanded="menu" :disabled="busy" @click="menu = !menu">⋯</UButton>
    </div>

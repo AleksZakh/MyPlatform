@@ -194,5 +194,5 @@ export function useMessenger() {
     const dialog = inbox.value.dialogs.find(d => d.id === id);
     if (dialog && active.value?.id !== id) await select(dialog);
   }
-  return { messageChanged, groupChanged, contactsWarning, invitee, inviting, invitationNotice, invite, contactsMore, contactsLoading, loadContacts, open, search, tab, inbox, active, messages, error, sending, loading, hasOlder, draft, myId, people, presence, retrying, status, select, start, older, send, markVisibleRead, refreshInbox };
+  return { testSound: chatNotice.testSound, messageChanged, groupChanged, contactsWarning, invitee, inviting, invitationNotice, invite, contactsMore, contactsLoading, loadContacts, open, search, tab, inbox, active, messages, error, sending, loading, hasOlder, draft, myId, people, presence, retrying, status, select, start, older, send, markVisibleRead, refreshInbox };
 }

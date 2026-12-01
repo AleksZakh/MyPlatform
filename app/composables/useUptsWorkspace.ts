@@ -227,7 +227,7 @@ export function useUptsWorkspace() {
     }
   }
   let taskRequest=0;
-  async function editTask(t?: WorkTaskDTO) {
+  async function editTask(t?: Pick<WorkTaskDTO,'id'>) {
     const request=++taskRequest;
     error.value='';
     try {

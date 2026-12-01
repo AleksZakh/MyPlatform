@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
+import { positiveShareId } from '~~/shared/utils/chat-share';
+const shareRoute = useRoute();
 import {computed,ref,watch,onBeforeUnmount} from 'vue';
 import type {DraftWork} from '~~/shared/types/diagnostic-templates';
 import type {ContractWorkRecord} from '~~/shared/types/diagnostic-contract-works';
@@ -20,7 +23,7 @@ const pending=computed(()=>{
 });
 const actions=computed(()=>props.editMode&&(props.canRemove||pending.value.length>0));
 const selected=ref<ContractWorkRecord|null>(null);
-let generation=0;
+let generation=0, sharedOpened=false;
 const date=(s:string|null)=>s?s.split('-').reverse().join('.'):'—';
 const hasUnknownStatus=computed(()=>visible.value.some(row=>diagnosticWorkStatus(row.status).key==='unknown'));
 async function load(){
@@ -29,7 +32,17 @@ async function load(){
  
  if(!id){emit('count',0);return;}
  busy.value=true;
- try{const data=await $fetch<ContractWorkRecord[]>('/api/diagnostic/contracts/'+id+'/works');if(current===generation){rows.value=data;emit('catalogIds',data.flatMap(w=>w.workId?[w.workId]:[]));focusNotice.value=props.focusId&&!data.some(r=>r.id===props.focusId)?'Выбранная в календаре работа больше недоступна.':'';emit('count',data.length);}}
+ try{const data=await $fetch<ContractWorkRecord[]>('/api/diagnostic/contracts/'+id+'/works');if(current===generation){rows.value=data;emit('catalogIds',data.flatMap(w=>w.workId?[w.workId]:[]));focusNotice.value=props.focusId&&!data.some(r=>r.id===props.focusId)?'Выбранная в календаре работа больше недоступна.':'';emit('count',data.length);
+  if(!props.focusId&&!sharedOpened&&positiveShareId(shareRoute.query.shareContract)===id){
+   const wanted=positiveShareId(shareRoute.query.shareContractWork);
+   if(wanted!==null){
+    sharedOpened=true;
+    const row=visible.value.find(r=>r.id===wanted);
+    if(row){highlight.value=row.id;selected.value=row;}
+    else focusNotice.value='Работа по полученной ссылке не найдена или больше недоступна.';
+   }
+  }
+ }}
  catch(e:any){if(current===generation)error.value=e?.data?.message||'Не удалось загрузить работы.';}
  finally{if(current===generation)busy.value=false;}
 }
@@ -62,7 +75,7 @@ onBeforeUnmount(()=>generation++);
      <tr v-else-if="!visible.length&&!pending.length"><td :colspan="actions?13:12">{{ contractId?'Работы к этому договору пока не добавлены.':'Работы с договором пока не добавлены.' }}</td></tr>
      <template v-else><tr v-for="(row,index) in visible" :key="row.id" tabindex="-1" v-reveal-work-row="highlight===row.id?'focus':false" :class="{'odis-work-highlight':highlight===row.id}" @click="highlight=row.id" @keydown.enter.self.prevent="selected=row" @dblclick="selected=row">
       <td class="odis-status-cell"><WorkStatusIcon :status="row.status"/></td><td>{{ index+1 }}</td>
-      <td><button type="button" class="cw-name contract-cell-ellipsis" :title="row.name" @click="selected=row">{{ row.name }}</button></td>
+      <td><button type="button" class="cw-name contract-cell-ellipsis" :title="row.name" @click="selected=row">{{ row.name }}</button><ShareButton kind="odis-contract-work" :id="row.id" icon-only/></td>
       <td>{{ date(row.planStart) }}</td><td>{{ row.planHours??'—' }}</td><td>{{ date(row.planFinish) }}</td><td>{{ row.planExecutor||'—' }}</td>
       <td>{{ date(row.factStart) }}</td><td>{{ row.factHours??'—' }}</td><td>{{ date(row.factFinish) }}</td><td>{{ row.factExecutor||'—' }}</td>
       <td><span class="contract-cell-ellipsis cw-note" :title="row.note">{{ row.note }}</span></td>

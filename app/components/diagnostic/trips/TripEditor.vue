@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareButton from '~/components/common/ShareButton.vue';
 import {ref,reactive,computed} from 'vue';
 import type {TripCatalog,TripRecord,TripStructureItem} from '~~/shared/types/diagnostic-trips';
 import {tripToday,tripDefaultHours,tripDays,tripWorkType,hourUnits,hourLabel} from '~~/shared/utils/diagnostic-trip-lifecycle';
@@ -96,6 +97,6 @@ async function complete(){
    <section v-if="readOnly&&!closing&&trip?.emails?.length" class="trip-mail-status"><div class="trip-bar"><strong>Почтовые уведомления</strong></div><p v-for="(mail,i) in trip.emails" :key="i" class="trip-notice">{{trip.participants.find(p=>p.id===mail.userId)?.name||'Участник'}}: {{mailLabel(mail.status)}}<span v-if="mail.error"> — {{mail.error}}</span></p></section>
    <p v-if="!readOnly&&catalog.warning" class="trip-notice">{{catalog.warning}}</p><p v-if="error" class="trip-error" role="alert">{{error}}</p>
   </form></template>
-  <template #footer><div class="trip-footer"><div v-if="confirmClose" role="alert">Закрыть без сохранения? <button type="button" @click="emit('close')">Да, закрыть</button><button type="button" @click="confirmClose=false">Продолжить</button></div><span>{{closing?'Закрытие командировки':readOnly?'Режим просмотра':'* Обязательные поля'}}</span><div><button v-if="closing" class="trip-primary trip-complete-button" form="odis-trip-form" type="submit" :disabled="busy">{{busy?'Закрытие…':'Закрыть командировку'}}</button><button v-else-if="!readOnly" class="trip-primary" form="odis-trip-form" type="submit" :disabled="busy">{{busy?'Сохранение…':'Сохранить'}}</button><button type="button" :disabled="busy" @click="close">{{closing?'Отменить':readOnly?'Закрыть':'Отменить'}}</button></div></div></template>
+  <template #footer><div class="trip-footer"><ShareButton v-if="trip" kind="odis-trip" :id="trip.id"/><div v-if="confirmClose" role="alert">Закрыть без сохранения? <button type="button" @click="emit('close')">Да, закрыть</button><button type="button" @click="confirmClose=false">Продолжить</button></div><span>{{closing?'Закрытие командировки':readOnly?'Режим просмотра':'* Обязательные поля'}}</span><div><button v-if="closing" class="trip-primary trip-complete-button" form="odis-trip-form" type="submit" :disabled="busy">{{busy?'Закрытие…':'Закрыть командировку'}}</button><button v-else-if="!readOnly" class="trip-primary" form="odis-trip-form" type="submit" :disabled="busy">{{busy?'Сохранение…':'Сохранить'}}</button><button type="button" :disabled="busy" @click="close">{{closing?'Отменить':readOnly?'Закрыть':'Отменить'}}</button></div></div></template>
  </UModal>
 </template>
