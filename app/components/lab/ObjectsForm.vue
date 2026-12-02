@@ -588,7 +588,7 @@
         @mousedown.self="closeObjectModal"
       >
         <div
-          class="custom-modal custom-modal--object"
+          class="custom-modal custom-modal--object space-lab-dialog space-lab-object"
           role="dialog"
           aria-modal="true"
         >
@@ -708,7 +708,7 @@
         @mousedown.self="closeLocationModal"
       >
         <div
-          class="custom-modal custom-modal--location"
+          class="custom-modal custom-modal--location space-lab-dialog space-lab-location"
           role="dialog"
           aria-modal="true"
         >

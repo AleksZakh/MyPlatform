@@ -1,5 +1,5 @@
 <template>
-  <UModal :ui="{ content: 'w-full sm:max-w-2xl bg-gray-50' }">
+  <UModal :ui="{ content: 'space-lab-dialog space-lab-export w-full sm:max-w-2xl bg-gray-50' }">
     <template #header>
       <div class="flex w-full items-center justify-between gap-3">
         <div class="flex gap-3 items-center">

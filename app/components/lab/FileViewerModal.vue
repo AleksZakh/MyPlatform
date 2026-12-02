@@ -1,6 +1,6 @@
 <template v-if="showFileViewer">
     <UModal class="custom-modal "
-        :ui="{ content: 'sm:max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl w-full bg-gray-100' }"
+        :ui="{ content: 'space-lab-dialog space-lab-viewer sm:max-w-3xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl w-full bg-gray-100' }"
     >
         <template #header>
           <div class="flex items-center justify-between w-full">

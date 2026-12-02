@@ -1,5 +1,5 @@
 <template>
-  <UPopover :dismissible="false" @update:open="onPopoverToggle" :ui="{ content: 'lab-filter-save-popover py-2 pl-1 pr-2 shadow-lg bg-blue-50' }" :content="{ side: 'top' } ">
+  <UPopover :dismissible="false" @update:open="onPopoverToggle" :ui="{ content: 'space-lab-template-popover lab-filter-save-popover py-2 pl-1 pr-2 shadow-lg bg-blue-50' }" :content="{ side: 'top' } ">
     <UButton color="neutral" variant="subtle" class="lab-filter-action px-4" title="Сохранить шаблон фильтра" aria-label="Сохранить шаблон фильтра">
       <span class="lab-filter-pictogram" aria-hidden="true"><Icon name="streamline-freehand-color:floppy-disk" size="24" /></span>
     </UButton>

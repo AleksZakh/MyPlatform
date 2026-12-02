@@ -321,7 +321,7 @@
         @mousedown.self="closeHistory"
       >
         <section
-          class="history-modal"
+          class="history-modal space-lab-dialog space-lab-history"
           role="dialog"
           aria-modal="true"
         >

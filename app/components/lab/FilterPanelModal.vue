@@ -6,7 +6,7 @@
     @update:open="value => { if (!value) emit('close') }"
     :ui="{
       header: 'lab-filter-header', body: 'lab-filter-body', footer: 'lab-filter-footer',
-      content: 'lab-filter-modal sm:max-w-4xl md:max-w-5xl lg:max-w-6xl xl:max-w-8xl w-full bg-gray-100'
+      content: 'space-lab-dialog space-lab-filter lab-filter-modal sm:max-w-4xl md:max-w-5xl lg:max-w-6xl xl:max-w-8xl w-full bg-gray-100'
     }"
   >
     
