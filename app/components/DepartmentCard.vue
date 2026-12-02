@@ -1,5 +1,14 @@
 <!-- components/DepartmentCard.vue -->
 <template>
+  <div
+    ref="homeTile"
+    class="space-home-dept-slot"
+    :data-expanded="homeTileExpanded ? 'true' : 'false'"
+    @pointerenter="homeTileEnter"
+    @pointerleave="homeTileLeave"
+    @focusin="homeTileFocusIn"
+    @focusout="homeTileFocusOut"
+  >
   <UCard
     class="department-card flex flex-col h-full hover:-translate-y-1"
     :ui="{
@@ -20,6 +29,7 @@
         <div>
           <NuxtLink
             :to="department.slug"
+            :title="department.name"
             class="text-base font-semibold text-gray-900 dark:text-white hover:text-primary transition-colors line-clamp-2"
           >
             {{ department.name }}
@@ -29,32 +39,52 @@
           </span>
         </div>
       </div>
+      <button
+        ref="homeTileToggle"
+        type="button"
+        class="space-home-dept-toggle"
+        :aria-controls="homeTileLinksId"
+        :aria-expanded="homeTileExpanded"
+        :aria-label="`${homeTileExpanded ? 'Скрыть' : 'Показать'} быстрые ссылки: ${department.name}`"
+        :title="homeTileExpanded ? 'Скрыть быстрые ссылки' : 'Показать быстрые ссылки'"
+        @click.stop="homeTileToggleLinks"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+      </button>
     </template>
 
     <!-- Тело: Быстрые ссылки -->
     <!-- Тело: Быстрые ссылки -->
-    <div class="space-y-2">
-      <p
-        class="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider"
-      >
-        Быстрые ссылки
-      </p>
+    <div
+      :id="homeTileLinksId"
+      ref="homeTileLinks"
+      class="space-home-dept-clip"
+      :inert="!homeTileExpanded"
+      :aria-hidden="!homeTileExpanded"
+    >
+      <div class="space-y-2">
+        <p
+          class="text-xs font-medium text-gray-400 dark:text-gray-500 uppercase tracking-wider"
+        >
+          Быстрые ссылки
+        </p>
 
-      <!-- Заменили h-1/2 на max-h-40 (или другую фиксированную высоту) -->
-      <ul class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-        <li v-for="link in department.quickLinks" :key="link.url">
-          <NuxtLink
-            :to="link.url"
-            class="text-sm text-gray-600 dark:text-gray-300 hover:underline flex items-center gap-1"
-          >
-            <UIcon
-              name="i-heroicons-chevron-right"
-              class="w-3.5 h-3.5 text-gray-400"
-            />
-            {{ link.label }}
-          </NuxtLink>
-        </li>
-      </ul>
+        <!-- Заменили h-1/2 на max-h-40 (или другую фиксированную высоту) -->
+        <ul class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+          <li v-for="link in department.quickLinks" :key="link.url">
+            <NuxtLink
+              :to="link.url"
+              class="text-sm text-gray-600 dark:text-gray-300 hover:underline flex items-center gap-1"
+            >
+              <UIcon
+                name="i-heroicons-chevron-right"
+                class="w-3.5 h-3.5 text-gray-400"
+              />
+              {{ link.label }}
+            </NuxtLink>
+          </li>
+        </ul>
+      </div>
     </div>
 
     <!-- Подвал: Руководитель отдела -->
@@ -70,16 +100,77 @@
         <span v-else class="department-card__manager-avatar flex items-center justify-center w-6 h-6 rounded-full text-gray-400" aria-hidden="true"><UIcon name="i-lucide-user-round" class="w-4 h-4" /></span>
         <div class="text-xs">
           <p class="text-gray-400 dark:text-gray-500">Руководитель</p>
-          <p class="font-medium text-gray-700 dark:text-gray-200 line-clamp-1">
+          <p :title="department.manager?.name || 'Не указан'" class="font-medium text-gray-700 dark:text-gray-200 line-clamp-1">
             {{ department.manager?.name || 'Не указан' }}
           </p>
         </div>
       </div>
     </template>
   </UCard>
+  </div>
 </template>
 
 <script setup lang="ts">
+// SPACE_HOME_ERGONOMICS_V1 — the disclosure does not change the department data.
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
+const homeTile = ref<HTMLElement | null>(null);
+const homeTileToggle = ref<HTMLButtonElement | null>(null);
+const homeTileLinks = ref<HTMLElement | null>(null);
+const homeTileLinksId = `space-dept-links-${useId()}`;
+const homeTileHovered = ref(false);
+const homeTileManual = ref(false);
+const homeTileFocused = ref(false);
+const homeTileDismissed = ref(false);
+const homeTileExpanded = computed(() => homeTileManual.value || homeTileFocused.value || (homeTileHovered.value && !homeTileDismissed.value));
+
+function homeTileEnter(event: PointerEvent) {
+  // Touch/pen users can explicitly open the links with the button.
+  if (event.pointerType !== 'mouse') return;
+  homeTileHovered.value = true;
+  homeTileDismissed.value = false;
+}
+function homeTileLeave(event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return;
+  homeTileHovered.value = false;
+  homeTileDismissed.value = false;
+  if (!homeTile.value?.contains(document.activeElement)) homeTileManual.value = false;
+}
+function homeTileFocusIn(event: FocusEvent) {
+  homeTileFocused.value = !!homeTileLinks.value?.contains(event.target as Node | null);
+}
+function homeTileFocusOut(event: FocusEvent) {
+  const next = event.relatedTarget as Node | null;
+  homeTileFocused.value = !!homeTileLinks.value?.contains(next);
+  if (!homeTile.value?.contains(next)) homeTileManual.value = false;
+}
+function homeTileClose() {
+  // Move focus out before the links become inert.
+  if (homeTileLinks.value?.contains(document.activeElement)) homeTileToggle.value?.focus({ preventScroll: true });
+  homeTileManual.value = false;
+  homeTileFocused.value = false;
+  homeTileDismissed.value = homeTileHovered.value;
+}
+function homeTileToggleLinks() {
+  if (homeTileExpanded.value) homeTileClose();
+  else { homeTileManual.value = true; homeTileDismissed.value = false; }
+}
+function homeTileEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || event.defaultPrevented || !homeTileExpanded.value) return;
+  if (homeTile.value?.contains(document.activeElement)) event.preventDefault();
+  homeTileClose();
+}
+function homeTileOutside(event: PointerEvent) {
+  if (homeTileExpanded.value && !homeTile.value?.contains(event.target as Node | null)) homeTileClose();
+}
+onMounted(() => {
+  document.addEventListener('keydown', homeTileEscape);
+  document.addEventListener('pointerdown', homeTileOutside);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', homeTileEscape);
+  document.removeEventListener('pointerdown', homeTileOutside);
+});
+
 defineProps<{
   department: {
     id: string;

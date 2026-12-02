@@ -31,14 +31,14 @@ test('No head is guessed from an empty cache, deputy, missing name or ambiguous 
 });
 
 test('Tabs, deep links, contained layout and permission use one section identity', () => {
-  assert.deepEqual(OINTO_SECTIONS.map(section => section.label), ['Поступление', 'Выдача', 'Инвентаризация', 'Справочники']);
+  assert.deepEqual(OINTO_SECTIONS.map(section => section.label), ['Реестр оборудования', 'Поступление', 'Выдача', 'Инвентаризация', 'Справочники']);
   for (const section of OINTO_SECTIONS) {
     assert.equal(ointoSection(section.key), section.key);
     assert.deepEqual(pageAccess(OINTO_PATH, { module: section.key }), { resources: [OINTO_RESOURCE] });
   }
-  assert.equal(ointoSection(['inventory']), 'receipt');
-  assert.equal(ointoSection('invalid'), 'receipt');
-  assert.equal(ointoSection(undefined), 'receipt');
+  assert.equal(ointoSection(['inventory']), 'registry');
+  assert.equal(ointoSection('invalid'), 'registry');
+  assert.equal(ointoSection(undefined), 'registry');
   assert.deepEqual(pageAccess(`${OINTO_PATH}/`), { resources: [OINTO_RESOURCE] });
   assert.deepEqual(pageAccess(`${OINTO_PATH}/projects`), { resources: [OINTO_RESOURCE] });
   assert.equal(pageAccess(`${OINTO_PATH}-other`), null);

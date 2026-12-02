@@ -108,11 +108,11 @@ async function validateRefs(db: Prisma.TransactionClient, kind: OintoDictionaryK
     if (kind === 'units' || kind === 'types') {
       const fk = kind === 'units' ? 'unitId' : 'typeId';
       const [row] = await db.$queryRaw<{total:bigint}[]>`SELECT count(*) AS total FROM "ointo_catalog_items" WHERE ${col(fk)} = ${before.id} AND "isActive"`;
-      if (row && row.total > 0n) conflict('Справочник используется действующей номенклатурой.');
+      if (row && Number(row.total) > 0) conflict('Справочник используется действующей номенклатурой.');
     }
     if (kind === 'locations') {
       const [row] = await db.$queryRaw<{total:bigint}[]>`SELECT count(*) AS total FROM "ointo_locations" WHERE "parentId" = ${before.id} AND "isActive"`;
-      if (row && row.total > 0n) conflict('Сначала архивируйте действующие дочерние места хранения.');
+      if (row && Number(row.total) > 0) conflict('Сначала архивируйте действующие дочерние места хранения.');
     }
   }
 }

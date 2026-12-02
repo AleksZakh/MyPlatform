@@ -38,6 +38,10 @@ useHead({ title: `${OINTO_TITLE} — Space` });
     </header>
     <div class="upts-main ointo-content" :class="{ 'ointo-dictionaries-content': activeSection === 'dictionaries' }">
       <header class="upts-heading"><h1>{{ OINTO_TITLE }}</h1></header>
+      <section v-if="activeSection === 'registry'" aria-label="Реестр оборудования">
+        <h2 class="text-base font-semibold">Реестр оборудования</h2>
+        <p class="work-muted" role="status">Подключение реестра к базе данных будет выполнено на следующем этапе.</p>
+      </section>
       <ResourceGate v-if="activeSection === 'dictionaries'" :resource="OINTO_DICTIONARIES_RESOURCE">
         <DictionaryWorkspace />
       </ResourceGate>
