@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dictionaryKind,parseDictionaryInput,parseDictionaryQuery,assertLocationParent,positiveId } from '../server/services/ointo/dictionary-input';
+import { assignableActions } from '../server/services/access-catalog';
+import { OINTO_SECTIONS,ointoSection } from '../shared/ointo';
+import { OINTO_DICTIONARIES_RESOURCE, OINTO_DICTIONARY_TABS } from '../shared/ointo-dictionaries';
+const base={code:'abc-01',name:'  Тип   имущества  ',isActive:true};
+test('Dictionary kinds are allowlisted',()=>{for(const t of OINTO_DICTIONARY_TABS)assert.equal(dictionaryKind(t.key),t.key);assert.throws(()=>dictionaryKind('other; drop table users'));});
+test('Common data are normalized without HTML inference',()=>assert.deepEqual(parseDictionaryInput('types',base,false),{code:'ABC-01',name:'Тип имущества',isActive:true}));
+test('Invalid fields, codes, names and active values are rejected',()=>{for(const b of [{...base,code:'A;DROP'},{...base,name:''},{...base,isActive:'true'},{...base,other:'x'},{...base,name:'\0'}])assert.throws(()=>parseDictionaryInput('types',b,false));});
+test('Unit precision is validated',()=>{assert.equal(parseDictionaryInput('units',{...base,symbol:'м',decimalPlaces:3},false).decimalPlaces,3);for(const n of [-1,7,1.5,'3'])assert.throws(()=>parseDictionaryInput('units',{...base,symbol:'м',decimalPlaces:n},false));});
+test('Catalog references and mode are required',()=>{const b={...base,typeId:1,unitId:2,trackingMode:'QUANTITY',manufacturerId:null};assert.equal(parseDictionaryInput('catalog',b,false).trackingMode,'QUANTITY');for(const a of [{...b,unitId:0},{...b,typeId:'1'},{...b,trackingMode:'ANY'}])assert.throws(()=>parseDictionaryInput('catalog',a,false));});
+test('Edits require a positive version; IDs fit PostgreSQL int',()=>{assert.throws(()=>parseDictionaryInput('types',base,true));assert.equal(parseDictionaryInput('types',{...base,version:2},true).version,2);for(const v of [0,-1,1.1,2147483648,'1'])assert.throws(()=>positiveId(v));});
+test('Search and pagination are bounded',()=>{assert.deepEqual(parseDictionaryQuery({}),{q:'',page:1,archived:false});assert.equal(parseDictionaryQuery({q:'  '}).q,'');assert.equal(parseDictionaryQuery({page:'2',archived:'1'}).page,2);for(const b of [{page:'0'},{page:'-1'},{page:'10001'},{q:['a','b']},{archived:'yes'}])assert.throws(()=>parseDictionaryQuery(b));});
+test('Location hierarchy supports valid ancestry and rejects cycles/missing parents',()=>{const p=new Map<number,number|null>([[1,null],[2,1],[3,2]]);assert.doesNotThrow(()=>assertLocationParent(null,3,p));assert.doesNotThrow(()=>assertLocationParent(3,1,p));assert.throws(()=>assertLocationParent(1,3,p));assert.throws(()=>assertLocationParent(2,2,p));assert.throws(()=>assertLocationParent(1,99,p));assert.throws(()=>assertLocationParent(null,1,new Map([[1,2],[2,1]])));});
+test('Location kind and parent are validated',()=>{assert.equal(parseDictionaryInput('locations',{...base,kind:'RACK',parentId:1},false).parentId,1);assert.throws(()=>parseDictionaryInput('locations',{...base,kind:'UNKNOWN'},false));});
+test('Dictionaries tab and permissions; no physical DELETE operation',()=>{assert.equal(ointoSection('dictionaries'),'dictionaries');assert.ok(OINTO_SECTIONS.some(t=>t.key==='dictionaries'));assert.deepEqual(assignableActions({key:OINTO_DICTIONARIES_RESOURCE,type:'FEATURE'}),['VIEW','CREATE','UPDATE']);});

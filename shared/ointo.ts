@@ -6,6 +6,7 @@ export const OINTO_SECTIONS = [
   { key: 'receipt', label: 'Поступление', icon: 'lucide:package-plus' },
   { key: 'issue', label: 'Выдача', icon: 'lucide:package-minus' },
   { key: 'inventory', label: 'Инвентаризация', icon: 'lucide:clipboard-list' },
+  { key: 'dictionaries', label: 'Справочники', icon: 'lucide:library' },
 ] as const;
 
 export function ointoSection(value: unknown): typeof OINTO_SECTIONS[number]['key'] {

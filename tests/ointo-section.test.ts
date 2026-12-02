@@ -31,7 +31,7 @@ test('No head is guessed from an empty cache, deputy, missing name or ambiguous 
 });
 
 test('Tabs, deep links, contained layout and permission use one section identity', () => {
-  assert.deepEqual(OINTO_SECTIONS.map(section => section.label), ['Поступление', 'Выдача', 'Инвентаризация']);
+  assert.deepEqual(OINTO_SECTIONS.map(section => section.label), ['Поступление', 'Выдача', 'Инвентаризация', 'Справочники']);
   for (const section of OINTO_SECTIONS) {
     assert.equal(ointoSection(section.key), section.key);
     assert.deepEqual(pageAccess(OINTO_PATH, { module: section.key }), { resources: [OINTO_RESOURCE] });

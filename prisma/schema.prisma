@@ -126,6 +126,7 @@ model Inspector {
 
 // 3. Производитель
 model Manufacturer {
+  ointoCatalogItems OintoCatalogItem[]
   id   Int     @id @default(autoincrement())
   name String  @unique @db.Text
   note String? @db.Text
@@ -2460,4 +2461,111 @@ model SpaceNewsRead {
   @@id([postId, userId])
   @@index([userId])
   @@map("space_news_reads")
+}
+
+// === OINTO v0.5: dictionaries and catalog ===
+
+model OintoAssetType {
+  id Int @id @default(autoincrement())
+  code String @unique @db.VarChar(80)
+  name String @db.VarChar(512)
+  isActive Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  catalogItems OintoCatalogItem[]
+  @@index([isActive, name])
+  @@map("ointo_asset_types")
+}
+
+model OintoUnit {
+  id Int @id @default(autoincrement())
+  code String @unique @db.VarChar(80)
+  name String @db.VarChar(512)
+  isActive Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  symbol String @db.VarChar(32)
+  decimalPlaces Int @default(0)
+  catalogItems OintoCatalogItem[]
+  @@index([isActive, name])
+  @@map("ointo_units")
+}
+
+model OintoAssetStatus {
+  id Int @id @default(autoincrement())
+  code String @unique @db.VarChar(80)
+  name String @db.VarChar(512)
+  isActive Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  @@index([isActive, name])
+  @@map("ointo_asset_statuses")
+}
+
+model OintoTerritory {
+  id Int @id @default(autoincrement())
+  code String @unique @db.VarChar(80)
+  name String @db.VarChar(512)
+  isActive Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  @@index([isActive, name])
+  @@map("ointo_territories")
+}
+
+model OintoMaintenanceType {
+  id Int @id @default(autoincrement())
+  code String @unique @db.VarChar(80)
+  name String @db.VarChar(512)
+  isActive Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  @@index([isActive, name])
+  @@map("ointo_maintenance_types")
+}
+
+model OintoLocation {
+  id Int @id @default(autoincrement())
+  code String @unique @db.VarChar(80)
+  name String @db.VarChar(512)
+  isActive Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  kind String @db.VarChar(24)
+  parentId Int?
+  parent OintoLocation? @relation("OintoLocationTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children OintoLocation[] @relation("OintoLocationTree")
+  @@index([parentId])
+  @@index([isActive, name])
+  @@map("ointo_locations")
+}
+
+model OintoCatalogItem {
+  id Int @id @default(autoincrement())
+  code String @unique @db.VarChar(80)
+  name String @db.VarChar(512)
+  isActive Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  shortName String? @db.VarChar(255)
+  typeId Int
+  unitId Int
+  trackingMode String @db.VarChar(16)
+  manufacturerId Int?
+  model String? @db.VarChar(255)
+  type OintoAssetType @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  unit OintoUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  manufacturer Manufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: Restrict)
+  @@index([typeId])
+  @@index([unitId])
+  @@index([manufacturerId])
+  @@index([isActive, name])
+  @@map("ointo_catalog_items")
 }

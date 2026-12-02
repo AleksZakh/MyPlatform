@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { OINTO_PATH, OINTO_TITLE, OINTO_SECTIONS, ointoSection } from '~~/shared/ointo';
+import ResourceGate from '~/components/access/ResourceGate.vue';
+import DictionaryWorkspace from '~/components/ointo/DictionaryWorkspace.vue';
+import { OINTO_DICTIONARIES_RESOURCE } from '~~/shared/ointo-dictionaries';
 
 const route = useRoute();
 const activeSection = computed(() => ointoSection(route.query.module));
@@ -33,8 +36,11 @@ useHead({ title: `${OINTO_TITLE} — Space` });
         </span>
       </div>
     </header>
-    <div class="upts-main ointo-content">
+    <div class="upts-main ointo-content" :class="{ 'ointo-dictionaries-content': activeSection === 'dictionaries' }">
       <header class="upts-heading"><h1>{{ OINTO_TITLE }}</h1></header>
+      <ResourceGate v-if="activeSection === 'dictionaries'" :resource="OINTO_DICTIONARIES_RESOURCE">
+        <DictionaryWorkspace />
+      </ResourceGate>
     </div>
   </section>
 </template>
@@ -82,4 +88,9 @@ useHead({ title: `${OINTO_TITLE} — Space` });
 @media (max-width: 1100px) {
   .ointo-root .upts-module-tools { margin-left: auto; }
 }
+</style>
+
+<style scoped>
+.ointo-dictionaries-content { display:flex; flex-direction:column; overflow:hidden; }
+.ointo-dictionaries-content > .upts-heading { flex:none; }
 </style>
