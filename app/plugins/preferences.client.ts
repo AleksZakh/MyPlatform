@@ -25,6 +25,7 @@ export default defineNuxtPlugin(() => {
         root.dataset.spaceText = value.textSize;
         root.dataset.spaceDensity = value.density;
         root.dataset.spacePalette = value.palette;
+        root.dataset.spaceGlass = value.glassStyle;
       },
       { immediate: true, deep: true },
     );

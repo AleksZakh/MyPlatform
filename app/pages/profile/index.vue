@@ -102,6 +102,15 @@ async function sendTestEmail() {
             </div>
             <!-- SPACE_ERGONOMICS_V1 -->
             <PaletteSettings v-model="draft.display.palette" :theme="draft.display.theme" :high-contrast="draft.display.contrast === 'high'" />
+            <!-- SPACE_GLASS_V1 -->
+            <label>Стиль информационных карточек
+              <select v-model="draft.display.glassStyle" :disabled="draft.display.contrast === 'high'">
+                <option value="solid">Классический — непрозрачный</option>
+                <option value="frosted">Матовое стекло (Frosted Glass)</option>
+                <option value="deep">Выразительное стекло (Deep Glass)</option>
+              </select>
+            </label>
+            <p class="profile-hint">Пока стиль применяется к плиткам книг и панели библиотеки. Рабочие реестры и модальные окна остаются непрозрачными. При повышенном контрасте стекло отключается.</p>
             <label class="profile-checkbox"><input v-model="draft.display.expandedForms" type="checkbox"> Разворачивать формы реестра на всю область браузера</label>
             <p class="profile-hint">Повышенный контраст использует светлую палитру независимо от выбранной темы.</p>
             <div><UButton type="button" variant="outline" color="neutral" @click="draft.display = { ...draft.display, contrast: 'high', textSize: 'large', density: 'comfortable' }">Повышенная читаемость</UButton></div>

@@ -1,0 +1,80 @@
+/* SPACE_GLASS_V1 — opt-in surface and icon helpers. No changes to work tables or dialogs. */
+:root {
+  --space-glass-base: var(--space-erg-panel, var(--space-panel, #f9fbfe));
+  --space-glass-text: var(--space-erg-text, var(--space-text, #172b45));
+  --space-glass-muted: var(--space-erg-muted, var(--space-muted, #52657a));
+  --space-glass-border: var(--space-erg-line, var(--space-line, #c7d3df));
+  --space-glass-opacity: 88%;
+  --space-glass-blur: 12px;
+  --space-glass-shadow: 0 3px 10px rgb(27 49 73 / .12);
+  --space-glass-rim: rgb(255 255 255 / .8);
+  --space-icon-bg: #e5edf5;
+  --space-icon-ink: #294b68;
+  --space-icon-border: #bccddc;
+}
+html:is(.dark,.dark-mode):not([data-space-contrast="high"]) {
+  --space-glass-base: var(--space-erg-panel, var(--space-panel, #344757));
+  --space-glass-text: var(--space-erg-text, var(--space-text, #edf3f8));
+  --space-glass-muted: var(--space-erg-muted, var(--space-muted, #bac9d6));
+  --space-glass-border: var(--space-erg-line, var(--space-line, #61778b));
+  --space-glass-shadow: 0 4px 12px rgb(0 0 0 / .28);
+  --space-glass-rim: rgb(255 255 255 / .13);
+  /* Preserve embedded colours of Iconify and uploaded SVG/PNG icons. */
+  --space-icon-bg: #d5e2ed;
+  --space-icon-ink: #253f55;
+  --space-icon-border: #a7bfd2;
+}
+html[data-space-glass="deep"] { --space-glass-opacity: 76%; --space-glass-blur: 22px; }
+.space-glass-surface {
+  color: var(--space-glass-text);
+  background-color: var(--space-glass-base);
+  border: 1px solid var(--space-glass-border);
+  border-radius: 9px;
+  box-shadow: var(--space-glass-shadow);
+}
+@media screen {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background-color: color-mix(in srgb, white, transparent)) {
+    html:not([data-space-glass="solid"]):not([data-space-contrast="high"]) .space-glass-surface {
+      background-color: color-mix(in srgb, var(--space-glass-base) var(--space-glass-opacity), transparent);
+      box-shadow: inset 0 1px 0 var(--space-glass-rim), var(--space-glass-shadow);
+    }
+    /* Real backdrop blur only for standalone surfaces, not dozens of catalog cards. */
+    html:not([data-space-glass="solid"]):not([data-space-contrast="high"]) .space-glass-surface.space-glass-blur {
+      -webkit-backdrop-filter: blur(var(--space-glass-blur));
+      backdrop-filter: blur(var(--space-glass-blur));
+    }
+  }
+}
+.space-icon-tile {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 auto; width: 2rem; height: 2rem;
+  border: 1px solid var(--space-icon-border); border-radius: 6px;
+  color: var(--space-icon-ink); background: var(--space-icon-bg);
+  box-sizing: border-box;
+}
+.space-icon-tile > :is(img, svg, .iconify) { width: 1.35rem; height: 1.35rem; object-fit: contain; flex-shrink: 0; }
+html[data-space-contrast="high"] .space-glass-surface {
+  color: #111827; background: #fff; border-color: #475569; box-shadow: none;
+}
+html[data-space-contrast="high"] .space-icon-tile { background: #fff; color: #1e293b; border-color: #475569; }
+@media (prefers-reduced-transparency: reduce) {
+  html:not([data-space-contrast="high"]) .space-glass-surface,
+  html:not([data-space-contrast="high"]) .space-glass-surface.space-glass-blur {
+    background-color: var(--space-glass-base); box-shadow: var(--space-glass-shadow);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  html .space-glass-surface, html .space-icon-tile { color: CanvasText; background: Canvas; border-color: CanvasText; box-shadow: none; }
+  html .space-glass-surface.space-glass-blur { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media print {
+  html .space-glass-surface { color: #111827; background: white; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* These accessibility overrides must win over the selected preset. */
+@media (prefers-reduced-transparency: reduce), (forced-colors: active), print {
+  .space-glass-surface.space-glass-blur { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html:not([data-space-contrast="high"]) .space-glass-surface { background-color: var(--space-glass-base) !important; box-shadow: var(--space-glass-shadow); }
+}

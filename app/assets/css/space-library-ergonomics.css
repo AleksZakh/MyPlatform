@@ -1,0 +1,176 @@
+/* SPACE_LIBRARY_ERGONOMICS_V1. Scoped to the real library route and book grid. */
+.space-library.space-library-ergonomic {
+  --lib-bg: var(--space-erg-panel, var(--space-panel, #fff));
+  --lib-panel: var(--space-erg-raised, var(--space-raised, #e9eff5));
+  --lib-workspace: var(--space-erg-bg, var(--space-bg, #f1f5f9));
+  --lib-text: var(--space-erg-text, var(--space-text, #243447));
+  --lib-muted: var(--space-erg-muted, var(--space-muted, #52657a));
+  --lib-border: var(--space-erg-line, var(--space-line, #c7d3df));
+  --lib-field: var(--space-erg-field, var(--space-field, #fff));
+  --lib-field-line: var(--space-erg-field-border, var(--space-field-border, #77899d));
+  --lib-accent: var(--space-erg-accent, var(--space-accent, #315f87));
+  --lib-selection: var(--space-erg-selection, var(--space-selection, #dcebf6));
+  --lib-solid: var(--space-erg-solid, var(--space-blue-solid, #315f87));
+  --space-glass-base: var(--lib-bg);
+  --space-glass-text: var(--lib-text);
+  --space-glass-muted: var(--lib-muted);
+  --space-glass-border: var(--lib-border);
+  min-height: 100%;
+  background: var(--lib-workspace);
+  color: var(--lib-text);
+  font-size: .875rem;
+}
+html:is(.dark,.dark-mode):not([data-space-contrast="high"]) .space-library.space-library-ergonomic {
+  --lib-bg: var(--space-erg-panel, var(--space-panel, #344757));
+  --lib-panel: var(--space-erg-raised, var(--space-raised, #3b4f60));
+  --lib-workspace: var(--space-erg-bg, var(--space-bg, #263542));
+  --lib-text: var(--space-erg-text, var(--space-text, #edf3f8));
+  --lib-muted: var(--space-erg-muted, var(--space-muted, #bac9d6));
+  --lib-border: var(--space-erg-line, var(--space-line, #61778b));
+  --lib-field: var(--space-erg-field, var(--space-field, #20313f));
+  --lib-field-line: var(--space-erg-field-border, var(--space-field-border, #91a7b9));
+  --lib-accent: var(--space-erg-accent, var(--space-accent, #93c5fd));
+  --lib-selection: var(--space-erg-selection, var(--space-selection, #284968));
+}
+/* A quiet, stationary background. No photo, movement, or per-book GPU blur. */
+@media screen {
+  @supports (background: color-mix(in srgb, white, black)) {
+    html:not([data-space-glass="solid"]):not([data-space-contrast="high"]) .space-library-ergonomic {
+      background: radial-gradient(ellipse at 92% 4%, color-mix(in srgb,var(--lib-accent) 12%,var(--lib-workspace)), transparent 56%),
+        radial-gradient(ellipse at 0% 78%, color-mix(in srgb,var(--lib-selection) 65%,var(--lib-workspace)), transparent 58%), var(--lib-workspace);
+    }
+  }
+}
+.space-library-ergonomic .library-heading { border: 1px solid var(--lib-border); border-radius: 8px; }
+.space-library-ergonomic .library-heading p { color: var(--lib-muted); }
+.space-library-ergonomic .library-search input::placeholder { color: var(--lib-muted); opacity: 1; }
+.space-library-ergonomic :is(input:not([type=checkbox]):not([type=file]),select,textarea) { background-color: var(--lib-field); border-color: var(--lib-field-line); }
+.space-library-ergonomic .library-layout { grid-template-columns: minmax(0, 1fr) minmax(11rem, 15rem); gap: 12px; }
+.space-library-ergonomic .library-content { min-width: 0; }
+.space-library-ergonomic .library-sections { border: 1px solid var(--lib-border); background: var(--lib-bg); border-radius: 7px; padding: 6px; gap: 4px; }
+.space-library-ergonomic .library-sections button { min-width: 0; width: 100%; min-height: 2.75rem; padding: 6px 8px; gap: 8px; font-size: .875rem; border-radius: 5px; color: var(--lib-text); line-height: 1.35; }
+.space-library-ergonomic .library-sections button > span:not(.space-icon-tile) { min-width: 0; overflow-wrap: anywhere; }
+.space-library-ergonomic .library-tabs button { padding: 6px 9px; gap: 6px; font-size: .8125rem; color: var(--lib-text); flex-shrink: 0; }
+.space-library-ergonomic :is(.library-sections, .library-tabs) button.active { background: var(--lib-selection); color: var(--lib-text); border-color: var(--lib-accent); font-weight: 600; }
+.space-library-ergonomic :is(.library-sections,.library-tabs) button:not(.active):hover { background: var(--lib-panel); }
+.space-library-ergonomic :is(.library-sections,.library-tabs) .space-icon-tile > :is(img,.iconify,svg) { width: 1.35rem; height: 1.35rem; color: var(--space-icon-ink); }
+.space-library-ergonomic .library-tabs .space-icon-tile { width: 1.8rem; height: 1.8rem; }
+.space-library-ergonomic .library-tabs button small { color: var(--lib-muted); font-size: .75rem; }
+.space-library-ergonomic .library-media-filter button[aria-pressed="true"] { background: var(--lib-selection); color: var(--lib-text); outline-color: var(--lib-accent); }
+.space-library-ergonomic .library-results { font-size: .8125rem; color: var(--lib-text); }
+html .space-library.space-library-ergonomic .library-primary,
+html:is(.dark,.dark-mode):not([data-space-contrast="high"]) .space-library.space-library-ergonomic .library-primary { background-color: var(--lib-solid) !important; color: #fff !important; }
+.space-library-ergonomic :is(a,button,input,select,textarea):focus-visible { outline: 2px solid var(--lib-accent); outline-offset: 2px; }
+
+/* Explicit book-only classes; the video panel keeps its own responsive geometry. */
+.space-library-ergonomic .library-book-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.space-library-ergonomic .space-book-card {
+  min-width: 0; padding: 10px; gap: 0;
+  color: var(--lib-text); border-color: var(--lib-border);
+  border-radius: 9px; background-color: var(--space-glass-base);
+  box-shadow: var(--space-glass-shadow);
+}
+/* Reassert glass on book cards against the legacy .library-card background shorthand. */
+@media screen {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background-color: color-mix(in srgb, white, transparent)) {
+    html:not([data-space-glass="solid"]):not([data-space-contrast="high"]) .space-library-ergonomic .space-book-card {
+      background-color: color-mix(in srgb,var(--space-glass-base) var(--space-glass-opacity),transparent);
+      box-shadow: inset 0 1px 0 var(--space-glass-rim), var(--space-glass-shadow);
+    }
+  }
+}
+.space-library-ergonomic .space-book-card .library-cover {
+  height: clamp(160px, 11rem, 220px); border-radius: 5px;
+  background-color: var(--lib-panel); overflow: hidden; min-width: 0;
+}
+.space-library-ergonomic .space-book-card .library-cover img { width: 100%; height: 100%; object-fit: contain; }
+.space-library-ergonomic .space-book-card .library-placeholder { max-width: 100%; color: var(--lib-muted); overflow-wrap: anywhere; }
+.space-library-ergonomic .space-book-card .library-title {
+  font-size: .875rem; line-height: 1.35; height: 4.05em; min-height: 4.05em;
+  font-weight: 600; margin: 8px 0 4px; overflow-wrap: anywhere; color: var(--lib-text);
+  -webkit-line-clamp: 3;
+}
+.space-library-ergonomic .space-book-card .library-title:hover { text-decoration: underline; text-underline-offset: 2px; }
+.space-library-ergonomic .space-book-card .space-book-author {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  font-size: .75rem; line-height: 1.35; height: 2.7em; min-height: 2.7em; white-space: normal; overflow-wrap: anywhere;
+  color: var(--lib-muted); overflow: hidden;
+}
+.space-library-ergonomic .space-book-card .space-book-series { display: block; height: 1.45em; min-height: 1.45em; font-size: .72rem; line-height: 1.45; color: var(--lib-muted); }
+.space-library-ergonomic .space-book-card .space-book-footer {
+  display: grid; gap: 6px; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--lib-border); min-width: 0;
+}
+.space-library-ergonomic .space-book-card .space-book-meta { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px; color: var(--lib-muted); font-size: .75rem; overflow-wrap: anywhere; min-width: 0; }
+.space-library-ergonomic .space-book-card .library-card-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 5px; margin: 0; padding: 0; min-width: 0;
+}
+.space-library-ergonomic .space-book-card .library-card-actions > :is(a,button),
+.space-library-ergonomic .space-book-card .library-card-actions > .space-share-host > .space-share-trigger {
+  box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  flex: 0 0 auto; width: 1.75rem; height: 1.75rem; min-width: 1.75rem; min-height: 1.75rem;
+  border: 1px solid var(--lib-border); border-radius: 5px; padding: 3px; color: var(--lib-text); background-color: var(--lib-panel);
+}
+.space-library-ergonomic .space-book-card .library-card-actions > .space-share-host { display: inline-flex; margin: 0; min-width: 0; }
+.space-library-ergonomic .space-book-card .library-card-actions > .space-share-host > .space-share-trigger { color: var(--lib-text); }
+.space-library-ergonomic .space-book-card .library-card-actions > :is(a,button):hover,
+.space-library-ergonomic .space-book-card .library-card-actions > .space-share-host > .space-share-trigger:hover { background-color: var(--lib-selection); border-color: var(--lib-accent); }
+.space-library-ergonomic .space-book-card .library-card-actions > :is(a,button) > :is(svg,.iconify),
+.space-library-ergonomic .space-book-card .library-card-actions > .space-share-host > .space-share-trigger > svg { width: 1rem; height: 1rem; }
+/* Native share dialogs and nested controls must not acquire tile sizing. */
+html[data-space-contrast="high"] .space-library.space-library-ergonomic {
+  --lib-bg: #fff; --lib-panel: #f1f5f9; --lib-workspace: #fff; --lib-text: #111827; --lib-muted: #334155;
+  --lib-border: #475569; --lib-field: #fff; --lib-field-line: #475569; --lib-accent: #1e40af;
+  --lib-selection: #dbeafe; --lib-solid: #1e40af; background: #fff;
+}
+html[data-space-contrast="high"] .space-library-ergonomic .space-book-card { background: #fff; box-shadow: none; }
+@media (max-width: 800px) {
+  .space-library-ergonomic .library-layout { grid-template-columns: minmax(0,1fr); }
+  .space-library-ergonomic .library-sections { flex-direction: row; overflow-x: auto; min-width: 0; }
+  .space-library-ergonomic .library-sections button { width: auto; flex: 0 0 auto; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html:not([data-space-contrast="high"]) .space-library-ergonomic { background: var(--lib-workspace); }
+  html:not([data-space-contrast="high"]) .space-library-ergonomic .space-book-card { background-color: var(--lib-bg); box-shadow: var(--space-glass-shadow); }
+}
+@media (forced-colors: active) {
+  html .space-library-ergonomic, html .space-library-ergonomic .space-book-card { color: CanvasText; background: Canvas; border-color: CanvasText; box-shadow: none; }
+}
+@media print { html .space-library-ergonomic, html .space-library-ergonomic .space-book-card { background: #fff; box-shadow: none; } }
+/* A single true frosted surface for the catalog controls; cards use inexpensive tint. */
+@media screen {
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background-color: color-mix(in srgb, white, transparent)) {
+    html:not([data-space-glass="solid"]):not([data-space-contrast="high"]) .space-library-ergonomic .library-heading.space-glass-surface {
+      background: color-mix(in srgb,var(--lib-panel) var(--space-glass-opacity),transparent);
+    }
+    html:not([data-space-glass="solid"]):not([data-space-contrast="high"]) .space-library-ergonomic .space-book-card {
+      background-image: linear-gradient(145deg, rgb(255 255 255 / .07), transparent 45%);
+    }
+    html:is(.dark,.dark-mode)[data-space-glass="deep"]:not([data-space-contrast="high"]) .space-library-ergonomic .space-book-card {
+      background-image: linear-gradient(145deg, rgb(255 255 255 / .085), transparent 52%);
+      box-shadow: inset 0 1px 0 var(--space-glass-rim), 0 5px 14px rgb(0 0 0 / .28);
+    }
+  }
+}
+.space-library-ergonomic .space-book-card .space-share-dialog small { white-space: normal; overflow: visible; text-overflow: clip; }
+@media (prefers-reduced-transparency: reduce) {
+  html:not([data-space-contrast="high"]) .space-library-ergonomic .library-heading.space-glass-surface { background: var(--lib-panel); }
+  html:not([data-space-contrast="high"]) .space-library-ergonomic .space-book-card,
+  html:is(.dark,.dark-mode)[data-space-glass="deep"]:not([data-space-contrast="high"]) .space-library-ergonomic .space-book-card { background: var(--lib-bg); box-shadow: var(--space-glass-shadow); }
+}
+@media (forced-colors: active) {
+  html .space-library-ergonomic .library-heading.space-glass-surface,
+  html .space-library-ergonomic .space-book-card { background: Canvas; color: CanvasText; border-color: CanvasText; box-shadow: none; }
+}
+@media print {
+  html .space-library.space-library-ergonomic { --lib-bg: #fff; --lib-panel: #f1f5f9; --lib-workspace: #fff; --lib-text: #111827; --lib-muted: #334155; --lib-border: #64748b; --lib-accent: #1d4ed8; --lib-field: #fff; --lib-field-line: #64748b; --lib-selection: #e2e8f0; --lib-solid: #1d4ed8; }
+}
+/* Slightly strengthen secondary text against the dark translucent highlight. */
+@supports (color: color-mix(in srgb, white, black)) {
+  html:is(.dark,.dark-mode):not([data-space-contrast="high"]) .space-library.space-library-ergonomic {
+    --lib-muted: color-mix(in srgb, var(--space-erg-muted, var(--space-muted, #bac9d6)) 60%, var(--lib-text));
+  }
+}

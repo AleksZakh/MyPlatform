@@ -10,7 +10,8 @@ defineEmits<{
 }>();
 </script>
 <template>
-  <article class="library-card">
+  <article class="library-card space-book-card space-glass-surface">
+    <!-- SPACE_LIBRARY_BOOK_V1 -->
     <a
       :href="libraryAssetUrl(book.pdfId)"
       target="_blank"
@@ -36,11 +37,12 @@ defineEmits<{
       :title="[book.title, book.author, book.note].filter(Boolean).join(' — ')"
       >{{ book.title }}</a
     >
-    <small :title="book.author">{{ book.author || "Автор не указан" }}</small>
-    <small v-if="book.series">{{ book.series }} · {{ book.issue }} </small>
-    <div class="library-card-actions"><ShareButton v-if="!book.deletedAt&&book.pdfId" kind="library-pdf" :id="book.pdfId" icon-only/>
-      <span>{{ book.year }}</span
-      ><a
+    <small class="space-book-author" :title="book.author">{{ book.author || "Автор не указан" }}</small>
+    <small class="space-book-series" :title="[book.series, book.issue].filter(Boolean).join(' · ')">{{ [book.series, book.issue].filter(Boolean).join(' · ') }}</small>
+    <div class="space-book-footer">
+      <div class="space-book-meta"><span :title="book.year">{{ book.year || 'Год не указан' }}</span><span>PDF</span></div>
+      <div class="library-card-actions"><ShareButton v-if="!book.deletedAt&&book.pdfId" kind="library-pdf" :id="book.pdfId" icon-only/>
+      <a
         :href="libraryAssetUrl(book.pdfId, true)"
         title="Скачать PDF"
         aria-label="Скачать PDF"
@@ -64,6 +66,7 @@ defineEmits<{
         ><button v-else title="Восстановить" @click="$emit('restore', book)">
           <Icon name="lucide:undo-2" /></button
       ></template>
+      </div>
     </div>
   </article>
 </template>

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { SPACE_PALETTE_IDS } from './space-palettes';
 // SPACE_ERGONOMICS_V1
 const paletteSchema = z.enum(SPACE_PALETTE_IDS);
+// SPACE_GLASS_V1
+const glassStyleSchema = z.enum(['solid', 'frosted', 'deep']);
 import { homeBackgroundSchema } from './home-background-schema';
 // SPACE_HOME_BACKGROUND_SETTINGS_V1
 const recentNames = z.array(z.string().min(1)).max(50);
@@ -16,6 +18,7 @@ export const displaySchema = z.object({
   density: z.enum(['compact', 'comfortable']).default('compact'),
   expandedForms: z.boolean().default(false),
   palette: paletteSchema.default('classic'),
+  glassStyle: glassStyleSchema.default('frosted'),
   homeBackground: homeBackgroundSchema.default(() => homeBackgroundSchema.parse({})),
 }).strict();
 export const notificationsSchema = z.object({
@@ -29,7 +32,7 @@ export const preferencesSchema = z.object({
   labTable: tableSchema.default(null),
   labRecent: labRecentSchema.default(() => ({})),
 }).strict();
-export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional(), palette: paletteSchema.optional() }).optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
+export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional(), palette: paletteSchema.optional(), glassStyle: glassStyleSchema.optional() }).optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
 export type UserPreferences = z.infer<typeof preferencesSchema>;
 export function defaultPreferences(): UserPreferences { return preferencesSchema.parse({}); }
 export function normalizePreferences(value: unknown): UserPreferences {
@@ -47,7 +50,7 @@ export function mergePreferencesPatch(current: UserPreferences, patch: z.infer<t
     ...current,
     ...patch,
     display: patch.display
-      ? { ...patch.display, homeBackground: patch.display.homeBackground ?? current.display.homeBackground, palette: patch.display.palette ?? current.display.palette }
+      ? { ...patch.display, homeBackground: patch.display.homeBackground ?? current.display.homeBackground, palette: patch.display.palette ?? current.display.palette, glassStyle: patch.display.glassStyle ?? current.display.glassStyle }
       : current.display,
   };
 }

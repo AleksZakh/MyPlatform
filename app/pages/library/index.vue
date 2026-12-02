@@ -106,9 +106,10 @@ function switchTrash() {
 }
 </script>
 <template>
-  <main class="space-library">
+  <main class="space-library space-library-ergonomic">
+    <!-- SPACE_LIBRARY_ERGONOMICS_V1 -->
     <div ref="toolsRoot" class="library-header-shell" @keydown="closeTools">
-    <header class="library-heading">
+    <header class="library-heading space-glass-surface space-glass-blur">
       <div>
         <h1>Электронная библиотека</h1>
         <p>Дорожно-транспортное строительство</p>
@@ -157,10 +158,11 @@ function switchTrash() {
             v-for="c in children"
             :key="c.id"
             :class="{ active: category === c.id }"
+            :aria-pressed="category === c.id"
             @click="lib.select(c.id)"
           >
-            <img v-if="c.iconAssetId" :src="libraryAssetUrl(c.iconAssetId)" alt="" />
-            <Icon v-else :name="c.icon || 'lucide:folder'" />
+            <span class="space-icon-tile" aria-hidden="true"><img v-if="c.iconAssetId" :src="libraryAssetUrl(c.iconAssetId)" alt="" />
+            <Icon v-else :name="c.icon || 'lucide:folder'" /></span>
             <span>{{ c.name }}</span> <small>{{ c.count }}</small>
           </button>
         </nav>
@@ -185,7 +187,7 @@ function switchTrash() {
         </p>
         <div v-for="g in groups" :key="g.name">
           <h2 v-if="g.name" class="library-group-title">{{ g.name }}</h2>
-          <div class="library-books">
+          <div class="library-books library-book-grid">
             <LibraryBookCard
               v-for="book in g.books"
               :key="book.id"
@@ -224,13 +226,14 @@ function switchTrash() {
           v-for="c in categories.filter((c) => !c.parentId)"
           :key="c.id"
           :class="{ active: mainId === c.id }"
+          :aria-pressed="mainId === c.id"
           @click="lib.select(c.id)"
         >
-          <img
+          <span class="space-icon-tile" aria-hidden="true"><img
             v-if="c.iconAssetId"
             :src="libraryAssetUrl(c.iconAssetId)"
             alt=""
-          /><Icon v-else :name="c.icon" /><span>{{ c.name }}</span>
+          /><Icon v-else :name="c.icon" /></span><span>{{ c.name }}</span>
         </button>
       </aside>
     </div>
