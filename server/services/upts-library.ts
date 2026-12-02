@@ -218,7 +218,7 @@ export async function saveWork(event: H3Event, raw: unknown, workId?: number) {
           AND COALESCE(t."uptsWorkMeta"->'textValues','{}'::jsonb)='{}'::jsonb
           AND NOT EXISTS (SELECT 1 FROM "work_project_files" f WHERE f."taskId"=t.id)
         RETURNING t.id`;
-      await audit(tx,event,a,'UptsWorkDefinition',saved.id,'APPLY_COMPLETION_POLICY',{taskIds:ids.map(t=>t.id),completionPolicy:policy});
+      await audit(tx,event,a,'UptsWorkDefinition',saved.id,'APPLY_RESULT_RULES',{operation:'APPLY_COMPLETION_POLICY',taskIds:ids.map(t=>t.id),completionPolicy:policy});
     }
     // A renamed/archived work changes template previews: invalidate their versions too.
     if (old)
