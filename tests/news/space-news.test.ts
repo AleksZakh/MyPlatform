@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseNewsInput,positiveNewsId,parseNewsMoscowTime,newsDate,visibleNewsWhere,newsPage,isNewsCategory} from '../../shared/utils/space-news.ts';
+const valid={title:'Обновление',summary:'Кратко',body:'Полный текст',category:'UPDATE',audience:'EMPLOYEES',departmentId:null,status:'PUBLISHED',publishAt:null,isPinned:false};
+test('valid publication and normalization',()=>assert.deepEqual(parseNewsInput({...valid,title:'  Обновление  '}),valid));
+test('reject unsupported fields and wrong types',()=>{for(const input of [{...valid,userId:1},{...valid,isPinned:'false'},{...valid,status:'UNKNOWN'},{...valid,body:''},{...valid,title:'x'.repeat(181)},{...valid,body:'x'.repeat(12001)}])assert.equal(parseNewsInput(input),null);});
+test('invalid category/prototype keys',()=>{assert.equal(isNewsCategory('__proto__'),false);assert.equal(isNewsCategory('constructor'),false);assert.equal(parseNewsInput({...valid,category:'constructor'}),null);});
+test('audience target validation',()=>{assert.equal(parseNewsInput({...valid,audience:'DEPARTMENT'}),null);assert.equal(parseNewsInput({...valid,departmentId:4}),null);assert.ok(parseNewsInput({...valid,audience:'DEPARTMENT',departmentId:4}));assert.equal(parseNewsInput({...valid,audience:'DEPARTMENT',departmentId:'4'}),null);});
+test('UTC schedule strictness',()=>{assert.ok(parseNewsInput({...valid,publishAt:'2026-12-03T06:00:00.000Z'}));assert.equal(parseNewsInput({...valid,publishAt:'2026-02-30T06:00:00.000Z'}),null);assert.equal(parseNewsInput({...valid,publishAt:'2026-12-03'}),null);});
+test('Moscow schedule roundtrip',()=>{assert.equal(parseNewsMoscowTime('03.12.2026 09:00:00'),'2026-12-03T06:00:00.000Z');assert.equal(newsDate('2026-12-03T06:00:00.000Z',true),'03.12.2026 09:00:00');});
+test('invalid calendar dates',()=>{for(const value of ['31.02.2026 10:00:00','29.02.2025 00:00:00','02.12.2026 24:00:00','02.12.2026 10:61:00','02.12.2026 10:00:60'])assert.equal(parseNewsMoscowTime(value),null);assert.ok(parseNewsMoscowTime('29.02.2028 00:00:00'));});
+test('external audience cannot receive internal or department publications',()=>{const now=new Date();assert.deepEqual(visibleNewsWhere({authType:'EXTERNAL',department:{id:4,isActive:true}},now),{status:'PUBLISHED',publishAt:{lte:now},OR:[{audience:'ALL'}]});});
+test('domain without active department receives only allowed audiences',()=>{const now=new Date();assert.deepEqual(visibleNewsWhere({authType:'DOMAIN',department:{id:4,isActive:false}},now).OR,[{audience:'ALL'},{audience:'EMPLOYEES'}]);});
+test('domain with active department sees only its department',()=>{const now=new Date();assert.deepEqual(visibleNewsWhere({authType:'DOMAIN',department:{id:4,isActive:true}},now).OR,[{audience:'ALL'},{audience:'EMPLOYEES'},{audience:'DEPARTMENT',departmentId:4}]);});
+test('strict IDs and pagination',()=>{for(const value of [0,-1,'1e2','1.5','1/2',[],2147483648,NaN])assert.equal(positiveNewsId(value),null);assert.equal(positiveNewsId('12'),12);assert.equal(newsPage(0),1);assert.equal(newsPage(999999),100000);});

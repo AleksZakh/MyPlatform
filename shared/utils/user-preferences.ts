@@ -19,6 +19,8 @@ export const displaySchema = z.object({
   expandedForms: z.boolean().default(false),
   palette: paletteSchema.default('classic'),
   glassStyle: glassStyleSchema.default('frosted'),
+  // SPACE_NEWS_V1
+  showHomeNews: z.boolean().default(true),
   homeBackground: homeBackgroundSchema.default(() => homeBackgroundSchema.parse({})),
 }).strict();
 export const notificationsSchema = z.object({
@@ -32,7 +34,7 @@ export const preferencesSchema = z.object({
   labTable: tableSchema.default(null),
   labRecent: labRecentSchema.default(() => ({})),
 }).strict();
-export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional(), palette: paletteSchema.optional(), glassStyle: glassStyleSchema.optional() }).optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
+export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional(), palette: paletteSchema.optional(), glassStyle: glassStyleSchema.optional(), showHomeNews: z.boolean().optional() }).optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
 export type UserPreferences = z.infer<typeof preferencesSchema>;
 export function defaultPreferences(): UserPreferences { return preferencesSchema.parse({}); }
 export function normalizePreferences(value: unknown): UserPreferences {
@@ -50,7 +52,7 @@ export function mergePreferencesPatch(current: UserPreferences, patch: z.infer<t
     ...current,
     ...patch,
     display: patch.display
-      ? { ...patch.display, homeBackground: patch.display.homeBackground ?? current.display.homeBackground, palette: patch.display.palette ?? current.display.palette, glassStyle: patch.display.glassStyle ?? current.display.glassStyle }
+      ? { ...patch.display, homeBackground: patch.display.homeBackground ?? current.display.homeBackground, palette: patch.display.palette ?? current.display.palette, glassStyle: patch.display.glassStyle ?? current.display.glassStyle, showHomeNews: patch.display.showHomeNews ?? current.display.showHomeNews }
       : current.display,
   };
 }

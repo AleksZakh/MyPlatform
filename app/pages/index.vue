@@ -13,50 +13,53 @@
 
 <template>
   <HomeBackgroundSlideshow>
-    <div class="max-w-7xl mx-full p-8">
-      <!-- Секция отделов -->
-      <section class="space-y-6">
-        <!-- Заголовок секции -->
-        <div class="flex items-center justify-between">
-          <div>
-            <h2
-              class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white"
-            >
-              Отделы компании
-            </h2>
-            <p class="text-sm text-gray-500 dark:text-gray-400">
-              Быстрый доступ к информации и сервисам подразделений
-            </p>
+    <!-- SPACE_NEWS_V1 -->
+    <HomeNewsLayout>
+      <div class="max-w-7xl mx-full p-8">
+        <!-- Секция отделов -->
+        <section class="space-y-6">
+          <!-- Заголовок секции -->
+          <div class="flex items-center justify-between">
+            <div>
+              <h2
+                class="text-2xl font-bold tracking-tight text-gray-900 dark:text-white"
+              >
+                Отделы компании
+              </h2>
+              <p class="text-sm text-gray-500 dark:text-gray-400">
+                Быстрый доступ к информации и сервисам подразделений
+              </p>
+            </div>
           </div>
-        </div>
 
-        <!-- Состояние загрузки (скелетоны Nuxt UI) -->
-        <div
-          v-if="pending"
-          class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-6"
-        >
-          <UCard
-            v-for="n in 5"
-            :key="n"
-            class="h-40 flex flex-col justify-between"
+          <!-- Состояние загрузки (скелетоны Nuxt UI) -->
+          <div
+            v-if="pending"
+            class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-6"
           >
-            <USkeleton class="h-6 w-[60%]" />
-            <USkeleton class="h-12 w-full" />
-            <USkeleton class="h-4 w-[40%]" />
-          </UCard>
-        </div>
+            <UCard
+              v-for="n in 5"
+              :key="n"
+              class="h-40 flex flex-col justify-between"
+            >
+              <USkeleton class="h-6 w-[60%]" />
+              <USkeleton class="h-12 w-full" />
+              <USkeleton class="h-4 w-[40%]" />
+            </UCard>
+          </div>
 
-        <!-- Сетка с готовыми карточками -->
-        <div v-else class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-6">
-          <DepartmentCard
-            v-for="dept in departments"
-            :key="dept.id"
-            :department="dept"
-          />
-        </div>
-      </section>
-      <LibraryHomeTile />
-    </div>
+          <!-- Сетка с готовыми карточками -->
+          <div v-else class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-6">
+            <DepartmentCard
+              v-for="dept in departments"
+              :key="dept.id"
+              :department="dept"
+            />
+          </div>
+        </section>
+        <LibraryHomeTile />
+      </div>
+    </HomeNewsLayout>
   </HomeBackgroundSlideshow>
 </template>
 
@@ -75,6 +78,7 @@
 </style>
 
 <script setup lang="ts">
+import HomeNewsLayout from '~/components/news/HomeNewsLayout.vue';
 useHead({
   title: 'Автодор-Инжиниринг',
 });

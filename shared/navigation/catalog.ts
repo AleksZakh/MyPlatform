@@ -13,6 +13,8 @@ export const departmentPages = [
   { key: 'ointo', label: OINTO_TITLE, to: OINTO_PATH },
 ] as const
 export const toolPages = [
+  // SPACE_NEWS_V1
+  { label: 'Управление новостями', to: '/admin/news', description: 'Корпоративные новости, объявления и обновления Space.', icon: 'lucide:newspaper', adminOnly: true },
   { label: 'Статистика', to: '/admin/statistics', description: 'Использование разделов, документов и коммуникаций Space.', icon: 'lucide:chart-no-axes-combined', resource: 'system.usage-statistics' },
   { label: 'Пользователи онлайн', to: '/online', description: 'Кто сейчас работает в Space: сотрудники в сети и отошедшие.', icon: 'lucide:users-round', resource: 'admin.center' },
   { label: 'Видео библиотеки', to: '/library/video-settings', description: 'Лимит загрузки учебных видео.', icon: 'lucide:video', resource: 'library.manage' },

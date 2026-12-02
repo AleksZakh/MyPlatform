@@ -111,6 +111,8 @@ async function sendTestEmail() {
               </select>
             </label>
             <p class="profile-hint">Пока стиль применяется к плиткам книг и панели библиотеки. Рабочие реестры и модальные окна остаются непрозрачными. При повышенном контрасте стекло отключается.</p>
+            <!-- SPACE_NEWS_V1 -->
+            <label class="flex gap-2 items-center"><input v-model="draft.display.showHomeNews" type="checkbox"> Показывать новостную ленту на главной странице</label>
             <label class="profile-checkbox"><input v-model="draft.display.expandedForms" type="checkbox"> Разворачивать формы реестра на всю область браузера</label>
             <p class="profile-hint">Повышенный контраст использует светлую палитру независимо от выбранной темы.</p>
             <div><UButton type="button" variant="outline" color="neutral" @click="draft.display = { ...draft.display, contrast: 'high', textSize: 'large', density: 'comfortable' }">Повышенная читаемость</UButton></div>

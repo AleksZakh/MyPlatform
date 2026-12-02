@@ -450,6 +450,7 @@ model FilterTemplate {
 // ============================================================
 
 model Department {
+  newsPosts SpaceNewsPost[]
   workTasks WorkTask[]
   workProjects WorkProject[]
   id Int @id @default(autoincrement())
@@ -712,6 +713,9 @@ enum AccessAction {
 }
 
 model User {
+  newsAuthored SpaceNewsPost[] @relation("SpaceNewsAuthor")
+  newsEdited SpaceNewsPost[] @relation("SpaceNewsEditor")
+  newsReads SpaceNewsRead[]
   historicalWorksAssigned UptsHistoricalWork[] @relation("HistoricalWorkAssignee")
   historicalWorksImported UptsHistoricalWork[] @relation("HistoricalWorkActor")
   uptsCaseAssignments UptsCaseAssignment[]
@@ -2419,4 +2423,40 @@ model UptsHistoryImportReceipt {
   @@id([sourceId, planHash])
   @@index([planHash])
   @@map("upts_history_import_receipts")
+}
+
+// SPACE_NEWS_V1
+model SpaceNewsPost {
+  id           Int @id @default(autoincrement())
+  title        String @db.VarChar(180)
+  summary      String @default("") @db.VarChar(500)
+  body         String @db.Text
+  category     String @db.VarChar(24)
+  status       String @default("DRAFT") @db.VarChar(16)
+  audience     String @default("EMPLOYEES") @db.VarChar(16)
+  departmentId Int?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  isPinned     Boolean @default(false)
+  publishAt    DateTime?
+  authorId     Int?
+  author       User? @relation("SpaceNewsAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  editorId     Int?
+  editor       User? @relation("SpaceNewsEditor", fields: [editorId], references: [id], onDelete: SetNull)
+  revision     Int @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  reads        SpaceNewsRead[]
+  @@index([status, publishAt, isPinned])
+  @@index([departmentId])
+  @@map("space_news_posts")
+}
+model SpaceNewsRead {
+  postId Int
+  userId Int
+  readAt DateTime @default(now())
+  post SpaceNewsPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([postId, userId])
+  @@index([userId])
+  @@map("space_news_reads")
 }

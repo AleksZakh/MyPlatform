@@ -14,7 +14,7 @@ const categories = [ { key: 'all', label: 'Все инструменты' }, { k
 function group(tool: NavigationItem) {
   if (['/admin/users', '/online', '/admin/registration-requests'].includes(tool.to)) return 'people';
   if (isAccessStructureTool(tool)) return 'access';
-  if (['/admin/files', '/admin/export-settings', '/library/video-settings'].includes(tool.to)) return 'content';
+  if (['/admin/files', '/admin/export-settings', '/library/video-settings', '/admin/news'].includes(tool.to)) return 'content';
   return 'control';
 }
 const visibleCategories = computed(() => categories.filter(c => c.key === 'all' || tools.value.some(t => group(t) === c.key)));

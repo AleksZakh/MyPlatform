@@ -23,7 +23,7 @@ const RESOURCE_KEY =
 export default defineEventHandler(
   async event => {
     const page=String(getQuery(event).page).replace(/\/+$/, '');
-    if(['/admin/files','/admin/export-settings','/admin/structure','/admin/registration-requests'].some(path=>page===path||page.startsWith(path+'/'))){
+    if(['/admin/files','/admin/export-settings','/admin/structure','/admin/registration-requests','/admin/news'].some(path=>page===path||page.startsWith(path+'/'))){
       const actor=await getAccessActor(event);
       if(!actor.isSystemAdmin)throw createError({statusCode:403,message:'Недостаточно прав. Обратитесь к администратору.'});
     }
