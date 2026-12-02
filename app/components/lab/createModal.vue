@@ -66,7 +66,7 @@
         @submit="handleSubmit"
       >
         <div
-          class="parent grid min-w-0 gap-3 px-1 pb-2 bg-white"
+          class="parent grid min-w-0 gap-3 px-1 pb-2 bg-white space-lab-entry-grid"
         >
           <!-- ===================================== -->
           <!-- 1. ОТБОР ПРОБ -->
@@ -2563,5 +2563,70 @@ defineExpose({
 
 :deep(.uselectmenu-viewport) {
   scroll-behavior: smooth;
+}
+
+/* SPACE_LAB_ENTRY_GRID_V1: adapt to the actual form width, not viewport or palette. */
+.incoming-control-form {
+  container-name: space-lab-entry;
+  container-type: inline-size;
+}
+.incoming-control-form > .parent.space-lab-entry-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-items: stretch;
+  min-width: 0;
+}
+.incoming-control-form > .space-lab-entry-grid > fieldset {
+  min-width: 0;
+  max-width: 100%;
+  grid-column: auto !important;
+}
+.space-lab-entry-grid :deep(.document-drop-zone) {
+  flex-wrap: wrap;
+}
+.space-lab-entry-grid :deep(.document-drop-zone > .flex-1) {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.space-lab-entry-grid > fieldset > legend {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+/* Two columns are a fallback only if the actual form is narrow. */
+@container space-lab-entry (min-width: 40rem) {
+  .incoming-control-form > .parent.space-lab-entry-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .incoming-control-form > .space-lab-entry-grid > fieldset:nth-child(3) {
+    grid-column: 1 / -1 !important;
+  }
+}
+/* Sampling, receipt, protocol: one row, left to right. */
+@container space-lab-entry (min-width: 58rem) {
+  .incoming-control-form > .parent.space-lab-entry-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+  .incoming-control-form > .space-lab-entry-grid > fieldset:nth-child(3) {
+    grid-column: auto !important;
+  }
+}
+/* Fallback for browsers without CSS container queries. */
+@supports not (container-type: inline-size) {
+  @media (min-width: 760px) {
+    .incoming-control-form > .parent.space-lab-entry-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    .incoming-control-form > .space-lab-entry-grid > fieldset:nth-child(3) {
+      grid-column: 1 / -1 !important;
+    }
+  }
+  @media (min-width: 1080px) {
+    .incoming-control-form > .parent.space-lab-entry-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    .incoming-control-form > .space-lab-entry-grid > fieldset:nth-child(3) {
+      grid-column: auto !important;
+    }
+  }
 }
 </style>

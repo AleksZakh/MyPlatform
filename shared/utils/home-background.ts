@@ -18,7 +18,7 @@ export const HOME_BACKGROUND_SLIDES = [
   { id: 'campus', label: 'Корпоративный кампус', src: '/images/home-slideshow/slide-campus.webp', position: 'center center' },
   { id: 'corporate', label: 'Корпоративный фон', src: '/images/home-slideshow/slide-corporate.webp', position: 'center center' },
   { id: 'infrastructure', label: 'Дорожная инфраструктура', src: '/images/home-slideshow/slide-infrastructure.webp', position: 'center center' },
-  { id: 'laboratory', label: 'Лаборатория, мост и тахеометр', src: '/images/home-slideshow/slide-laboratory.webp', position: 'center center' },
+  { id: 'laboratory', label: 'Лаборатория, мост и тахеометр', src: '/images/home-slideshow/slide-laboratory.webp?v=20261202-lab-tripod', position: 'center center' },
 ] as const satisfies ReadonlyArray<{ id: HomeBackgroundId; label: string; src: string; position: string }>;
 
 export function defaultHomeBackground(): HomeBackgroundSettings {
