@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import GlassAppearanceSettings from '~/components/profile/GlassAppearanceSettings.vue';
 import PaletteSettings from '~/components/profile/PaletteSettings.vue';
 import HomeBackgroundSettings from '~/components/profile/HomeBackgroundSettings.vue';
 import { useProfileSettings } from '~/composables/useProfileSettings';
@@ -110,7 +111,14 @@ async function sendTestEmail() {
                 <option value="deep">Выразительное стекло (Deep Glass)</option>
               </select>
             </label>
-            <p class="profile-hint">Пока стиль применяется к плиткам книг и панели библиотеки. Рабочие реестры и модальные окна остаются непрозрачными. При повышенном контрасте стекло отключается.</p>
+            <p class="profile-hint">Стиль применяется к информационным поверхностям библиотеки и главной новостной панели. Рабочие реестры и модальные окна остаются непрозрачными.</p>
+            <!-- SPACE_ERGONOMICS_STAGE7_V1 -->
+            <GlassAppearanceSettings
+              v-model:transparency="draft.display.glassTransparency"
+              v-model:blur="draft.display.glassBlur"
+              :style-mode="draft.display.glassStyle"
+              :high-contrast="draft.display.contrast === 'high'"
+            />
             <!-- SPACE_NEWS_V1 -->
             <label class="flex gap-2 items-center"><input v-model="draft.display.showHomeNews" type="checkbox"> Показывать новостную ленту на главной странице</label>
             <label class="profile-checkbox"><input v-model="draft.display.expandedForms" type="checkbox"> Разворачивать формы реестра на всю область браузера</label>

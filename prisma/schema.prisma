@@ -2427,6 +2427,7 @@ model UptsHistoryImportReceipt {
 
 // SPACE_NEWS_V1
 model SpaceNewsPost {
+  sourceKey    String? @unique @db.VarChar(120)
   id           Int @id @default(autoincrement())
   title        String @db.VarChar(180)
   summary      String @default("") @db.VarChar(500)

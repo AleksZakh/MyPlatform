@@ -4,6 +4,9 @@ import { SPACE_PALETTE_IDS } from './space-palettes';
 const paletteSchema = z.enum(SPACE_PALETTE_IDS);
 // SPACE_GLASS_V1
 const glassStyleSchema = z.enum(['solid', 'frosted', 'deep']);
+// SPACE_ERGONOMICS_STAGE7_V1
+const glassTransparencySchema = z.number().int().min(0).max(25).nullable();
+const glassBlurSchema = z.number().int().min(0).max(24).nullable();
 import { homeBackgroundSchema } from './home-background-schema';
 // SPACE_HOME_BACKGROUND_SETTINGS_V1
 const recentNames = z.array(z.string().min(1)).max(50);
@@ -19,6 +22,8 @@ export const displaySchema = z.object({
   expandedForms: z.boolean().default(false),
   palette: paletteSchema.default('classic'),
   glassStyle: glassStyleSchema.default('frosted'),
+  glassTransparency: glassTransparencySchema.default(null),
+  glassBlur: glassBlurSchema.default(null),
   // SPACE_NEWS_V1
   showHomeNews: z.boolean().default(true),
   homeBackground: homeBackgroundSchema.default(() => homeBackgroundSchema.parse({})),
@@ -34,7 +39,7 @@ export const preferencesSchema = z.object({
   labTable: tableSchema.default(null),
   labRecent: labRecentSchema.default(() => ({})),
 }).strict();
-export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional(), palette: paletteSchema.optional(), glassStyle: glassStyleSchema.optional(), showHomeNews: z.boolean().optional() }).optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
+export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional(), palette: paletteSchema.optional(), glassStyle: glassStyleSchema.optional(), glassTransparency: glassTransparencySchema.optional(), glassBlur: glassBlurSchema.optional(), showHomeNews: z.boolean().optional() }).optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
 export type UserPreferences = z.infer<typeof preferencesSchema>;
 export function defaultPreferences(): UserPreferences { return preferencesSchema.parse({}); }
 export function normalizePreferences(value: unknown): UserPreferences {
@@ -52,7 +57,7 @@ export function mergePreferencesPatch(current: UserPreferences, patch: z.infer<t
     ...current,
     ...patch,
     display: patch.display
-      ? { ...patch.display, homeBackground: patch.display.homeBackground ?? current.display.homeBackground, palette: patch.display.palette ?? current.display.palette, glassStyle: patch.display.glassStyle ?? current.display.glassStyle, showHomeNews: patch.display.showHomeNews ?? current.display.showHomeNews }
+      ? { ...patch.display, homeBackground: patch.display.homeBackground ?? current.display.homeBackground, palette: patch.display.palette ?? current.display.palette, glassStyle: patch.display.glassStyle ?? current.display.glassStyle, glassTransparency: patch.display.glassTransparency !== undefined ? patch.display.glassTransparency : current.display.glassTransparency, glassBlur: patch.display.glassBlur !== undefined ? patch.display.glassBlur : current.display.glassBlur, showHomeNews: patch.display.showHomeNews ?? current.display.showHomeNews }
       : current.display,
   };
 }

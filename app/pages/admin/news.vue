@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReleaseNewsPublisher from '~/components/news/ReleaseNewsPublisher.vue';
 import { NEWS_CATEGORIES, NEWS_AUDIENCES, NEWS_STATUSES, newsDate, parseNewsMoscowTime, parseNewsInput, type AdminNews, type AdminNewsList, type NewsInput, type NewsStatus } from '~~/shared/utils/space-news';
 useSeoMeta({title:'Space — управление новостями'});
 function initial():NewsInput{return {title:'',summary:'',body:'',category:'UPDATE',audience:'EMPLOYEES',departmentId:null,status:'DRAFT',publishAt:null,isPinned:false};}
@@ -42,6 +43,8 @@ onMounted(()=>{watch(identity,()=>{data.value=null;page.value=1;search.value='';
 <template>
   <section class="sn-page sn-admin"><header class="sn-admin-heading"><div><NuxtLink to="/admin" class="sn-back">Инструменты /</NuxtLink><h1>Управление новостями</h1><p>Корпоративная лента и информация об обновлениях Space.</p></div><NuxtLink to="/news" class="sn-button">Открыть ленту</NuxtLink></header>
     <p v-if="error" class="sn-error" role="alert">{{error}}</p><p v-if="notice" class="sn-notice" role="status">{{notice}}</p>
+    <!-- SPACE_ERGONOMICS_STAGE7_V1 -->
+    <ReleaseNewsPublisher :disabled="saving||loading||!data" @published="page=1;load()" />
     <div class="sn-admin-grid">
       <section class="sn-solid-panel sn-admin-list"><header class="sn-page-top"><h2>Публикации</h2><button class="sn-button sn-primary" :disabled="saving||!data" @click="reset"><Icon name="lucide:plus" /> Новая</button></header>
         <form class="sn-page-top" @submit.prevent="page=1;load()"><input v-model="search" maxlength="180" aria-label="Поиск публикаций" placeholder="Поиск по заголовку" /><button class="sn-button" :disabled="loading||saving">Найти</button></form>
