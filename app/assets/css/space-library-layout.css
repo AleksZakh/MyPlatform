@@ -1,0 +1,36 @@
+/* SPACE_LIBRARY_LAYOUT_V1 — independent scrolling inside the authenticated shell.
+   The height is derived from the actual layout grid, not a fixed header/footer size. */
+@media screen and (min-width: 801px) and (min-height: 520px) {
+  html[data-space-shell="app"] .main-content:has(.space-page-frame > .space-library.space-library-ergonomic) {
+    overflow: hidden;
+  }
+  html[data-space-shell="app"] .space-page-frame:has(> .space-library.space-library-ergonomic) {
+    height: 100%; min-height: 0; overflow: hidden;
+  }
+  html[data-space-shell="app"] .space-page-frame > .space-library.space-library-ergonomic {
+    display: flex; flex-direction: column;
+    height: 100%; min-height: 0; min-width: 0; box-sizing: border-box;
+  }
+  .space-library.space-library-ergonomic > :is(.library-header-shell, .library-heading, .library-media-filter, .library-error) {
+    flex: 0 0 auto; min-width: 0;
+  }
+  .space-library.space-library-ergonomic > .library-layout {
+    flex: 1 1 0%; min-height: 0; min-width: 0;
+    grid-template-rows: minmax(0, 1fr); align-items: stretch;
+  }
+  .space-library.space-library-ergonomic .library-layout > .library-content {
+    min-height: 0; min-width: 0; overflow: auto;
+    overscroll-behavior-y: contain; scrollbar-gutter: stable;
+    padding: 0 4px 8px 0;
+  }
+  .space-library.space-library-ergonomic .library-layout > .library-sections {
+    align-self: stretch; height: auto; min-height: 0; max-height: none;
+    min-width: 0; overflow: auto; overscroll-behavior-y: contain;
+    position: static; justify-content: flex-start;
+  }
+  .space-library.space-library-ergonomic .library-layout > .library-sections > button {
+    flex: 0 0 auto;
+  }
+}
+/* At narrow or very short sizes the existing page scrolling / horizontal tabs
+   are deliberately retained; never trap content under the footer. */
