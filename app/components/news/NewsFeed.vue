@@ -38,7 +38,8 @@ onBeforeUnmount(()=>{disposed=true;controller?.abort();if(timer)clearInterval(ti
 <template>
   <section class="space-news-feed" :aria-busy="loading">
     <header class="sn-feed-head">
-      <span class="space-icon-tile"><Icon name="lucide:newspaper" /></span>
+      <!-- SPACE_ERGONOMICS_STAGE7_HOTFIX_NEWS_PANEL_V1 -->
+      <span class="space-icon-tile"><Icon name="streamline-freehand-color:newspaper-fold" /></span>
       <div class="sn-grow"><h2>{{ full ? 'Все новости Space' : 'Новости Space' }}</h2><small v-if="data">Непрочитанных: {{ data.unread }}</small></div>
       <button type="button" class="sn-icon" title="Обновить новости" aria-label="Обновить новости" :disabled="loading" @click="load()"><Icon name="lucide:refresh-cw" /></button>
     </header>
