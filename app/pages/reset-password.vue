@@ -1,5 +1,5 @@
 <template>
-  <main class="mx-auto max-w-md p-6">
+  <main class="space-auth-support-card mx-auto max-w-md p-6">
     <h1 class="mb-4 text-2xl font-semibold">Новый пароль Space</h1>
     <p v-if="message" role="status" class="rounded bg-green-50 p-4">{{ message }}</p>
     <form v-else-if="token" class="flex flex-col gap-4" @submit.prevent="submit">

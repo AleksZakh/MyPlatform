@@ -1,0 +1,308 @@
+/* SPACE_AUTH_GLASS_V1 — only the public authentication layout.
+ * A stable visual identity before a user's profile has been loaded.
+ * Reuse the corrected artwork from the homepage, without its slideshow. */
+html:root .space-auth-glass.min-h-screen {
+  --auth-text: #172c43;
+  --auth-muted: #425a70;
+  --auth-link: #1b527f;
+  --auth-surface: #f0f5fa;
+  --auth-glass: rgb(241 247 253 / .86);
+  --auth-field: #fbfdff;
+  --auth-field-border: #768b9f;
+  --auth-border: #a8bdcf;
+  --auth-rim: rgb(255 255 255 / .86);
+  --auth-inset: #e1ebf3;
+  --auth-selected: #fff;
+  --auth-info: #e4eff8;
+  --auth-info-text: #23455f;
+  --auth-primary: #245b89;
+  --auth-primary-hover: #18466e;
+  --auth-focus: #125eae;
+  --auth-error: #8b2430;
+  --auth-error-bg: #fff0f0;
+  --auth-error-border: #c78188;
+  --auth-success: #20583d;
+  --auth-success-bg: #e2f4e9;
+  --auth-success-border: #7ca88d;
+  --auth-shadow: 0 22px 65px rgb(9 24 40 / .28), 0 3px 12px rgb(9 24 40 / .13);
+  --auth-blur: 22px;
+  --auth-intro: #fff;
+  --auth-intro-muted: #e0edf8;
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: #23394c;
+  color: var(--auth-text);
+}
+html:root:is(.dark,.dark-mode):not([data-space-contrast="high"]) .space-auth-glass.min-h-screen {
+  --auth-text: #edf5fc;
+  --auth-muted: #c5d6e5;
+  --auth-link: #b2ddff;
+  --auth-surface: #1e3245;
+  --auth-glass: rgb(22 40 57 / .86);
+  --auth-field: #172b3d;
+  --auth-field-border: #819bb1;
+  --auth-border: #7893a9;
+  --auth-rim: rgb(220 240 255 / .32);
+  --auth-inset: #172a3b;
+  --auth-selected: #3a5873;
+  --auth-info: #263f54;
+  --auth-info-text: #deedfa;
+  --auth-primary: #285e92;
+  --auth-primary-hover: #346fa4;
+  --auth-focus: #a9d8ff;
+  --auth-error: #ffd5d8;
+  --auth-error-bg: #532d37;
+  --auth-error-border: #e09ca4;
+  --auth-success: #c0f1d5;
+  --auth-success-bg: #234a3b;
+  --auth-success-border: #89bfa3;
+  --auth-shadow: 0 22px 65px rgb(0 0 0 / .42), 0 3px 12px rgb(0 0 0 / .25);
+  background: #142739;
+}
+html:root .space-auth-glass.min-h-screen::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: #526e86;
+  background-image: linear-gradient(90deg, rgb(14 32 49 / .88), rgb(19 41 61 / .69) 33%, rgb(32 60 84 / .21) 72%, rgb(21 40 57 / .27)), url('/images/home-slideshow/slide-laboratory.webp?v=20261202-lab-tripod');
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: center, right center;
+}
+html:root:is(.dark,.dark-mode):not([data-space-contrast="high"]) .space-auth-glass.min-h-screen::before {
+  background-image: linear-gradient(90deg, rgb(9 23 38 / .92), rgb(13 32 49 / .76) 33%, rgb(13 29 45 / .40) 72%, rgb(12 29 45 / .44)), url('/images/home-slideshow/slide-laboratory.webp?v=20261202-lab-tripod');
+}
+/* Match the existing auth root and outrank legacy global dark-mode !important rules.
+ * app.vue adds an opaque .bg-gray-50 frame around every route. */
+html:root .space-auth-glass.min-h-screen > .space-page-frame {
+  position: relative;
+  z-index: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  min-width: 0;
+  height: auto;
+  overflow: visible;
+  background: transparent !important;
+}
+html:root .space-auth-glass.min-h-screen .auth-page.space-auth-login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: clamp(1rem, 3vw, 3rem);
+  background: transparent !important;
+}
+html:root .space-auth-glass.min-h-screen .space-auth-login-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 33rem);
+  align-items: center;
+  gap: clamp(2rem, 5vw, 5.25rem);
+  width: 100%;
+  max-width: 76rem;
+  min-width: 0;
+}
+html:root .space-auth-glass.min-h-screen .auth-information.space-auth-intro {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2rem, 6vh, 4.5rem);
+  min-width: 0;
+  padding: .5rem 0;
+  color: var(--auth-intro);
+  background: transparent !important;
+}
+html:root .space-auth-glass.min-h-screen .space-auth-intro h1 { color: var(--auth-intro); font-size: clamp(2.1rem, 3.15vw, 3.35rem); line-height: 1.13; }
+html:root .space-auth-glass.min-h-screen .space-auth-intro :is(.text-white,.text-slate-400,.text-slate-300,.text-gray-300) { color: var(--auth-intro-muted) !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-intro .text-sky-300 { color: #d0eaff !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-intro .text-emerald-300 { color: #c6f6dd !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-intro .space-auth-intro-note {
+  background-color: rgb(17 37 55 / .86) !important;
+  border: 1px solid rgb(203 224 240 / .42);
+  border-radius: 10px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* The logo must retain its original dark lettering against a light surface. */
+html:root .space-auth-glass.min-h-screen .space-auth-brand > span { background: #fff !important; border: 1px solid #d5e0eb; }
+html:root .space-auth-glass.min-h-screen .space-auth-brand { overflow-wrap: anywhere; }
+html:root .space-auth-glass.min-h-screen .space-auth-mobile-brand { display: none; }
+
+/* Standalone surfaces share the Space Glass fallback and blur convention. */
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) {
+  box-sizing: border-box;
+  min-width: 0;
+  color: var(--auth-text);
+  background: var(--auth-surface);
+  border: 1px solid var(--auth-border);
+  border-radius: 19px;
+  box-shadow: inset 0 1px 0 var(--auth-rim), var(--auth-shadow);
+  padding: clamp(1.15rem, 2.8vw, 2.2rem);
+  overflow-wrap: anywhere;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) {
+    background: var(--auth-glass);
+    -webkit-backdrop-filter: blur(var(--auth-blur));
+    backdrop-filter: blur(var(--auth-blur));
+  }
+}
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel { width: 100%; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel > div { width: 100%; min-width: 0; max-width: none; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel h2 { font-size: clamp(1.55rem, 2vw, 2rem); line-height: 1.2; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .mb-7 { margin-bottom: 1.1rem; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .mb-6 { margin-bottom: 1rem; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .mt-7 { margin-top: 1.15rem; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .mt-8 { margin-top: 1rem; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .pt-6 { padding-top: .9rem; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel label > span.mb-2 { margin-bottom: .35rem; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel :is(.text-slate-950,.text-slate-900,.text-slate-800,.text-slate-700,.text-gray-900,.text-gray-800,.text-gray-700),
+html:root .space-auth-glass.min-h-screen :is(.space-auth-support-card,.activation-card,.verify-email__card) :is(.text-gray-900,.text-gray-800,.text-gray-700) { color: var(--auth-text) !important; }
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) :is(.text-slate-600,.text-slate-500,.text-slate-400,.text-gray-600,.text-gray-500,.text-gray-400,.password-hint) { color: var(--auth-muted) !important; opacity: 1; }
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) :is(.text-sky-600,.text-sky-700,a:not(.button-link),button.space-auth-link) { color: var(--auth-link) !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .space-auth-back { color: var(--auth-link) !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel :is(.border-slate-200,.border-gray-200) { border-color: var(--auth-border) !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-tabs {
+  background: var(--auth-inset) !important;
+  border: 1px solid var(--auth-border);
+  border-radius: 11px;
+  gap: .25rem;
+}
+html:root .space-auth-glass.min-h-screen .space-auth-tabs > button {
+  transition: none;
+  min-width: 0;
+  min-height: 2.65rem;
+  padding: .5rem .4rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  color: var(--auth-muted) !important;
+}
+html:root .space-auth-glass.min-h-screen .space-auth-tabs > button.bg-white {
+  background: var(--auth-selected) !important;
+  color: var(--auth-text) !important;
+  border-color: var(--auth-border);
+  box-shadow: 0 2px 6px rgb(0 0 0 / .12);
+  font-weight: 650;
+}
+html:root .space-auth-glass.min-h-screen .space-auth-tabs > button:not(.bg-white):hover { color: var(--auth-text) !important; border-color: var(--auth-field-border); }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .space-auth-note {
+  background: var(--auth-info) !important;
+  color: var(--auth-info-text) !important;
+  border-color: var(--auth-border) !important;
+}
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .space-auth-note :is(.text-slate-900,.text-slate-500,.text-slate-600) { color: var(--auth-info-text) !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-form-panel .space-auth-note button { color: var(--auth-link) !important; text-decoration: underline; text-underline-offset: 3px; }
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),textarea,select) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  min-height: 2.7rem;
+  padding: .6rem .8rem;
+  background: var(--auth-field) !important;
+  color: var(--auth-text) !important;
+  border: 1px solid var(--auth-field-border) !important;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 1rem;
+}
+html:root .space-auth-glass.min-h-screen :is(input,textarea)::placeholder { color: var(--auth-muted) !important; opacity: 1; }
+html:root .space-auth-glass.min-h-screen :is(input[type=checkbox],input[type=radio]) { accent-color: var(--auth-primary); flex-shrink: 0; }
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) :is(button[type=submit],.activate-button,.verify-email__button,.button-link) {
+  min-height: 2.75rem;
+  padding: .65rem .9rem;
+  border: 1px solid transparent !important;
+  border-radius: 9px;
+  background: var(--auth-primary) !important;
+  color: #fff !important;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) :is(button[type=submit],.activate-button,.verify-email__button,.button-link):not(:disabled):hover { background: var(--auth-primary-hover) !important; }
+html:root .space-auth-glass.min-h-screen :is(button,input,textarea,select,a):focus-visible { outline: 3px solid var(--auth-focus) !important; outline-offset: 3px; box-shadow: none !important; }
+html:root .space-auth-glass.min-h-screen :is(button,input,textarea,select,a) { transition: none; }
+html:root .space-auth-glass.min-h-screen button:disabled { cursor: not-allowed; }
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) :is(.bg-red-50,.text-red-600,.text-red-700,.error-message,.verify-email__error,[role=alert]) { color: var(--auth-error) !important; }
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) :is(.bg-red-50,.error-message,.verify-email__error) {
+  background: var(--auth-error-bg) !important; border: 1px solid var(--auth-error-border) !important; border-radius: 8px; padding: .65rem .8rem;
+}
+html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) :is(.bg-green-50,.success-message,.verify-email__success) {
+  background: var(--auth-success-bg) !important; color: var(--auth-success) !important; border: 1px solid var(--auth-success-border) !important; border-radius: 8px; padding: .8rem;
+}
+/* Avoid a second opaque card around the registration form. */
+html:root .space-auth-glass.min-h-screen .space-auth-registration,
+html:root .space-auth-glass.min-h-screen .space-auth-registration > form { background: transparent !important; border: 0 !important; box-shadow: none; padding: 0; margin: 0; min-width: 0; }
+html:root .space-auth-glass.min-h-screen .space-auth-registration > form { gap: .8rem; }
+html:root .space-auth-glass.min-h-screen .space-auth-registration fieldset { background: var(--auth-field); border-color: var(--auth-field-border) !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-registration fieldset label:hover { background: var(--auth-inset) !important; }
+html:root .space-auth-glass.min-h-screen .space-auth-registration form > .flex.justify-between { flex-wrap: wrap; align-items: stretch; }
+html:root .space-auth-glass.min-h-screen .space-auth-registration form > .flex.justify-between > button { flex: 1 1 8rem; min-width: 0; }
+html:root .space-auth-glass.min-h-screen .space-auth-registration button[type=button] { color: var(--auth-link) !important; border-color: var(--auth-field-border) !important; background: var(--auth-field) !important; }
+/* The recovery, activation and verification routes are intentionally scrollable. */
+html:root .space-auth-glass.min-h-screen .space-page-frame:has(> :is(.space-auth-support-card,.activation-page,.verify-email)) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: clamp(1rem, 4vw, 3rem);
+}
+html:root .space-auth-glass.min-h-screen :is(.space-auth-support-card,.activation-card,.verify-email__card) { width: min(100%, 34rem); max-width: 100%; margin-inline: auto; }
+html:root .space-auth-glass.min-h-screen :is(.space-auth-support-card,.activation-card,.verify-email__card) h1 { font-size: 1.65rem; line-height: 1.25; font-weight: 650; margin-bottom: .9rem; }
+html:root .space-auth-glass.min-h-screen :is(.space-auth-support-card,.activation-card,.verify-email__card) a:not(.button-link) { text-decoration: underline; text-underline-offset: 3px; }
+html:root .space-auth-glass.min-h-screen :is(.activation-page,.verify-email) { width: 100%; }
+/* Keep the older /login_ route usable without changing its legacy logic. */
+html:root .space-auth-glass.min-h-screen .space-page-frame:has(> .login-mode) { background: var(--auth-surface) !important; color: var(--auth-text); }
+
+@media (max-width: 1023px) {
+  html:root .space-auth-glass.min-h-screen .space-auth-login-grid { grid-template-columns: minmax(0, 1fr); max-width: 35rem; gap: 0; }
+  html:root .space-auth-glass.min-h-screen .auth-information.space-auth-intro { display: none; }
+  html:root .space-auth-glass.min-h-screen .space-auth-mobile-brand { display: flex; margin-bottom: 1.25rem; }
+  html:root .space-auth-glass.min-h-screen::before { background-position: center, 70% center; }
+}
+@media (max-width: 430px) {
+  html:root .space-auth-glass.min-h-screen .auth-page.space-auth-login { padding: .65rem; }
+  html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) { padding: 1rem; border-radius: 13px; }
+  html:root .space-auth-glass.min-h-screen .space-auth-tabs > button {
+  transition: none; font-size: .85rem; }
+}
+@media (max-height: 720px) {
+  html:root .space-auth-glass.min-h-screen .auth-page.space-auth-login { padding-block: .8rem; }
+}
+/* Accessibility: no blur for reduced transparency, solid preference, high contrast or print. */
+html:root[data-space-glass="solid"] .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) { background: var(--auth-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+@media (prefers-reduced-transparency: reduce) {
+  html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) { background: var(--auth-surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .space-auth-glass.min-h-screen *, .space-auth-glass.min-h-screen *::before { transition: none !important; } }
+html:root[data-space-contrast="high"] .space-auth-glass.min-h-screen {
+  --auth-text: #111827; --auth-muted: #334155; --auth-link: #1e40af;
+  --auth-surface: #fff; --auth-field: #fff; --auth-field-border: #475569;
+  --auth-border: #475569; --auth-inset: #e2e8f0; --auth-selected: #fff;
+  --auth-info: #f1f5f9; --auth-info-text: #111827;
+  --auth-primary: #1e40af; --auth-primary-hover: #172554; --auth-focus: #1e40af;
+  --auth-intro: #111827; --auth-intro-muted: #334155;
+  --auth-shadow: none; --auth-rim: transparent;
+  background: #fff;
+}
+html:root[data-space-contrast="high"] .space-auth-glass.min-h-screen::before { display: none; }
+html:root[data-space-contrast="high"] .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; }
+html:root[data-space-contrast="high"] .space-auth-glass.min-h-screen .space-auth-intro .space-auth-intro-note { background: #fff !important; color: #111827 !important; border-color: #475569; }
+html:root[data-space-contrast="high"] .space-auth-glass.min-h-screen .space-auth-intro :is(.text-sky-300,.text-emerald-300) { color: #1e40af !important; }
+@media (forced-colors: active) {
+  html:root .space-auth-glass.min-h-screen::before { display: none; }
+  html:root .space-auth-glass.min-h-screen { background: Canvas; color: CanvasText; }
+  html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) { background: Canvas; border-color: CanvasText; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media print {
+  html:root .space-auth-glass.min-h-screen::before { display: none; }
+  html:root .space-auth-glass.min-h-screen { background: white; }
+  html:root .space-auth-glass.min-h-screen .space-auth-intro { display: none !important; }
+  html:root .space-auth-glass.min-h-screen :is(.space-auth-form-panel,.space-auth-support-card,.activation-card,.verify-email__card) { background: white; color: #111827; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

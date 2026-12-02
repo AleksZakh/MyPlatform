@@ -1,23 +1,16 @@
 <template>
-  <div class="auth-page min-h-screen px-4 py-6 sm:px-6 lg:px-8">
+  <div class="auth-page space-auth-login min-h-screen">
     <div
-      class="
-        mx-auto grid min-h-[calc(100vh-3rem)] max-w-6xl overflow-hidden
-        rounded-3xl border border-white/10 bg-white shadow-2xl
-        lg:grid-cols-[1.05fr_0.95fr]
-      "
+      class="space-auth-login-grid"
     >
       <!-- =====================================================
            Левая информационная часть
            ===================================================== -->
       <section
-        class="
-          auth-information relative hidden overflow-hidden p-10 text-white
-          lg:flex lg:flex-col lg:justify-between xl:p-14
-        "
+        class="auth-information space-auth-intro relative text-white"
       >
         <div class="relative">
-          <AuthCompanyBrand inverse class="mb-10" />
+          <AuthCompanyBrand inverse class="space-auth-brand mb-10" />
 
           <div class="max-w-lg">
             <p
@@ -50,10 +43,7 @@
 
         <div class="relative grid gap-3 text-sm text-slate-300">
           <div
-            class="
-              flex items-center gap-3 rounded-2xl border border-white/10
-              bg-white/5 px-4 py-3 backdrop-blur
-            "
+            class="space-auth-intro-note flex items-center gap-3 rounded-2xl border border-white/10 px-4 py-3"
           >
             <span
               class="
@@ -70,10 +60,7 @@
           </div>
 
           <div
-            class="
-              flex items-center gap-3 rounded-2xl border border-white/10
-              bg-white/5 px-4 py-3 backdrop-blur
-            "
+            class="space-auth-intro-note flex items-center gap-3 rounded-2xl border border-white/10 px-4 py-3"
           >
             <span
               class="
@@ -95,14 +82,11 @@
            Правая часть / формы
            ===================================================== -->
       <section
-        class="
-          flex items-center justify-center bg-slate-50 px-5 py-10
-          sm:px-10 lg:px-12 xl:px-16
-        "
+        class="space-auth-form-panel"
       >
         <div class="w-full max-w-md">
           <!-- Мобильный логотип -->
-          <AuthCompanyBrand class="mb-8 lg:hidden" />
+          <AuthCompanyBrand class="space-auth-brand space-auth-mobile-brand mb-8 lg:hidden" />
 
           <!-- =================================================
                Регистрация
@@ -110,10 +94,7 @@
           <template v-if="mode === 'register'">
             <button
               type="button"
-              class="
-                mb-6 inline-flex items-center gap-2 text-sm font-medium
-                text-slate-500 transition hover:text-slate-950
-              "
+              class="space-auth-back mb-6 inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-slate-950"
               @click="closeRegistration"
             >
               <span aria-hidden="true">←</span>
@@ -141,12 +122,9 @@
             </div>
 
             <div
-              class="
-                rounded-2xl border border-slate-200 bg-white p-5
-                shadow-sm sm:p-6
-              "
+              class="space-auth-registration"
             >
-              <RegistrationRequestForm />
+              <RegistrationRequestForm @back="closeRegistration" />
             </div>
           </template>
 
@@ -175,9 +153,7 @@
 
             <!-- Переключатель типа пользователя -->
             <div
-              class="
-                mb-6 grid grid-cols-2 rounded-2xl bg-slate-200/70 p-1
-              "
+              class="space-auth-tabs mb-6 grid grid-cols-2 rounded-2xl bg-slate-200/70 p-1"
             >
               <button
                 type="button"
@@ -217,9 +193,7 @@
               <!-- Проверка Kerberos -->
               <div
                 v-if="isKerberosChecking"
-                class="
-                  rounded-2xl border border-sky-100 bg-sky-50 p-5
-                "
+                class="space-auth-note rounded-2xl border border-sky-100 bg-sky-50 p-5"
               >
                 <div class="flex items-start gap-4">
                   <span
@@ -249,7 +223,7 @@
                 class="space-y-4"
                 @submit.prevent="authUser"
               >
-                <div class="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-600">
+                <div class="space-auth-note rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-600">
                   <p v-if="kerberosDiagnostic" role="status">{{ kerberosDiagnostic }}</p>
                   <p v-else>Можно войти с текущей доменной учётной записью без ввода пароля.</p>
                   <button type="button" class="mt-2 font-semibold text-sky-700" :disabled="isSubmitting" @click="tryKerberosLogin">Повторить доменный вход</button>
@@ -318,10 +292,7 @@
                 </button>
 
                 <div
-                  class="
-                    rounded-xl border border-slate-200 bg-white
-                    px-4 py-3 text-xs leading-5 text-slate-500
-                  "
+                  class="space-auth-note rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-5 text-slate-500"
                 >
                   На доменном компьютере ручной ввод обычно не требуется:
                   Space сначала пытается выполнить Kerberos-вход автоматически.
@@ -410,10 +381,7 @@
               </button>
 
               <div
-                class="
-                  rounded-xl border border-slate-200 bg-white
-                  px-4 py-3 text-xs leading-5 text-slate-500
-                "
+                class="space-auth-note rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs leading-5 text-slate-500"
               >
                 Используйте email, указанный при регистрации, и пароль,
                 созданный по ссылке активации.

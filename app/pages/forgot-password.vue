@@ -1,5 +1,5 @@
 <template>
-  <main class="mx-auto max-w-md p-6">
+  <main class="space-auth-support-card mx-auto max-w-md p-6">
     <h1 class="mb-3 text-2xl font-semibold">Восстановление пароля</h1>
     <p class="mb-5 text-sm text-gray-600">Для внешних пользователей Space. Укажите email, использованный при регистрации. Для доменной учётной записи обратитесь в ИТ-службу.</p>
     <form v-if="!message" class="flex flex-col gap-4" @submit.prevent="submit">
