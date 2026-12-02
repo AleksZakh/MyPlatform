@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PaletteSettings from '~/components/profile/PaletteSettings.vue';
 import HomeBackgroundSettings from '~/components/profile/HomeBackgroundSettings.vue';
 import { useProfileSettings } from '~/composables/useProfileSettings';
 
@@ -99,6 +100,8 @@ async function sendTestEmail() {
               <label>Размер текста<select v-model="draft.display.textSize"><option value="normal">Обычный</option><option value="large">Крупный</option><option value="largest">Очень крупный</option></select></label>
               <label>Плотность интерфейса<select v-model="draft.display.density"><option value="compact">Компактная</option><option value="comfortable">Комфортная</option></select></label>
             </div>
+            <!-- SPACE_ERGONOMICS_V1 -->
+            <PaletteSettings v-model="draft.display.palette" :theme="draft.display.theme" :high-contrast="draft.display.contrast === 'high'" />
             <label class="profile-checkbox"><input v-model="draft.display.expandedForms" type="checkbox"> Разворачивать формы реестра на всю область браузера</label>
             <p class="profile-hint">Повышенный контраст использует светлую палитру независимо от выбранной темы.</p>
             <div><UButton type="button" variant="outline" color="neutral" @click="draft.display = { ...draft.display, contrast: 'high', textSize: 'large', density: 'comfortable' }">Повышенная читаемость</UButton></div>
