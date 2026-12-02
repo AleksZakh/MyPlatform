@@ -1,3 +1,5 @@
+import { OINTO_PATH, OINTO_TITLE } from '../ointo';
+
 export interface NavigationItem { label: string; to: string; description?: string; icon?: string }
 export interface NavigationData { isSystemAdmin?: boolean; tools: NavigationItem[]; sections: NavigationItem[]; departments: { key: string; name: string }[] }
 // Explicit routes: never construct links to a department page that does not exist yet.
@@ -8,6 +10,7 @@ export const departmentPages = [
   { key: 'diagnostic', label: 'Диагностика', to: '/departments/diagnostic' },
   { key: 'lab', label: 'Лабораторный контроль', to: '/departments/lab' },
   { key: 'upts', label: 'УПТС', to: '/departments/upts' },
+  { key: 'ointo', label: OINTO_TITLE, to: OINTO_PATH },
 ] as const
 export const toolPages = [
   { label: 'Статистика', to: '/admin/statistics', description: 'Использование разделов, документов и коммуникаций Space.', icon: 'lucide:chart-no-axes-combined', resource: 'system.usage-statistics' },

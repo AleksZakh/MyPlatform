@@ -1,10 +1,12 @@
 // Department metadata reads only the saved AD cache; no live LDAP request.
 import { defineEventHandler } from 'h3';
 import { adCache } from '../utils/adCache';
-import { resolveDepartmentManager } from '../utils/department-manager';
+import { resolveDepartmentManager, resolveOintoDirectory } from '../utils/department-manager';
+import { OINTO_TITLE, OINTO_PATH, OINTO_SECTIONS } from '../../shared/ointo';
 export default defineEventHandler(async () => {
   const cachedUsers = await adCache.getUsers();
   const uptsManager = resolveDepartmentManager(cachedUsers, 'Евгений Миронычев');
+  const ointo = resolveOintoDirectory(cachedUsers);
   return [
     {
       id: 'hr',
@@ -65,6 +67,18 @@ export default defineEventHandler(async () => {
       quickLinks: [
         { label: 'Управление проектами', url: '/departments/upts' },
       ],
+    },
+    {
+      id: 'ointo',
+      name: OINTO_TITLE,
+      slug: OINTO_PATH,
+      icon: 'streamline-freehand-color:settings-hammer',
+      manager: ointo.manager,
+      employeeCount: ointo.employeeCount,
+      quickLinks: OINTO_SECTIONS.map(section => ({
+        label: section.label,
+        url: `${OINTO_PATH}?module=${section.key}`,
+      })),
     },
     //streamline-freehand-color:amusement-park-strength-meter
   ];

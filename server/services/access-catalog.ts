@@ -1,7 +1,10 @@
 import { ACCESS_ACTIONS, type AccessActionName } from '../../shared/types/access-management'
 
+import { OINTO_RESOURCE } from '../../shared/ointo';
+
 /** Explicit operations for non-table resources. Extend here when adding a feature. */
 const featureActions: Readonly<Record<string, readonly AccessActionName[]>> = {
+  [OINTO_RESOURCE]: ['VIEW'],
   'lab.access-admin': ['VIEW', 'UPDATE'],
   'diagnostic.access-admin': ['VIEW', 'UPDATE'],
   'diagnostic.contracts.trash': ['VIEW'],

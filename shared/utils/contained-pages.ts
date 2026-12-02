@@ -1,8 +1,10 @@
+import { OINTO_PATH } from '../ointo';
+
 /** Pages whose own workspace owns vertical scrolling, inside the common shell. */
 export function usesContainedPage(path: string): boolean {
   const normalized = path.replace(/\/+$/, '') || '/';
   return [
-    '/departments/diagnostic', '/departments/lab', '/admin/audit-log',
+    OINTO_PATH, '/departments/diagnostic', '/departments/lab', '/admin/audit-log',
     '/admin/statistics', '/profile', '/admin/access', '/admin/users', '/ad/browser',
   ].includes(normalized) || normalized.startsWith('/admin/users/');
 }

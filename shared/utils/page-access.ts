@@ -1,8 +1,11 @@
+import { OINTO_PATH, OINTO_RESOURCE } from '../ointo';
+
 export type PageAccess = { resources: string[]; action?: 'VIEW' | 'UPDATE' } | { upts: true };
 export const labPageResources = ['lab.sampling-tests', 'lab.plps', 'lab.materials', 'lab.manufacturers', 'lab.test-objects', 'lab.event-journal'];
 /** These keys mirror server permissions. Multiple resources mean any VIEW grant. */
 export function pageAccess(path: string, query: Record<string, unknown> = {}): PageAccess | null {
   path = path.replace(/\/+$/, '') || '/';
+  if (path === OINTO_PATH || path.startsWith(`${OINTO_PATH}/`)) return { resources: [OINTO_RESOURCE] };
   if (path === '/departments/upts' || path.startsWith('/departments/upts/')) return { upts: true };
   if (path === '/departments/diagnostic') return { resources: [query.module === 'works' ? 'diagnostic.works' : query.module === 'structures' ? 'diagnostic.structures' : 'diagnostic.contracts'] };
   if (path === '/departments/lab') return { resources: labPageResources };
