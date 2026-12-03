@@ -66,7 +66,7 @@ export async function objectOverview(event:H3Event,contractId:number){
  const documentGroups=new Map<number,{type:string;count:number}[]>();
  for(const f of counts){if(!f.taskId)continue;const groups=documentGroups.get(f.taskId)||[],type=f.documentType||'Иное',existing=groups.find(g=>g.type===type);if(existing)existing.count+=f._count._all;else groups.push({type,count:f._count._all});documentGroups.set(f.taskId,groups);}
  for(const groups of documentGroups.values())groups.sort((a,b)=>a.type.localeCompare(b.type,'ru'));
- const notifications=canAssign?await prisma.uptsNotification.findMany({where:{taskId:{in:tasks.map(t=>t.id)}},select:{taskId:true,emailSentAt:true,chatSentAt:true,lastError:true},orderBy:{createdAt:'desc'},take:100}):[];
+ const notifications=canAssign?await prisma.uptsNotification.findMany({where:{taskId:{in:tasks.map(t=>t.id)}},select:{taskId:true,emailSentAt:true,emailSkippedAt:true,chatSentAt:true,lastError:true},orderBy:{createdAt:'desc'},take:100}):[];
  await writeAuditEvent({event,actorUserId:a.id,category:'DATA',result:'SUCCESS',resourceKey:'upts.objects',entityType:'UptsContract',entityId:c.id,action:'VIEW',note:'УПТС: просмотр карточки объекта'});
  return {object:c,project:projectDTO(p,a),canAssign,tasks:tasks.map(t=>({...t,...uptsTaskCapabilities(p,c.objectDetails as UptsObjectDetails|null,t,a),fileCount:counts.filter(f=>f.taskId===t.id).reduce((n,f)=>n+f._count._all,0),documentGroups:documentGroups.get(t.id)||[]})),notifications};
 }

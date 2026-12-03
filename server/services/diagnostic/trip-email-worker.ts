@@ -1,3 +1,5 @@
+// SPACE_AUTOMATIC_EMAIL_PREFERENCES_V1
+import { maySendAutomaticEmail } from '../../utils/automatic-email';
 import {prisma} from '../../utils/prisma';
 import {sendDiagnosticTripMail} from '../../utils/diagnostic-trip-mail';
 import {tripToday} from '../../../shared/utils/diagnostic-trip-lifecycle';
@@ -14,7 +16,11 @@ export async function processTripEmails(){
    if(!trip||trip.deletedAt||trip.status!=='PLANNED'||trip.contentKey!==job.contentKey||trip.finish.toISOString().slice(0,10)<tripToday()||!user||user.deletedAt){await prisma.diagnosticTripEmail.updateMany({where:{id:job.id,status:'SENDING'},data:{status:'CANCELLED',lastError:'Поездка или получатель больше не актуальны.'}});continue;}
    if(!job.email){await prisma.diagnosticTripEmail.updateMany({where:{id:job.id,status:'SENDING'},data:{status:'FAILED',lastError:'У сотрудника не указан email.'}});continue;}
    let messageId:string;
-   try{messageId=await sendDiagnosticTripMail({...job,email:job.email});}catch(e:any){await prisma.diagnosticTripEmail.updateMany({where:{id:job.id,status:'SENDING'},data:{status:'FAILED',lastError:e?.code==='SMTP_NOT_CONFIGURED'?'SMTP не настроен. Проверьте настройки почты Space.':'Почтовый сервер не подтвердил отправку. Проверьте журнал SMTP перед повтором.'}});continue;}
+   try{
+    if(!(await maySendAutomaticEmail(job.userId))){
+     await prisma.diagnosticTripEmail.updateMany({where:{id:job.id,status:'SENDING'},data:{status:'SKIPPED',lastError:'Почтовые уведомления отключены получателем.'}});continue;
+    }
+    messageId=await sendDiagnosticTripMail({...job,email:job.email});}catch(e:any){await prisma.diagnosticTripEmail.updateMany({where:{id:job.id,status:'SENDING'},data:{status:'FAILED',lastError:e?.code==='SMTP_NOT_CONFIGURED'?'SMTP не настроен. Проверьте настройки почты Space.':'Почтовый сервер не подтвердил отправку. Проверьте журнал SMTP перед повтором.'}});continue;}
    // A DB failure after SMTP acceptance leaves SENDING -> UNKNOWN; no automatic duplicate.
    await prisma.diagnosticTripEmail.updateMany({where:{id:job.id,status:'SENDING'},data:{status:'SENT',sentAt:new Date(),messageId,lastError:null}});
   }

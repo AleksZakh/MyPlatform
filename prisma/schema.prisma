@@ -1918,6 +1918,7 @@ model UptsNotification {
  body String @db.VarChar(3000)
  chatSentAt DateTime?
  emailSentAt DateTime?
+ emailSkippedAt DateTime?
  attempts Int @default(0)
  nextAttemptAt DateTime @default(now())
  lockedUntil DateTime?

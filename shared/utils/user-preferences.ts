@@ -31,6 +31,13 @@ export const displaySchema = z.object({
 export const notificationsSchema = z.object({
   information: z.boolean().default(true), success: z.boolean().default(true),
   chatPopup: z.boolean().default(true), chatSound: z.boolean().default(false),
+  emailNotifications: z.boolean().default(true),
+}).strict();
+// SPACE_AUTOMATIC_EMAIL_PREFERENCES_V1: PATCH must not silently enable email for older clients.
+const notificationPatchSchema = z.object({
+  information: z.boolean().optional(), success: z.boolean().optional(),
+  chatPopup: z.boolean().optional(), chatSound: z.boolean().optional(),
+  emailNotifications: z.boolean().optional(),
 }).strict();
 const ids = z.array(z.string().min(1).max(120)).max(100);
 export const tableSchema = z.object({ visibleColumns: ids.min(1), columnOrder: ids }).strict().nullable();
@@ -39,7 +46,7 @@ export const preferencesSchema = z.object({
   labTable: tableSchema.default(null),
   labRecent: labRecentSchema.default(() => ({})),
 }).strict();
-export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional(), palette: paletteSchema.optional(), glassStyle: glassStyleSchema.optional(), glassTransparency: glassTransparencySchema.optional(), glassBlur: glassBlurSchema.optional(), showHomeNews: z.boolean().optional() }).optional(), notifications: notificationsSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
+export const preferencesPatchSchema = z.object({ display: displaySchema.extend({ homeBackground: homeBackgroundSchema.optional(), palette: paletteSchema.optional(), glassStyle: glassStyleSchema.optional(), glassTransparency: glassTransparencySchema.optional(), glassBlur: glassBlurSchema.optional(), showHomeNews: z.boolean().optional() }).optional(), notifications: notificationPatchSchema.optional(), labTable: tableSchema.optional() }).strict().refine(v => Object.keys(v).length > 0);
 export type UserPreferences = z.infer<typeof preferencesSchema>;
 export function defaultPreferences(): UserPreferences { return preferencesSchema.parse({}); }
 export function normalizePreferences(value: unknown): UserPreferences {
@@ -56,6 +63,7 @@ export function mergePreferencesPatch(current: UserPreferences, patch: z.infer<t
   return {
     ...current,
     ...patch,
+    notifications: patch.notifications ? { ...current.notifications, ...patch.notifications } : current.notifications,
     display: patch.display
       ? { ...patch.display, homeBackground: patch.display.homeBackground ?? current.display.homeBackground, palette: patch.display.palette ?? current.display.palette, glassStyle: patch.display.glassStyle ?? current.display.glassStyle, glassTransparency: patch.display.glassTransparency !== undefined ? patch.display.glassTransparency : current.display.glassTransparency, glassBlur: patch.display.glassBlur !== undefined ? patch.display.glassBlur : current.display.glassBlur, showHomeNews: patch.display.showHomeNews ?? current.display.showHomeNews }
       : current.display,

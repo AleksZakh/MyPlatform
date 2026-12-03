@@ -15,6 +15,8 @@ const notificationFields = [
   { key: 'success' as const, label: 'Подтверждения успешных действий' },
   { key: 'chatPopup' as const, label: 'Всплывающие уведомления о новых сообщениях' },
   { key: 'chatSound' as const, label: 'Звук нового сообщения' },
+  // SPACE_AUTOMATIC_EMAIL_PREFERENCES_V1
+  { key: 'emailNotifications' as const, label: 'Получать автоматические уведомления по электронной почте' },
 ];
 
 return { user, preferences, ready, busy, error, load, draft, notice, apply, defaults, notificationFields };

@@ -44,7 +44,7 @@ function close(){if(busy.value)return;if(!props.readOnly&&snapshot()!==initial)c
 function toggleNoStructures(e:Event){const next=(e.target as HTMLInputElement).checked;if(next&&structures.value.length&&!window.confirm('Убрать выбранные сооружения из командировки?')){(e.target as HTMLInputElement).checked=false;return;}form.noStructures=next;if(next)structures.value=[];}
 const factHours=reactive<Record<number,string>>(Object.fromEntries((c?.participants||[]).map(p=>[p.id,p.factHours??tripDefaultHours(c!.start,c!.finish)])));
 const totalHours=computed(()=>{try{return hourLabel(Object.values(factHours).reduce((sum,h)=>sum+hourUnits(h),0n));}catch{return '—';}});
-const mailLabel=(s:string)=>({PENDING:'В очереди',SENDING:'Отправляется',SENT:'Передано почтовому серверу',FAILED:'Ошибка отправки',UNKNOWN:'Результат неизвестен'}[s]||s);
+const mailLabel=(s:string)=>({PENDING:'В очереди',SENDING:'Отправляется',SENT:'Передано почтовому серверу',SKIPPED:'Отключено получателем',FAILED:'Ошибка отправки',UNKNOWN:'Результат неизвестен'}[s]||s);
 async function save(){
  error.value='';
  if(props.closing){await complete();return;}

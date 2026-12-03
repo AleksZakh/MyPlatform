@@ -1,5 +1,7 @@
 import type { H3Event } from 'h3';
 import { prisma } from '../../utils/prisma';
+import { maySendAutomaticEmail } from '../../utils/automatic-email';
+// SPACE_AUTOMATIC_EMAIL_PREFERENCES_V1
 import { findDomainUser } from '../ad-directory.service';
 import { sendProjectNotificationEmail } from '../../utils/chat-invitation-mail';
 import { recordUsage } from '../usage';
@@ -37,6 +39,10 @@ export async function notifyActiveProjectInvite(event: H3Event, invitationId: st
     || current.user.authType !== invitation.user.authType
     || current.user.directoryObjectId !== invitation.user.directoryObjectId
     || (current.user.authType === 'EXTERNAL' && current.user.email !== invitation.user.email)) throw mailError('INVITATION_UNAVAILABLE');
+  if (!(await maySendAutomaticEmail(current.userId))) {
+   await prisma.workProjectInvitation.updateMany({ where: { id: invitationId, status: 'PENDING' }, data: { emailStatus: 'SKIPPED', emailErrorCode: null } });
+   return { ok: true, emailStatus: 'SKIPPED', message: internalMessage + ' Почтовые уведомления отключены получателем.' };
+  }
   const result = await sendProjectNotificationEmail(email, invitation.inviter.fullName || invitation.inviter.login || 'Пользователь Space', { id: invitation.projectId, name: invitation.project.name });
   await prisma.$transaction(async tx => {
    const updated = await tx.workProjectInvitation.updateMany({ where: { id: invitationId }, data: { emailStatus: 'SENT', emailSentAt: new Date(), emailMessageId: result?.messageId || null, emailErrorCode: null } });

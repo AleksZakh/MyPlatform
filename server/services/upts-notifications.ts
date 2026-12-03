@@ -1,13 +1,15 @@
 import { createSpaceSmtpTransport } from '../utils/smtp-transport';
 import {prisma} from '../utils/prisma';
+import { maySendAutomaticEmail } from '../utils/automatic-email';
+// SPACE_AUTOMATIC_EMAIL_PREFERENCES_V1
 import {notifyDialog} from './chat/notify';
 import {pairKey} from './chat/validation';
 // Durable outbox: transaction writes intent; this worker retries delivery independently.
 export async function deliverUptsNotifications(){
  const now=new Date();
- const jobs=await prisma.uptsNotification.findMany({where:{nextAttemptAt:{lte:now},AND:[{OR:[{lockedUntil:null},{lockedUntil:{lt:now}}]},{OR:[{chatSentAt:null},{emailSentAt:null}]}]},orderBy:{createdAt:'asc'},take:20});
+ const jobs=await prisma.uptsNotification.findMany({where:{nextAttemptAt:{lte:now},AND:[{OR:[{lockedUntil:null},{lockedUntil:{lt:now}}]},{OR:[{chatSentAt:null},{emailSentAt:null,emailSkippedAt:null}]}]},orderBy:{createdAt:'asc'},take:20});
  for(const candidate of jobs){
-  const lease=await prisma.uptsNotification.updateMany({where:{id:candidate.id,nextAttemptAt:{lte:new Date()},AND:[{OR:[{lockedUntil:null},{lockedUntil:{lt:new Date()}}]},{OR:[{chatSentAt:null},{emailSentAt:null}]}]},data:{lockedUntil:new Date(Date.now()+120000),attempts:{increment:1}}});if(!lease.count)continue;
+  const lease=await prisma.uptsNotification.updateMany({where:{id:candidate.id,nextAttemptAt:{lte:new Date()},AND:[{OR:[{lockedUntil:null},{lockedUntil:{lt:new Date()}}]},{OR:[{chatSentAt:null},{emailSentAt:null,emailSkippedAt:null}]}]},data:{lockedUntil:new Date(Date.now()+120000),attempts:{increment:1}}});if(!lease.count)continue;
   const job=await prisma.uptsNotification.findUniqueOrThrow({where:{id:candidate.id}});
   let error='';
   const recipient=await prisma.user.findUnique({where:{id:job.recipientId},select:{email:true,status:true,deletedAt:true}});
@@ -25,7 +27,10 @@ export async function deliverUptsNotifications(){
     await tx.uptsNotification.update({where:{id:job.id},data:{chatSentAt:new Date()}});return c.id;
    });await notifyDialog(conversationId);
   }catch{error='Не удалось доставить уведомление в чат.';}
-  if(!job.emailSentAt)try{
+  if(!job.emailSentAt&&!job.emailSkippedAt)try{
+   if(!(await maySendAutomaticEmail(job.recipientId))){
+    await prisma.uptsNotification.update({where:{id:job.id},data:{emailSkippedAt:new Date()}});
+   }else{
    if(!recipient.email)throw Error('Нет адреса email');
    const cfg=useRuntimeConfig(),smtp=cfg.smtp;
    if(!smtp?.host||!smtp.from)throw Error('SMTP не настроен');
@@ -33,6 +38,7 @@ export async function deliverUptsNotifications(){
    const transport=createSpaceSmtpTransport(smtp, 20_000);
    try{const sent=await transport.sendMail({from:String(smtp.from),to:recipient.email,subject:'Space · УПТС: работа по объекту',messageId:`<upts-${job.id}@${site.hostname}>`,text:job.body+'\n\n'+new URL(urlPath,site).href});if(!sent.accepted?.length)throw Error('SMTP отклонил получателя');}finally{transport.close();}
    await prisma.uptsNotification.update({where:{id:job.id},data:{emailSentAt:new Date()}});
+   }
   }catch{error+=(error?' ':'')+'Не удалось отправить email. Проверьте адрес сотрудника и настройки SMTP.';}
   await prisma.uptsNotification.update({where:{id:job.id},data:{lockedUntil:null,lastError:error||null,nextAttemptAt:new Date(Date.now()+Math.min(3600000,30000*2**Math.min(job.attempts,7)))}});
  }

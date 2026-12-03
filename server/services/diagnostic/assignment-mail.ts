@@ -3,6 +3,8 @@ import {prisma} from '../../utils/prisma';
 import {calendarResolver} from '../../../shared/utils/diagnostic-calendar';
 import {tripDateLabel} from '../../../shared/utils/diagnostic-trips';
 import {sendDiagnosticTripMail} from '../../utils/diagnostic-trip-mail';
+import { maySendAutomaticEmail } from '../../utils/automatic-email';
+// SPACE_ODIS_ASSIGNMENT_EMAIL_PREFERENCES_V2
 
 type Work={kind:string;id:number;executor:string;finish:string|null;name:string;number:string;automatic:boolean;due:boolean;employee:number|null;assigned_version:number|null};
 type Job={id:number;kind:string;work_id:number;employee:number;reason:string;token:string};
@@ -39,7 +41,11 @@ export async function processWorkMail(discover:boolean,send=sendDiagnosticTripMa
     let state='cancelled',detail='';
     if(work && user && (user.status==='ACTIVE'||user.authType==='DOMAIN'&&user.status==='PENDING_ACTIVATION') && recipients(work).includes(job.employee) &&
       (job.reason==='assigned'?String(work.assigned_version)===job.token:!work.automatic && work.due && work.finish===job.token)){
-      if(!user.email){state='pending';detail='Не указан адрес сотрудника';}
+      // Fail closed on a preferences read error; retain the normal retry delay.
+      const emailAllowed=await maySendAutomaticEmail(job.employee).catch(()=>null);
+      if(emailAllowed===null){state='pending';detail='Не удалось прочитать настройки почтовых уведомлений';}
+      else if(emailAllowed===false){state='cancelled';detail='Почтовые уведомления отключены получателем.';}
+      else if(!user.email){state='pending';detail='Не указан адрес сотрудника';}
       else {
         const reason=job.reason==='assigned'?'Назначена работа':'Подходит срок работы';
         try{detail=await send({id:job.id,source:'work',email:user.email,subject:reason+' · '+work.name,

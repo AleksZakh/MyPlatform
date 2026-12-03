@@ -141,6 +141,8 @@ async function sendTestEmail() {
             <label v-for="item in notificationFields" :key="item.key" class="profile-checkbox"><input v-model="draft.notifications[item.key]" type="checkbox">{{ item.label }}</label>
           </fieldset>
           <p class="profile-hint">Ошибки и предупреждения остаются видимыми. Счётчик непрочитанных сообщений не отключается. Для звука браузеру может потребоваться взаимодействие со страницей.</p>
+          <!-- SPACE_AUTOMATIC_EMAIL_PREFERENCES_V1 -->
+          <p class="profile-hint">Автоматические письма о рабочих событиях можно отключить. Уведомления в Space, тестовое письмо, письма для входа и восстановления доступа, а также отправленные вручную документы и ссылки не отключаются. Изменения действуют после нажатия «Применить».</p>
           <div class="profile-mail-test">
             <div>
               <h3>Проверка электронной почты</h3>
