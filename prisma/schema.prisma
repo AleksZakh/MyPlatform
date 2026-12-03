@@ -451,6 +451,7 @@ model FilterTemplate {
 // ============================================================
 
 model Department {
+  ointoAssignments OintoAssetAssignment[]
   newsPosts SpaceNewsPost[]
   workTasks WorkTask[]
   workProjects WorkProject[]
@@ -714,6 +715,8 @@ enum AccessAction {
 }
 
 model User {
+  ointoMolAssignments OintoAssetAssignment[] @relation("OintoAssignmentMol")
+  ointoHolderAssignments OintoAssetAssignment[] @relation("OintoAssignmentHolder")
   newsAuthored SpaceNewsPost[] @relation("SpaceNewsAuthor")
   newsEdited SpaceNewsPost[] @relation("SpaceNewsEditor")
   newsReads SpaceNewsRead[]
@@ -2496,6 +2499,7 @@ model OintoUnit {
 }
 
 model OintoAssetStatus {
+  assignments OintoAssetAssignment[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
   name String @db.VarChar(512)
@@ -2508,6 +2512,7 @@ model OintoAssetStatus {
 }
 
 model OintoTerritory {
+  assignments OintoAssetAssignment[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
   name String @db.VarChar(512)
@@ -2532,6 +2537,7 @@ model OintoMaintenanceType {
 }
 
 model OintoLocation {
+  assignments OintoAssetAssignment[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
   name String @db.VarChar(512)
@@ -2549,6 +2555,7 @@ model OintoLocation {
 }
 
 model OintoCatalogItem {
+  assets OintoAsset[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
   name String @db.VarChar(512)
@@ -2581,4 +2588,80 @@ model SpaceNewsGroupTarget {
   @@id([postId, groupId])
   @@index([groupId])
   @@map("space_news_group_targets")
+}
+
+// OINTO v0.6a: separate accounting identity and physical equipment.
+model OintoAccountingAsset {
+  id Int @id @default(autoincrement())
+  inventoryNumber String @unique @db.VarChar(255)
+  initialCost Decimal? @db.Decimal(18, 2)
+  accountingDate DateTime? @db.Date
+  category String? @db.VarChar(16)
+  leased Boolean?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  assets OintoAsset[]
+  @@map("ointo_accounting_assets")
+}
+
+model OintoAsset {
+  id Int @id @default(autoincrement())
+  equipmentCode String @unique @db.VarChar(255)
+  legacyId String? @unique @db.VarChar(100)
+  catalogItemId Int
+  accountingAssetId Int?
+  serialNumber String? @db.VarChar(255)
+  note String? @db.Text
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  catalogItem OintoCatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Restrict)
+  accountingAsset OintoAccountingAsset? @relation(fields: [accountingAssetId], references: [id], onDelete: Restrict)
+  assignments OintoAssetAssignment[]
+  parentLinks OintoAssetComposition[] @relation("OintoCompositionChild")
+  childLinks OintoAssetComposition[] @relation("OintoCompositionParent")
+  @@index([catalogItemId])
+  @@index([accountingAssetId])
+  @@map("ointo_assets")
+}
+
+model OintoAssetAssignment {
+  id Int @id @default(autoincrement())
+  assetId Int
+  molId Int?
+  holderId Int?
+  departmentId Int?
+  territoryId Int?
+  locationId Int?
+  statusId Int?
+  startedAt DateTime @default(now()) @db.Timestamptz(3)
+  endedAt DateTime? @db.Timestamptz(3)
+  asset OintoAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  mol User? @relation("OintoAssignmentMol", fields: [molId], references: [id], onDelete: Restrict)
+  holder User? @relation("OintoAssignmentHolder", fields: [holderId], references: [id], onDelete: Restrict)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  territory OintoTerritory? @relation(fields: [territoryId], references: [id], onDelete: Restrict)
+  location OintoLocation? @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  status OintoAssetStatus? @relation(fields: [statusId], references: [id], onDelete: Restrict)
+  @@index([assetId, endedAt])
+  @@index([molId])
+  @@index([holderId])
+  @@index([departmentId])
+  @@index([territoryId])
+  @@index([locationId])
+  @@index([statusId])
+  @@map("ointo_asset_assignments")
+}
+
+model OintoAssetComposition {
+  id Int @id @default(autoincrement())
+  parentId Int
+  childId Int
+  startedAt DateTime @default(now()) @db.Timestamptz(3)
+  endedAt DateTime? @db.Timestamptz(3)
+  parent OintoAsset @relation("OintoCompositionParent", fields: [parentId], references: [id], onDelete: Restrict)
+  child OintoAsset @relation("OintoCompositionChild", fields: [childId], references: [id], onDelete: Restrict)
+  @@index([parentId, endedAt])
+  @@index([childId, endedAt])
+  @@map("ointo_asset_compositions")
 }

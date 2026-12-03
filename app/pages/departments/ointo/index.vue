@@ -2,6 +2,8 @@
 import { OINTO_PATH, OINTO_TITLE, OINTO_SECTIONS, ointoSection } from '~~/shared/ointo';
 import ResourceGate from '~/components/access/ResourceGate.vue';
 import DictionaryWorkspace from '~/components/ointo/DictionaryWorkspace.vue';
+import RegistryWorkspace from '~/components/ointo/RegistryWorkspace.vue';
+import { OINTO_REGISTRY_RESOURCE } from '~~/shared/ointo-registry';
 import { OINTO_DICTIONARIES_RESOURCE } from '~~/shared/ointo-dictionaries';
 
 const route = useRoute();
@@ -36,12 +38,11 @@ useHead({ title: `${OINTO_TITLE} — Space` });
         </span>
       </div>
     </header>
-    <div class="upts-main ointo-content" :class="{ 'ointo-dictionaries-content': activeSection === 'dictionaries' }">
+    <div class="upts-main ointo-content" :class="{ 'ointo-dictionaries-content': activeSection === 'dictionaries' || activeSection === 'registry' }">
       <header class="upts-heading"><h1>{{ OINTO_TITLE }}</h1></header>
-      <section v-if="activeSection === 'registry'" aria-label="Реестр оборудования">
-        <h2 class="text-base font-semibold">Реестр оборудования</h2>
-        <p class="work-muted" role="status">Подключение реестра к базе данных будет выполнено на следующем этапе.</p>
-      </section>
+      <ResourceGate v-if="activeSection === 'registry'" :resource="OINTO_REGISTRY_RESOURCE">
+        <RegistryWorkspace />
+      </ResourceGate>
       <ResourceGate v-if="activeSection === 'dictionaries'" :resource="OINTO_DICTIONARIES_RESOURCE">
         <DictionaryWorkspace />
       </ResourceGate>

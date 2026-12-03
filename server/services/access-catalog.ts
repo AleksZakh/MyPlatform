@@ -6,6 +6,7 @@ import { OINTO_RESOURCE } from '../../shared/ointo';
 const featureActions: Readonly<Record<string, readonly AccessActionName[]>> = {
   [OINTO_RESOURCE]: ['VIEW'],
   'ointo.dictionaries': ['VIEW', 'CREATE', 'UPDATE'],
+  'ointo.registry': ['VIEW', 'CREATE', 'UPDATE'],
   'lab.access-admin': ['VIEW', 'UPDATE'],
   'diagnostic.access-admin': ['VIEW', 'UPDATE'],
   'diagnostic.contracts.trash': ['VIEW'],
