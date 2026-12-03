@@ -5,6 +5,8 @@
     class="space-home-dept-slot"
     :data-expanded="homeTileExpanded ? 'true' : 'false'"
     @pointerenter="homeTileEnter"
+    @pointerover="homeTileOver"
+    @pointerout="homeTileOut"
     @pointerleave="homeTileLeave"
     @focusin="homeTileFocusIn"
     @focusout="homeTileFocusOut"
@@ -112,28 +114,82 @@
 
 <script setup lang="ts">
 // SPACE_HOME_ERGONOMICS_V1 — the disclosure does not change the department data.
+// SPACE_HOME_INTERACTION_V2 — deliberate footer hover; explicit header toggle.
 import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue';
 const homeTile = ref<HTMLElement | null>(null);
 const homeTileToggle = ref<HTMLButtonElement | null>(null);
 const homeTileLinks = ref<HTMLElement | null>(null);
 const homeTileLinksId = `space-dept-links-${useId()}`;
 const homeTileHovered = ref(false);
+const homeTileHoverOpen = ref(false);
 const homeTileManual = ref(false);
 const homeTileFocused = ref(false);
 const homeTileDismissed = ref(false);
-const homeTileExpanded = computed(() => homeTileManual.value || homeTileFocused.value || (homeTileHovered.value && !homeTileDismissed.value));
+const homeTileExpanded = computed(() => homeTileManual.value || homeTileFocused.value || (homeTileHoverOpen.value && !homeTileDismissed.value));
+const HOME_TILE_OPEN_DELAY = 220;
+const HOME_TILE_CLOSE_DELAY = 100;
+let homeTileOpenTimer: ReturnType<typeof setTimeout> | undefined;
+let homeTileCloseTimer: ReturnType<typeof setTimeout> | undefined;
+let homeTileFooterHovered = false;
+let homeTileManualFromMouse = false;
 
+function homeTileCancelOpen() {
+  if (homeTileOpenTimer !== undefined) clearTimeout(homeTileOpenTimer);
+  homeTileOpenTimer = undefined;
+}
+function homeTileCancelClose() {
+  if (homeTileCloseTimer !== undefined) clearTimeout(homeTileCloseTimer);
+  homeTileCloseTimer = undefined;
+}
+function homeTileFooterAt(target: EventTarget | null) {
+  if (!(target instanceof Element)) return null;
+  const footer = target.closest('.department-card__footer, [data-slot="footer"]');
+  return footer && homeTile.value?.contains(footer) ? footer : null;
+}
 function homeTileEnter(event: PointerEvent) {
-  // Touch/pen users can explicitly open the links with the button.
   if (event.pointerType !== 'mouse') return;
   homeTileHovered.value = true;
   homeTileDismissed.value = false;
+  homeTileCancelClose();
+}
+function homeTileOver(event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return;
+  const footer = homeTileFooterAt(event.target);
+  if (!footer || footer === homeTileFooterAt(event.relatedTarget)) return;
+  homeTileFooterHovered = true;
+  homeTileCancelOpen();
+  if (homeTileExpanded.value || homeTileDismissed.value) return;
+  homeTileOpenTimer = setTimeout(() => {
+    homeTileOpenTimer = undefined;
+    if (homeTileFooterHovered && homeTileHovered.value && !homeTileDismissed.value) {
+      homeTileHoverOpen.value = true;
+    }
+  }, HOME_TILE_OPEN_DELAY);
+}
+function homeTileOut(event: PointerEvent) {
+  if (event.pointerType !== 'mouse') return;
+  const footer = homeTileFooterAt(event.target);
+  if (footer && footer !== homeTileFooterAt(event.relatedTarget)) {
+    homeTileFooterHovered = false;
+    homeTileCancelOpen();
+  }
 }
 function homeTileLeave(event: PointerEvent) {
   if (event.pointerType !== 'mouse') return;
   homeTileHovered.value = false;
-  homeTileDismissed.value = false;
-  if (!homeTile.value?.contains(document.activeElement)) homeTileManual.value = false;
+  homeTileFooterHovered = false;
+  homeTileCancelOpen();
+  homeTileCancelClose();
+  // Keep links available while the keyboard focus is within them.
+  homeTileCloseTimer = setTimeout(() => {
+    homeTileCloseTimer = undefined;
+    if (homeTileHovered.value) return;
+    homeTileHoverOpen.value = false;
+    homeTileDismissed.value = false;
+    if (homeTileManualFromMouse || !homeTile.value?.contains(document.activeElement)) {
+      homeTileManual.value = false;
+    }
+  }, HOME_TILE_CLOSE_DELAY);
 }
 function homeTileFocusIn(event: FocusEvent) {
   homeTileFocused.value = !!homeTileLinks.value?.contains(event.target as Node | null);
@@ -144,29 +200,41 @@ function homeTileFocusOut(event: FocusEvent) {
   if (!homeTile.value?.contains(next)) homeTileManual.value = false;
 }
 function homeTileClose() {
+  homeTileCancelOpen();
+  homeTileCancelClose();
   // Move focus out before the links become inert.
   if (homeTileLinks.value?.contains(document.activeElement)) homeTileToggle.value?.focus({ preventScroll: true });
   homeTileManual.value = false;
+  homeTileManualFromMouse = false;
   homeTileFocused.value = false;
+  homeTileHoverOpen.value = false;
   homeTileDismissed.value = homeTileHovered.value;
 }
-function homeTileToggleLinks() {
+function homeTileToggleLinks(event: MouseEvent) {
+  homeTileCancelOpen();
+  homeTileCancelClose();
   if (homeTileExpanded.value) homeTileClose();
-  else { homeTileManual.value = true; homeTileDismissed.value = false; }
+  else {
+    homeTileManual.value = true;
+    homeTileManualFromMouse = event.detail > 0 && homeTileHovered.value;
+    homeTileDismissed.value = false;
+  }
 }
 function homeTileEscape(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || event.defaultPrevented || !homeTileExpanded.value) return;
+  if (event.key !== 'Escape' || event.defaultPrevented || (!homeTileExpanded.value && homeTileOpenTimer === undefined)) return;
   if (homeTile.value?.contains(document.activeElement)) event.preventDefault();
   homeTileClose();
 }
 function homeTileOutside(event: PointerEvent) {
-  if (homeTileExpanded.value && !homeTile.value?.contains(event.target as Node | null)) homeTileClose();
+  if ((homeTileExpanded.value || homeTileOpenTimer !== undefined) && !homeTile.value?.contains(event.target as Node | null)) homeTileClose();
 }
 onMounted(() => {
   document.addEventListener('keydown', homeTileEscape);
   document.addEventListener('pointerdown', homeTileOutside);
 });
 onBeforeUnmount(() => {
+  homeTileCancelOpen();
+  homeTileCancelClose();
   document.removeEventListener('keydown', homeTileEscape);
   document.removeEventListener('pointerdown', homeTileOutside);
 });

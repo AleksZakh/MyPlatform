@@ -3,16 +3,16 @@
 
     <!-- Logo -->
 
-    <div class="space-topnav-logo">
+    <NuxtLink to="/" class="space-topnav-logo" aria-label="На главную страницу Space" title="На главную">
       <div class="flex justify-center m-auto">
         <NuxtImg
           src="/logo_eng.svg"
           width="200"
           height="40"
-          alt="Logo"
+          alt="Автодор-Инжиниринг"
         />
       </div>
-    </div>
+    </NuxtLink>
 
 
     <!-- Menu -->

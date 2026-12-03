@@ -4,7 +4,7 @@
   .space-home-slideshow .space-home-dept-slot {
     --sh-head-height: 6.25rem;
     --sh-foot-height: 3.5rem;
-    --sh-duration: 260ms;
+    --sh-duration: 420ms; /* SPACE_HOME_INTERACTION_V2 */
     --sh-card-text: #172b45;
     --sh-card-muted: #52657a;
     --sh-card-accent: #315f87;
@@ -110,7 +110,7 @@
     padding: 0 !important;
     border: 0 !important;
     background: var(--department-card-body,#fff) !important;
-    transition: grid-template-rows var(--sh-duration) cubic-bezier(.2,.7,.3,1);
+    transition: grid-template-rows var(--sh-duration) cubic-bezier(.22,.61,.36,1);
   }
   .space-home-slideshow .space-home-dept-slot[data-expanded="true"] .department-card > :is([data-slot="body"],.department-card__body) { grid-template-rows: 1fr; }
   .space-home-slideshow .space-home-dept-clip { min-height: 0; min-width: 0; overflow: hidden; }
