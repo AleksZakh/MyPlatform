@@ -10,5 +10,5 @@ export const RELEASE_NEWS: readonly ReleaseNewsItem[] = [
   {key:'ergonomics-20261202-news',title:'Space News: новости и обновления портала',summary:'На главной странице появилась информационная лента Space.',body:'В правой части главного экрана можно знакомиться с информацией об обновлениях портала, корпоративными новостями и объявлениями. Доступны категории публикаций, открытие полного текста и отметки о прочтении.\n\nЛенту можно свернуть или отключить в разделе «Личный кабинет → Оформление». Информация публикуется с учётом аудитории и прав доступа.',isPinned:false},
 ];
 export function releaseNewsInput(item:ReleaseNewsItem):NewsInput {
-  return {title:item.title,summary:item.summary,body:item.body,category:'UPDATE',audience:'EMPLOYEES',departmentId:null,status:'PUBLISHED',publishAt:null,isPinned:item.isPinned};
+  return {title:item.title,summary:item.summary,body:item.body,category:'UPDATE',audience:'EMPLOYEES',departmentId:null,groupIds:[],status:'PUBLISHED',publishAt:null,isPinned:item.isPinned};
 }

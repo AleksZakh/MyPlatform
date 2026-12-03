@@ -3,14 +3,14 @@ export const NEWS_CATEGORIES = {
   UPDATE: 'Обновления Space', COMPANY: 'Компания', ANNOUNCEMENT: 'Объявления',
   MAINTENANCE: 'Технические работы', IMPORTANT: 'Важное',
 } as const;
-export const NEWS_AUDIENCES = { EMPLOYEES: 'Сотрудники (AD)', ALL: 'Все пользователи Space, включая внешних', DEPARTMENT: 'Подразделение' } as const;
+export const NEWS_AUDIENCES = { EMPLOYEES: 'Сотрудники (AD)', ALL: 'Все пользователи Space, включая внешних', DEPARTMENT: 'Подразделение', SPACE_GROUP: 'Группы Space' } as const;
 export const NEWS_STATUSES = { DRAFT: 'Черновик', PUBLISHED: 'Опубликовано', ARCHIVED: 'В архиве' } as const;
 export type NewsCategory = keyof typeof NEWS_CATEGORIES;
 export type NewsAudience = keyof typeof NEWS_AUDIENCES;
 export type NewsStatus = keyof typeof NEWS_STATUSES;
 export interface NewsInput {
   title: string; summary: string; body: string; category: NewsCategory;
-  audience: NewsAudience; departmentId: number | null; status: NewsStatus;
+  audience: NewsAudience; departmentId: number | null; groupIds: number[]; status: NewsStatus;
   publishAt: string | null; isPinned: boolean;
 }
 export interface NewsCard {
@@ -18,9 +18,10 @@ export interface NewsCard {
   publishAt: string; isPinned: boolean; isRead: boolean;
 }
 export interface NewsDetail extends NewsCard { body: string }
-export interface AdminNews extends NewsInput { id: number; revision: number; updatedAt: string; departmentName: string | null }
+export interface NewsGroupOption { id: number; name: string; isActive: boolean }
+export interface AdminNews extends NewsInput { id: number; revision: number; updatedAt: string; departmentName: string | null; groups: NewsGroupOption[] }
 export interface NewsList { items: NewsCard[]; unread: number; page: number; total: number; pageSize: number }
-export interface AdminNewsList { items: AdminNews[]; page: number; total: number; pageSize: number; departments: {id:number; name:string}[] }
+export interface AdminNewsList { items: AdminNews[]; page: number; total: number; pageSize: number; departments: {id:number; name:string}[]; groups: NewsGroupOption[] }
 const own = (obj: object, value: unknown) => typeof value === 'string' && Object.prototype.hasOwnProperty.call(obj, value);
 export const isNewsCategory = (v:unknown): v is NewsCategory => own(NEWS_CATEGORIES,v);
 export function positiveNewsId(value: unknown): number | null {
@@ -32,15 +33,21 @@ export function newsPage(value:unknown):number { return Math.min(positiveNewsId(
 export function parseNewsInput(raw:unknown):NewsInput | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string,unknown>;
-  const keys=['title','summary','body','category','audience','departmentId','status','publishAt','isPinned'];
+  const keys=['title','summary','body','category','audience','departmentId','groupIds','status','publishAt','isPinned'];
   if (Object.keys(r).some(k=>!keys.includes(k))) return null;
   if (typeof r.title!=='string'||typeof r.summary!=='string'||typeof r.body!=='string') return null;
   const title=r.title.trim(), summary=r.summary.trim(), body=r.body.trim();
   if (!title || title.length>180 || summary.length>500 || !body || body.length>12000 || /[\u0000]/.test(title+summary+body)) return null;
   if (!isNewsCategory(r.category)||!own(NEWS_AUDIENCES,r.audience)||!own(NEWS_STATUSES,r.status)||typeof r.isPinned!=='boolean') return null;
   if (r.audience==='DEPARTMENT' ? typeof r.departmentId!=='number'||positiveNewsId(r.departmentId)===null : r.departmentId!==null) return null;
+  // Missing groupIds is compatible with the existing non-group publication format.
+  const rawGroups = r.groupIds === undefined ? [] : r.groupIds;
+  if (!Array.isArray(rawGroups) || rawGroups.length>1000 || rawGroups.some(id=>typeof id!=='number'||positiveNewsId(id)===null)) return null;
+  const groupIds = [...new Set(rawGroups as number[])].sort((a,b)=>a-b);
+  // Archived posts may be left without targets after a Space group is removed.
+  if (r.audience==='SPACE_GROUP' ? (groupIds.length===0 && r.status!=='ARCHIVED') : groupIds.length!==0) return null;
   if (r.publishAt!==null && (typeof r.publishAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.publishAt)||!Number.isFinite(Date.parse(r.publishAt))||new Date(r.publishAt).toISOString()!==r.publishAt)) return null;
-  return {title,summary,body,category:r.category,audience:r.audience as NewsAudience,departmentId:r.departmentId as number|null,status:r.status as NewsStatus,publishAt:r.publishAt as string|null,isPinned:r.isPinned};
+  return {title,summary,body,category:r.category,audience:r.audience as NewsAudience,departmentId:r.departmentId as number|null,groupIds,status:r.status as NewsStatus,publishAt:r.publishAt as string|null,isPinned:r.isPinned};
 }
 /** Explicit Moscow time, independent of browser/server timezone. */
 export function parseNewsMoscowTime(value:string):string|null {

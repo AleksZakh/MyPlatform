@@ -24,7 +24,7 @@ export function newsCard(row:{id:number;title:string;summary:string;category:str
   if(!row.publishAt) throw createError({statusCode:500,message:'Некорректная публикация.'});
   return {id:row.id,title:row.title,summary:row.summary,category:row.category as NewsCategory,publishAt:row.publishAt.toISOString(),isPinned:row.isPinned,isRead:row.reads.length>0};
 }
-export const adminNewsSelect={id:true,title:true,summary:true,body:true,category:true,status:true,audience:true,departmentId:true,isPinned:true,publishAt:true,revision:true,updatedAt:true,department:{select:{name:true}}} satisfies Prisma.SpaceNewsPostSelect;
+export const adminNewsSelect={id:true,title:true,summary:true,body:true,category:true,status:true,audience:true,departmentId:true,isPinned:true,publishAt:true,revision:true,updatedAt:true,department:{select:{name:true}},groupTargets:{orderBy:{groupId:'asc'},select:{groupId:true,group:{select:{id:true,name:true,isActive:true}}}}} satisfies Prisma.SpaceNewsPostSelect;
 export function adminNews(row:Prisma.SpaceNewsPostGetPayload<{select:typeof adminNewsSelect}>):AdminNews {
-  return {id:row.id,title:row.title,summary:row.summary,body:row.body,category:row.category as NewsCategory,status:row.status as NewsStatus,audience:row.audience as NewsAudience,departmentId:row.departmentId,departmentName:row.department?.name??null,isPinned:row.isPinned,publishAt:row.publishAt?.toISOString()??null,revision:row.revision,updatedAt:row.updatedAt.toISOString()};
+  return {id:row.id,title:row.title,summary:row.summary,body:row.body,category:row.category as NewsCategory,status:row.status as NewsStatus,audience:row.audience as NewsAudience,departmentId:row.departmentId,departmentName:row.department?.name??null,groupIds:row.groupTargets.map(target=>target.groupId),groups:row.groupTargets.map(target=>target.group),isPinned:row.isPinned,publishAt:row.publishAt?.toISOString()??null,revision:row.revision,updatedAt:row.updatedAt.toISOString()};
 }

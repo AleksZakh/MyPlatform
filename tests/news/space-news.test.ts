@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseNewsInput,positiveNewsId,parseNewsMoscowTime,newsDate,visibleNewsWhere,newsPage,isNewsCategory} from '../../shared/utils/space-news.ts';
-const valid={title:'Обновление',summary:'Кратко',body:'Полный текст',category:'UPDATE',audience:'EMPLOYEES',departmentId:null,status:'PUBLISHED',publishAt:null,isPinned:false};
+const valid={title:'Обновление',summary:'Кратко',body:'Полный текст',category:'UPDATE',audience:'EMPLOYEES',departmentId:null,groupIds:[],status:'PUBLISHED',publishAt:null,isPinned:false};
 test('valid publication and normalization',()=>assert.deepEqual(parseNewsInput({...valid,title:'  Обновление  '}),valid));
 test('reject unsupported fields and wrong types',()=>{for(const input of [{...valid,userId:1},{...valid,isPinned:'false'},{...valid,status:'UNKNOWN'},{...valid,body:''},{...valid,title:'x'.repeat(181)},{...valid,body:'x'.repeat(12001)}])assert.equal(parseNewsInput(input),null);});
 test('invalid category/prototype keys',()=>{assert.equal(isNewsCategory('__proto__'),false);assert.equal(isNewsCategory('constructor'),false);assert.equal(parseNewsInput({...valid,category:'constructor'}),null);});

@@ -892,6 +892,7 @@ model DomainGroup {
 
 
 model SpaceGroup {
+  newsTargets SpaceNewsGroupTarget[]
   storagePath String? @unique @db.VarChar(240)
   registrationRequests RegistrationRequestGroup[]
   ownedProjects WorkProject[]
@@ -2448,6 +2449,7 @@ model SpaceNewsPost {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
   reads        SpaceNewsRead[]
+  groupTargets SpaceNewsGroupTarget[]
   @@index([status, publishAt, isPinned])
   @@index([departmentId])
   @@map("space_news_posts")
@@ -2568,4 +2570,15 @@ model OintoCatalogItem {
   @@index([manufacturerId])
   @@index([isActive, name])
   @@map("ointo_catalog_items")
+}
+
+// SPACE_NEWS_GROUPS_V1
+model SpaceNewsGroupTarget {
+  postId Int
+  groupId Int
+  post SpaceNewsPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  group SpaceGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  @@id([postId, groupId])
+  @@index([groupId])
+  @@map("space_news_group_targets")
 }

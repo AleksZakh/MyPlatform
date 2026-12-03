@@ -22,7 +22,9 @@ export default defineEventHandler(async event => {
       // Also preserve an existing manually created overview with exactly the same title/category.
       const existing = await tx.spaceNewsPost.findFirst({where:{OR:[{sourceKey:item.key},{title:item.title,category:'UPDATE'}]},select:{id:true}});
       if (existing) { skipped.push(item.title); continue; }
-      const inserted = await tx.spaceNewsPost.createMany({data:[{...input,sourceKey:item.key,publishAt:now,authorId:actor.user.id,editorId:actor.user.id}],skipDuplicates:true});
+      const {groupIds,...fields}=input;
+      if(groupIds.length) throw createError({statusCode:500,message:'Неверная аудитория обзора обновлений.'});
+      const inserted = await tx.spaceNewsPost.createMany({data:[{...fields,sourceKey:item.key,publishAt:now,authorId:actor.user.id,editorId:actor.user.id}],skipDuplicates:true});
       if (!inserted.count) { skipped.push(item.title); continue; }
       const row = await tx.spaceNewsPost.findUniqueOrThrow({where:{sourceKey:item.key},select:{id:true,title:true,status:true,audience:true,isPinned:true,publishAt:true,revision:true}});
       await tx.auditLog.create({data:{entityType:'SpaceNewsPost',entityId:row.id,category:'SYSTEM',result:'SUCCESS',resourceKey:'admin.center',action:'CREATE',actorUserId:actor.user.id,actorLogin:actor.user.login,actorAuthType:actor.user.authType,actorEmail:actor.user.email||actor.user.login||`user:${actor.user.id}`,route:'/api/admin/news-releases',method:'POST',note:`Space News: ${row.title}`,afterData:{sourceKey:item.key,title:row.title,status:row.status,audience:row.audience,isPinned:row.isPinned,publishAt:row.publishAt?.toISOString()??null,revision:row.revision}}});
