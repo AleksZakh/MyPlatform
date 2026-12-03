@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { createSpaceSmtpTransport } from '../../../../utils/smtp-transport';
 import {reportAction} from '../../../../services/diagnostic/reports/access';
 import {reportAttachment} from '../../../../services/diagnostic/reports/archive';
 import {reportRecipients} from '../../../../services/diagnostic/reports/recipients';
@@ -12,8 +12,7 @@ export default defineEventHandler(async event=>{
   const file=await reportAttachment(getRouterParam(event,'id')||'');
   const {smtp}=useRuntimeConfig();
   if(!smtp.host||!smtp.from)throw createError({statusCode:503,message:'Почта Space не настроена.'});
-  const transport=nodemailer.createTransport({host:String(smtp.host),port:Number(smtp.port||587),secure:String(smtp.secure)==='true',
-    connectionTimeout:10000,greetingTimeout:10000,socketTimeout:30000,...(smtp.user&&smtp.password?{auth:{user:String(smtp.user),pass:String(smtp.password)}}:{})});
+  const transport=createSpaceSmtpTransport(smtp, 30_000);
   try{
     const info=await transport.sendMail({from:String(smtp.from),bcc:[...new Set(selected.map(p=>p.email))],subject:'ОДИС · '+file.title,
       text:'Во вложении отчёт «'+file.title+'».',attachments:[{filename:file.filename,path:file.path}]});

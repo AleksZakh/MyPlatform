@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { createSpaceSmtpTransport } from '../../utils/smtp-transport';
 import { prisma } from '../../utils/prisma';
 // A separate receipt prevents duplicate sends on a retry and never rolls back the chat message.
 export async function sendShareMail(messageId: number, senderId: number, recipientId: number, body: string, relativeUrl: string, emailUrl = relativeUrl) {
@@ -20,10 +20,7 @@ export async function sendShareMail(messageId: number, senderId: number, recipie
     const smtp = config.smtp;
     const base = new URL(String(config.siteUrl));
     if (base.protocol !== 'https:' || base.username || base.password || !email || !/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(email) || !smtp.host || !smtp.from) throw new Error('SMTP, HTTPS siteUrl or recipient email not configured');
-    const secure = String(smtp.secure).toLowerCase() === 'true';
-    const user = String(smtp.user || ''), pass = String(smtp.password || '');
-    if (!!user !== !!pass) throw new Error('SMTP credentials incomplete');
-    const transport = nodemailer.createTransport({ host: String(smtp.host), port: Number(smtp.port || 587), secure, requireTLS: !secure, ...(user && pass ? { auth: { user, pass } } : {}), connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000, tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true } });
+    const transport = createSpaceSmtpTransport(smtp);
     // SMTP accept is not proof of final delivery. Do not attach a copy of a restricted file.
     status = 'UNKNOWN';
     try { const result = await transport.sendMail({ from: String(smtp.from), to: email, subject: 'Space — вам отправили ссылку', text: body.slice(0, -relativeUrl.length) + new URL(emailUrl, base.origin).href + '\n\nДля открытия необходимы учётная запись Space и права на объект.' });

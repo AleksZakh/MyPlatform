@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { createSpaceSmtpTransport } from './smtp-transport';
 export async function sendPasswordResetEmail(email: string, token: string): Promise<void> {
   const config = useRuntimeConfig();
   const site = new URL(String(config.siteUrl || ''));
@@ -10,11 +10,7 @@ export async function sendPasswordResetEmail(email: string, token: string): Prom
   // Фрагмент не передаётся серверу и не попадает в access.log при открытии страницы.
   const link = new URL('/reset-password', site);
   link.hash = `token=${token}`;
-  const transport = nodemailer.createTransport({
-    host: String(smtp.host), port: Number(smtp.port || 587), secure: Boolean(smtp.secure),
-    connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000,
-    ...(smtp.user && smtp.password ? { auth: { user: String(smtp.user), pass: String(smtp.password) } } : {}),
-  });
+  const transport = createSpaceSmtpTransport(smtp);
   try {
     await transport.sendMail({ from: String(smtp.from), to: email,
       subject: 'Space — восстановление пароля',

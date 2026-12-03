@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { createSpaceSmtpTransport } from './smtp-transport';
 
 /** Send a delivery test through the same SMTP configuration as other Space mail. */
 export async function sendProfileTestMail(to: string): Promise<void> {
@@ -7,17 +7,7 @@ export async function sendProfileTestMail(to: string): Promise<void> {
     throw new Error('SMTP_NOT_CONFIGURED');
   }
 
-  const transport = nodemailer.createTransport({
-    host: String(smtp.host),
-    port: Number(smtp.port || 587),
-    secure: smtp.secure === true || String(smtp.secure) === 'true',
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 15_000,
-    ...(smtp.user && smtp.password
-      ? { auth: { user: String(smtp.user), pass: String(smtp.password) } }
-      : {}),
-  });
+  const transport = createSpaceSmtpTransport(smtp);
 
   try {
     const info = await transport.sendMail({

@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { createSpaceSmtpTransport } from './smtp-transport';
 
 type SendVerificationEmailParams = {
   email: string;
@@ -20,11 +20,7 @@ export const sendActivationEmail = async ({
   const config = useRuntimeConfig();
 
   const host = String(config.smtp.host || '');
-  const port = Number(config.smtp.port || 587);
-  const secure = Boolean(config.smtp.secure);
 
-  const user = String(config.smtp.user || '');
-  const password = String(config.smtp.password || '');
   const from = String(config.smtp.from || '');
 
   const siteUrl = String(
@@ -49,48 +45,35 @@ export const sendActivationEmail = async ({
     );
   }
 
-  const transporter =
-    nodemailer.createTransport({
-      host,
-      port,
-      secure,
-
-      ...(user && password
-        ? {
-            auth: {
-              user,
-              pass: password,
-            },
-          }
-        : {}),
-    });
+  const transporter = createSpaceSmtpTransport(config.smtp);
 
   const activationUrl =
     `${siteUrl}/activate-account?token=${encodeURIComponent(token)}`;
 
-  await transporter.sendMail({
-    from,
-    to: email,
+  try {
+    await transporter.sendMail({
+      from,
+      to: email,
 
-    subject:
-      'Space — активация учётной записи',
+      subject:
+        'Space — активация учётной записи',
 
-    text: [
-      `Здравствуйте, ${fullName}!`,
-      '',
-      'Ваша заявка на доступ к Space одобрена.',
-      '',
-      'Для активации учётной записи и установки пароля перейдите по ссылке:',
-      activationUrl,
-      '',
-      'Ссылка действует 24 часа.',
-      '',
-      `Ваш логин: ${email}`,
-      '',
-      'Если вы не подавали заявку на доступ, обратитесь к администратору.',
-    ].join('\n'),
+      text: [
+        `Здравствуйте, ${fullName}!`,
+        '',
+        'Ваша заявка на доступ к Space одобрена.',
+        '',
+        'Для активации учётной записи и установки пароля перейдите по ссылке:',
+        activationUrl,
+        '',
+        'Ссылка действует 24 часа.',
+        '',
+        `Ваш логин: ${email}`,
+        '',
+        'Если вы не подавали заявку на доступ, обратитесь к администратору.',
+      ].join('\n'),
 
-    html: `
+html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px;">
         <h2>Активация учётной записи Space</h2>
 
@@ -139,7 +122,10 @@ export const sendActivationEmail = async ({
         </p>
       </div>
     `,
-  });
+    });
+  } finally {
+    transporter.close();
+  }
 };
 
 export const sendVerificationEmail = async ({
@@ -151,11 +137,7 @@ export const sendVerificationEmail = async ({
   // console.log('[sendVerificationEmail] config:', config)
 
   const host = String(config.smtp.host || '');
-  const port = Number(config.smtp.port || 587);
-  const secure = Boolean(config.smtp.secure);
 
-  const user = String(config.smtp.user || '');
-  const password = String(config.smtp.password || '');
   const from = String(config.smtp.from || '');
 
   const appBaseUrl = String(
@@ -181,46 +163,33 @@ export const sendVerificationEmail = async ({
     );
   }
 
-  const transporter =
-    nodemailer.createTransport({
-      host,
-      port,
-      secure,
-
-      ...(user && password
-        ? {
-            auth: {
-              user,
-              pass: password,
-            },
-          }
-        : {}),
-    });
+  const transporter = createSpaceSmtpTransport(config.smtp);
 
   const verificationUrl =
     `${appBaseUrl}/verify-email?token=${encodeURIComponent(token)}`;
 
-  await transporter.sendMail({
-    from,
-    to: email,
+  try {
+    await transporter.sendMail({
+      from,
+      to: email,
 
-    subject:
-      'Space — подтверждение электронной почты',
+      subject:
+        'Space — подтверждение электронной почты',
 
-    text: [
-      `Здравствуйте, ${fullName}!`,
-      '',
-      'Вы отправили заявку на регистрацию в Space.',
-      '',
-      'Для подтверждения электронной почты перейдите по ссылке:',
-      verificationUrl,
-      '',
-      'Ссылка действует 24 часа.',
-      '',
-      'Если вы не отправляли заявку, просто проигнорируйте это письмо.',
-    ].join('\n'),
+      text: [
+        `Здравствуйте, ${fullName}!`,
+        '',
+        'Вы отправили заявку на регистрацию в Space.',
+        '',
+        'Для подтверждения электронной почты перейдите по ссылке:',
+        verificationUrl,
+        '',
+        'Ссылка действует 24 часа.',
+        '',
+        'Если вы не отправляли заявку, просто проигнорируйте это письмо.',
+      ].join('\n'),
 
-    html: `
+html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px;">
         <h2>Подтверждение электронной почты</h2>
 
@@ -264,7 +233,10 @@ export const sendVerificationEmail = async ({
         </p>
       </div>
     `,
-  });
+    });
+  } finally {
+    transporter.close();
+  }
 };
 
 

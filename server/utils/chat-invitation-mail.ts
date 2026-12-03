@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { createSpaceSmtpTransport } from './smtp-transport';
 export function sendChatInvitationEmail(email: string, senderName: string, project?: {id: number; name: string}) {
  return sendInvitationEmail(email, senderName, project, true);
 }
@@ -11,11 +11,7 @@ async function sendInvitationEmail(email: string, senderName: string, project: {
  if (site.protocol !== 'https:' && !(process.env.NODE_ENV === 'development' && site.hostname === 'localhost')) throw new Error('HTTPS siteUrl required');
  const smtp = config.smtp;
  if (!smtp.host || !smtp.from) throw new Error('SMTP not configured');
- const transport = nodemailer.createTransport({
-  host: String(smtp.host), port: Number(smtp.port || 587), secure: smtp.secure === true || String(smtp.secure) === 'true',
-  connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
-  ...(smtp.user && smtp.password ? { auth: { user: String(smtp.user), pass: String(smtp.password) } } : {}),
- });
+ const transport = createSpaceSmtpTransport(smtp);
  try {
   const info = await transport.sendMail({ from: String(smtp.from), to: email, subject: project ? 'Space — приглашение в проект' : 'Space — приглашение к общению',
    text: !activation && project ? `${senderName} приглашает вас в проект «${project.name}» в Space.\n\nОткройте ${new URL('/projects?invitations=1', site).href}\nВойдите в свою учётную запись Space, откройте «Приглашения» и примите или отклоните приглашение. Доступ к проекту появится только после принятия.\n\nПриглашение действует 7 дней.` : `${senderName} ${project ? `приглашает вас в проект «${project.name}» в Space` : 'приглашает вас к общению в Space'}.

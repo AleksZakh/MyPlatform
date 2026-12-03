@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import { createSpaceSmtpTransport } from '../utils/smtp-transport';
 import {prisma} from '../utils/prisma';
 import {notifyDialog} from './chat/notify';
 import {pairKey} from './chat/validation';
@@ -30,7 +30,7 @@ export async function deliverUptsNotifications(){
    const cfg=useRuntimeConfig(),smtp=cfg.smtp;
    if(!smtp?.host||!smtp.from)throw Error('SMTP не настроен');
    const site=new URL(String(cfg.siteUrl));if(!['http:','https:'].includes(site.protocol))throw Error('Неверный адрес Space');
-   const transport=nodemailer.createTransport({host:String(smtp.host),port:Number(smtp.port||587),secure:smtp.secure===true||String(smtp.secure)==='true',connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000,...(smtp.user&&smtp.password?{auth:{user:String(smtp.user),pass:String(smtp.password)}}:{})});
+   const transport=createSpaceSmtpTransport(smtp, 20_000);
    try{const sent=await transport.sendMail({from:String(smtp.from),to:recipient.email,subject:'Space · УПТС: работа по объекту',messageId:`<upts-${job.id}@${site.hostname}>`,text:job.body+'\n\n'+new URL(urlPath,site).href});if(!sent.accepted?.length)throw Error('SMTP отклонил получателя');}finally{transport.close();}
    await prisma.uptsNotification.update({where:{id:job.id},data:{emailSentAt:new Date()}});
   }catch{error+=(error?' ':'')+'Не удалось отправить email. Проверьте адрес сотрудника и настройки SMTP.';}
