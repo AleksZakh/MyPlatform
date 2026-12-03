@@ -179,16 +179,15 @@ async function save() {
           }}
         </p>
         <button
-          v-if="lib.canManage"
+          v-if="lib.canCreate"
           class="work-primary"
           @click="edit(tab === 'works' ? 'work' : 'template')"
         >
           {{ tab === "works" ? "+ Работа" : "+ Шаблон" }}
         </button>
       </div>
-      <p v-if="!lib.canManage" class="work-muted">
-        Режим просмотра. Библиотеку изменяют администраторы и сотрудники с
-        правом изменения раздела «Задачи и проекты».
+      <p v-if="!lib.canManage && !lib.canCreate" class="work-muted">
+        Режим просмотра. Права на библиотеку УПТС назначаются в центре администрирования.
       </p>
       <div v-if="tab === 'works'" class="work-table-wrap">
         <table>
@@ -223,9 +222,9 @@ async function save() {
             <strong
               ><WorkName :meta="{workKindKey:t.workKindKey}" emphasize>{{ t.name }}</WorkName> <small v-if="!t.active">· Архив</small></strong
             >
-            <div v-if="lib.canManage" class="work-actions">
-              <button @click="edit('template', t)">Изменить</button
-              ><button @click="edit('template', t, true)">Копировать</button>
+            <div v-if="lib.canManage || lib.canCreate" class="work-actions">
+              <button v-if="lib.canManage" @click="edit('template', t)">Изменить</button
+              ><button v-if="lib.canCreate" @click="edit('template', t, true)">Копировать</button>
             </div>
           </div>
           <p class="work-muted">Вид работ: {{ workKindName(t.workKindKey) || 'Не задан (прежний или пользовательский шаблон)' }}</p>

@@ -106,7 +106,7 @@ export async function buildAccessSnapshot(
     return { id: resource.id, key: resource.key, name: resource.name,
       description: resource.description, type: resource.type, isActive: resource.isActive,
       group: resource.departments.filter(item => item.isOwner).map(item => item.department.name).sort().join(', ')
-        || (resource.key.startsWith('diagnostic.')?'Диагностика ИССО':resource.key.startsWith('admin.') ? 'Администрирование' : 'Общие ресурсы'),
+        || (resource.key.startsWith('upts.')?'УПТС':resource.key.startsWith('diagnostic.')?'Диагностика ИССО':resource.key.startsWith('admin.') ? 'Администрирование' : 'Общие ресурсы'),
       actions }
   })
   // Version includes inherited access, membership, status and catalog changes.

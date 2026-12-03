@@ -1,5 +1,5 @@
 import {ACCESS_ACTIONS,type AccessRow,type AccessChange,type AccessSnapshot,type AccessSubjectKind,type AccessActionName} from '../types/access-management';
-export const accessScopes=[{key:'lab',name:'Лабораторный контроль'},{key:'diagnostic',name:'Диагностика ИССО'}] as const;
+export const accessScopes=[{key:'lab',name:'Лабораторный контроль'},{key:'diagnostic',name:'Диагностика ИССО'},{key:'upts',name:'УПТС — земельно-кадастровые работы'}] as const;
 export type DepartmentScope=typeof accessScopes[number]['key'];
 export type ScopeRights={view:boolean;create:boolean;update:boolean;delete:boolean;restore:boolean;manage:boolean};
 export const liveCapabilities=[{key:'view',label:'Просмотр'},{key:'create',label:'Создание'},{key:'update',label:'Изменение'},{key:'delete',label:'Удаление'},{key:'restore',label:'Корзина / восстановление'},{key:'manage',label:'Администрирование отдела'}] as const;
@@ -17,8 +17,8 @@ export function scopeRows(rows:AccessRow[],scope:DepartmentScope){return rows.fi
 export function desiredPermission(row:AccessRow,action:AccessActionName,rights:ScopeRights):boolean|null {
  if(row.type==='TABLE')return rights.view && rights[action.toLowerCase() as 'view'|'create'|'update'|'delete'];
  if(row.key.endsWith('.access-admin'))return ['VIEW','UPDATE'].includes(action)?rights.view&&rights.manage:null;
- if(row.key==='diagnostic.contracts.trash')return action==='VIEW'?rights.view&&rights.restore:null;
- if(row.key==='lab.event-journal')return action==='VIEW'?rights.view:null;
+ if((row.key==='diagnostic.contracts.trash'||row.key==='upts.trash'))return action==='VIEW'?rights.view&&rights.restore:null;
+ if((row.key==='lab.event-journal'||row.key==='upts.event-journal'))return action==='VIEW'?rights.view:null;
  if(row.key==='lab.incoming-control.edit-lock-override')return action==='UPDATE'?rights.view&&rights.manage:null;
  return null;
 }

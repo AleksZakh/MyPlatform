@@ -16,15 +16,15 @@ type DB=Prisma.TransactionClient;
 const id=z.number().int().positive();
 function canManageObject(p:ProjectPolicy,details:UptsObjectDetails|null,a:Actor){
  // Explicit read-only project roles and archives retain their restrictions.
- return !p.archivedAt && !['OBSERVER','CURATOR'].includes(projectRole(p,a)||'') &&
+ return a.uptsRights?.UPDATE!==false && !p.archivedAt && !['OBSERVER','CURATOR'].includes(projectRole(p,a)||'') &&
   (managesProject(p,a) || a.isSystemAdmin===true || details?.engineerId===a.id || details?.curatorId===a.id);
 }
 export function uptsTaskCapabilities(p:ProjectPolicy,details:UptsObjectDetails|null,t:{creatorId:number;assigneeId:number|null;status?:string;uptsWorkMeta?:unknown},a:Actor){
  const rights=taskRights({...t,project:p},a),canAssign=canManageObject(p,details,a);
  const readOnly=!!p.archivedAt || ['OBSERVER','CURATOR'].includes(projectRole(p,a)||'');
  const reviewing=t.status==='REVIEW'&&(t.uptsWorkMeta as UptsWorkMeta|null)?.completionPolicy?.targetStatus==='REVIEW';
- const canEditWork=!reviewing && !readOnly && (canAssign || rights.canEdit || t.assigneeId===a.id);
- return {...rights,canEdit:canEditWork,canEditDetails:canEditWork,canAssignUpts:canAssign,canDelete:!readOnly&&(canAssign||rights.canDelete)};
+ const canEditWork=a.uptsRights?.UPDATE!==false && !reviewing && !readOnly && (canAssign || rights.canEdit || t.assigneeId===a.id);
+ return {...rights,canEdit:canEditWork,canEditDetails:canEditWork,canAssignUpts:canAssign,canDelete:a.uptsRights?.DELETE!==false&&!readOnly&&(canAssign||rights.canDelete)};
 }
 const meta=(v:unknown)=>(v || {}) as UptsWorkMeta;
 export async function objectAccess(db:DB,contractId:number,a:Actor){

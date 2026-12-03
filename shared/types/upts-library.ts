@@ -32,4 +32,5 @@ export type UptsLibrary = {
   works: UptsWorkDefinition[];
   templates: UptsWorkTemplate[];
   canManage: boolean;
+  canCreate?: boolean;
 };

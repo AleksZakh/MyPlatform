@@ -24,10 +24,10 @@ const uploadInput = z.object({
 }).strict();
 const stateInput = z.object({ version: z.number().int().positive(), deleted: z.boolean() }).strict();
 function writable(p: ProjectPolicy, a: Actor, scope: string) {
-  return !p.archivedAt && (scope === 'PRIVATE' || createsTask(p, a));
+  return (!p.upts||a.uptsRights?.CREATE!==false) && !p.archivedAt && (scope === 'PRIVATE' || createsTask(p, a));
 }
 async function canManage(file: WorkProjectFile, p: ProjectPolicy, a: Actor,db:Prisma.TransactionClient=prisma) {
-  if (p.archivedAt) return false;
+  if (p.archivedAt || (!!p.upts && a.uptsRights?.DELETE===false)) return false;
   if (file.scope === 'PRIVATE') return file.ownerId === a.id;
   if(file.taskId){const task=await db.workTask.findUnique({where:{id:file.taskId},select:{status:true,uptsWorkMeta:true}});if(task?.status==='REVIEW'&&(task.uptsWorkMeta as import('../../../shared/types/upts-object').UptsWorkMeta|null)?.completionPolicy?.targetStatus==='REVIEW')return false;}
   if(managesProject(p,a))return true;
@@ -70,7 +70,7 @@ export async function projectFiles(event: H3Event, projectId: number) {
     prisma.workProjectFile.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 40, skip: (page - 1) * 40, include: { owner: { select: { id: true, fullName: true, login: true } } } }),
     prisma.workProjectFile.count({ where }),
   ]);
-  return { items: await Promise.all(rows.map(async f => ({ ...await dto(f, p, a), owner: f.owner }))), total, page, maxBytes: task?taskFileLimit():projectFileLimit(), canUpload: task?task.canUpload && scope==='SHARED':writable(p, a, scope) };
+  return { items: await Promise.all(rows.map(async f => ({ ...await dto(f, p, a), owner: f.owner }))), total, page, maxBytes: task?taskFileLimit():projectFileLimit(), canUpload: (!p.upts||a.uptsRights?.CREATE!==false) && (task?task.canUpload && scope==='SHARED':writable(p, a, scope)) };
 }
 export async function uploadProjectFile(event: H3Event, projectId: number) {
   const a = await workActor(event), p = await visibleProject(prisma, projectId, a);
@@ -126,6 +126,7 @@ export async function projectFileState(event: H3Event, projectId: number, rawId:
   return prisma.$transaction(async tx => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(20261019)`;
     const p = await visibleProject(tx, projectId, a);
+    if(p.upts&&!v.deleted)await (await import('../access-control.service')).requirePermission(event,'upts.trash','VIEW');
     const f = await tx.workProjectFile.findFirst({ where: { id, ...visibleFileWhere(projectId, a) } });
     if (!f) fail(404, 'Файл не найден.');
     if(!v.deleted && f.contractId && !await tx.uptsContract.findFirst({where:{id:f.contractId,deletedAt:null}}))fail(409,'Нельзя восстановить файл удалённого объекта.');

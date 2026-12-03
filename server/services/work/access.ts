@@ -2,6 +2,7 @@ import { createError, getHeader, setHeader, type H3Event } from 'h3';
 import { prisma } from '../../utils/prisma';
 import { resolveDomainGroupIds } from '../domain-group-directory.service';
 import { getAccessActor, requirePermission } from '../access-control.service';
+import {uptsObjectRights,requireUptsRequest} from '../upts-permissions';
 import { resolveUptsMembership } from '../upts-membership';
 export async function workActor(event:H3Event) {
  setHeader(event,'Cache-Control','private, no-store');
@@ -22,8 +23,9 @@ export async function workActor(event:H3Event) {
 
  const membership=await resolveUptsMembership(event,user,actor.isSystemAdmin,directoryGroupIds);
  const staff=actor.isSystemAdmin ? await resolveUptsMembership(event,user,false,membership.directoryIds) : membership;
+ const uptsRights=membership.allowed?await uptsObjectRights(event):{VIEW:false,CREATE:false,UPDATE:false,DELETE:false};
  directoryGroupIds=membership.directoryIds;
- return {uptsStaff:staff.allowed,uptsMember:membership.allowed,uptsAccessUnavailable:membership.unavailable,directoryGroupIds,id:actor.user.id,departmentId:actor.user.department?.isActive ? actor.user.department.id : null,
+ return {uptsRights,requireUpts:(action?:import('../upts-permissions').UptsAction)=>requireUptsRequest(event,action),uptsStaff:staff.allowed&&uptsRights.VIEW,uptsMember:membership.allowed&&uptsRights.VIEW,uptsAccessUnavailable:membership.unavailable,directoryGroupIds,id:actor.user.id,departmentId:actor.user.department?.isActive ? actor.user.department.id : null,
  department:actor.user.department?.isActive ? actor.user.department : null,isSystemAdmin:actor.isSystemAdmin};
 }
 export async function hasWorkGrant(event:H3Event, action:'CREATE'|'UPDATE') {

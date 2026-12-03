@@ -5,5 +5,5 @@ export default defineEventHandler(async event => {
   if (event.context.externalSessionRevoked) throw createError({ statusCode: 401 });
   const actor = await workActor(event);
   if (actor.uptsAccessUnavailable) throw createError({ statusCode: 503, message: 'Не удалось проверить группы УПТС в Active Directory.' });
-  return { allowed: actor.uptsMember };
+  return { allowed: actor.uptsMember, rights:actor.uptsRights };
 });

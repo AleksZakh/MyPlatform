@@ -8,7 +8,7 @@ import { computed } from 'vue';
 import type { UptsContractDTO } from '~~/shared/types/upts';
 import type { WorkUser } from '~~/shared/types/work';
 import { workUserName } from '~~/shared/types/work';
-const props=defineProps<{object:UptsContractDTO;owner?:WorkUser;count?:number;canManage?:boolean;newAssignment?:boolean;fields?:TileField[]}>();
+const props=defineProps<{object:UptsContractDTO;owner?:WorkUser;count?:number;canManage?:boolean;canDelete?:boolean;canCreate?:boolean;newAssignment?:boolean;fields?:TileField[]}>();
 const emit=defineEmits<{open:[];works:[];add:[];files:[];edit:[];view:[];remove:[];task:[number]}>();
 const selectedFields=computed(()=>(props.fields??DEFAULT_TILE_FIELDS).filter(field=>field!=='count'));
 const workCount=computed(()=>props.object.workProgress?props.object.workProgress.total+props.object.workProgress.cancelled:props.count??0);
@@ -34,10 +34,10 @@ const progressTitle=computed(()=>segments.value.map(s=>s.label+': '+s.count).joi
    <div class="upts-object-card-tools"><button type="button" aria-label="Открыть карточку объекта" title="Открыть карточку объекта" @click="emit('view')"><Icon name="lucide:panels-top-left"/></button><button type="button" class="upts-work-count" :aria-label="'Работы объекта: '+workCount" :title="'Количество работ: '+workCount" @click="emit('view')">{{workCount}}</button><ShareButton kind="upts-object" :id="object.id" icon-only/>
     <button v-if="canManage" type="button" aria-label="Редактировать объект" title="Редактировать объект" @click.stop="emit('edit')"><Icon name="lucide:pencil"/></button>
     <button type="button" aria-label="Документы объекта" title="Документы объекта" @click.stop="emit('files')"><Icon name="lucide:folder-open"/></button>
-    <button v-if="canManage" class="upts-object-card-delete" type="button" aria-label="Удалить объект" title="Удалить объект" @click.stop="emit('remove')"><Icon name="lucide:trash-2"/></button>
+    <button v-if="canDelete" class="upts-object-card-delete" type="button" aria-label="Удалить объект" title="Удалить объект" @click.stop="emit('remove')"><Icon name="lucide:trash-2"/></button>
    </div>
   </div>
-  <footer><button v-if="canManage" type="button" @click="emit('add')">+ Работа</button><button v-else type="button" @click="emit('works')">Работы</button><ObjectAuthor :author="object.author" :owner="owner"/></footer>
+  <footer><button v-if="canManage && canCreate" type="button" @click="emit('add')">+ Работа</button><button v-else type="button" @click="emit('works')">Работы</button><ObjectAuthor :author="object.author" :owner="owner"/></footer>
  </article>
 </template>
 <style scoped>

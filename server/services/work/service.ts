@@ -10,7 +10,7 @@ import { ensureProjectDirectory } from './file-storage';
 import { projectWhere, taskWhere, projectRole, managesProject, createsTask, taskRights, type Actor } from './policy';
 import { parse, projectInput, taskInput, taskMove, memberInput, removeMemberInput, versionInput, archiveInput, commentInput, dbDay, positiveId } from './input';
 export const userSelect={id:true,login:true,fullName:true} as const;
-export const projectInclude={group:{select:{id:true,name:true,isActive:true}},owner:{select:userSelect},department:{select:{id:true,key:true,name:true}},members:{include:{user:{select:userSelect}}}} as const;
+export const projectInclude={upts:{select:{projectId:true}},group:{select:{id:true,name:true,isActive:true}},owner:{select:userSelect},department:{select:{id:true,key:true,name:true}},members:{include:{user:{select:userSelect}}}} as const;
 export const contractSelect={id:true,number:true,name:true,color:true} as const;
 const taskInclude={uptsContract:{select:contractSelect},project:{include:projectInclude},assignee:{select:userSelect},participants:{select:{userId:true}},_count:{select:{comments:true}}} as const;
 type DB=Prisma.TransactionClient;
@@ -18,12 +18,12 @@ type Project=Prisma.WorkProjectGetPayload<{include:typeof projectInclude}>;
 type Task=Prisma.WorkTaskGetPayload<{include:typeof taskInclude}>;
 export function fail(statusCode:number,message:string):never {throw createError({statusCode,message});}
 export function version(current:number,requested:number|undefined){if(current!==requested)fail(409,'Запись уже изменилась. Обновите список и откройте её заново.');}
-export const projectDTO=(p:Project,a:Actor)=>({...p,canManage:managesProject(p,a),canCreateTask:createsTask(p,a),role:projectRole(p,a)});
+export const projectDTO=(p:Project,a:Actor)=>({...p,canManage:managesProject(p,a),canDeleteObjects:managesProject(p,a)&&(!p.upts||a.uptsRights?.DELETE!==false),canCreateTask:createsTask(p,a),role:projectRole(p,a)});
 const taskDTO=(t:Task,a:Actor)=>({...t,...taskRights(t,a),project:t.project ? {id:t.project.id,name:t.project.name,color:t.project.color}:null});
 export async function visibleProject(db:DB,id:number,a:Actor){
- if(a.uptsMember){const user=await db.user.findUnique({where:{id:a.id},select:{id:true,status:true,department:{select:{key:true,name:true,isActive:true}}}});a={...a,uptsStaff:await hasUptsMembership(db,user,false,a.directoryGroupIds),uptsMember:await hasUptsMembership(db,user,!!a.isSystemAdmin,a.directoryGroupIds)};}
- const p=await db.workProject.findFirst({where:{id,...projectWhere(a)},include:projectInclude});return p || fail(404,'Проект не найден или недоступен.');}
-export async function visibleTask(db:DB,id:number,a:Actor){const t=await db.workTask.findFirst({where:{id,...taskWhere(a)},include:taskInclude});return t || fail(404,'Задача не найдена или недоступна.');}
+ if(a.uptsMember){const user=await db.user.findUnique({where:{id:a.id},select:{id:true,status:true,department:{select:{key:true,name:true,isActive:true}}}});a={...a,uptsStaff:a.uptsRights?.VIEW!==false&&await hasUptsMembership(db,user,false,a.directoryGroupIds),uptsMember:a.uptsRights?.VIEW!==false&&await hasUptsMembership(db,user,!!a.isSystemAdmin,a.directoryGroupIds)};}
+ const p=await db.workProject.findFirst({where:{id,...projectWhere(a)},include:projectInclude});if(p?.upts)await a.requireUpts?.();return p || fail(404,'Проект не найден или недоступен.');}
+export async function visibleTask(db:DB,id:number,a:Actor){const t=await db.workTask.findFirst({where:{id,...taskWhere(a)},include:taskInclude});if(t?.project?.upts)await a.requireUpts?.();return t || fail(404,'Задача не найдена или недоступна.');}
 export async function activeUsers(db:DB,ids:number[]){if(!ids.length)return;const unique=[...new Set(ids)];const n=await db.user.count({where:{id:{in:unique},status:'ACTIVE'}});if(n!==unique.length)fail(400,'Один из участников неактивен или не найден.');}
 function auditSnapshot(value:unknown):Prisma.InputJsonValue {
  const v=value as Record<string,any>; const result:Record<string,any>={};
@@ -37,6 +37,7 @@ export async function mutation<T>(event:H3Event,actor:Actor,entity:string,action
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(20261019)`;
   const r=await fn(tx);
   const upts=entity.startsWith('Upts') || (entity==='WorkProject' && !!await tx.uptsProject.findUnique({where:{projectId:r.id},select:{projectId:true}})) || (entity==='WorkTask' && !!(await tx.workTask.findUnique({where:{id:r.id},select:{uptsContractId:true}}))?.uptsContractId);
+  if(upts)await actor.requireUpts?.(['INVITE_ACCEPT','INVITE_DECLINE'].includes(action)?'VIEW':action==='CREATE'?'CREATE':action==='DELETE'?'DELETE':'UPDATE');
   if(r.changed!==false)await writeAuditEvent({event,db:tx,actorUserId:actor.id,category:'DATA',result:'SUCCESS',resourceKey:upts?'upts.objects':'projects.shared',entityType:entity,entityId:r.id,action,afterData:auditSnapshot(r.value),note:(upts?'УПТС: ':'Задачи и проекты: ')+action});
   return r.value;
  },{maxWait:5000,timeout:15000});
@@ -44,7 +45,7 @@ export async function mutation<T>(event:H3Event,actor:Actor,entity:string,action
 export async function context(event:H3Event){
  const a=await workActor(event);
  const [departments,groups,canCreateShared,canAssign]=await Promise.all([prisma.department.findMany({where:{isActive:true},select:{id:true,key:true,name:true},orderBy:{name:'asc'}}),prisma.spaceGroup.findMany({where:{isActive:true},select:{id:true,name:true},orderBy:{name:'asc'}}),hasWorkGrant(event,'CREATE'),hasWorkGrant(event,'UPDATE')]);
- return {userId:a.id,department:departments.find(d=>d.id===a.departmentId)||null,departments,groups,canCreateShared,canAssign,isSystemAdmin:a.isSystemAdmin};
+ return {userId:a.id,department:departments.find(d=>d.id===a.departmentId)||null,departments,groups,canCreateShared,canAssign,uptsRights:a.uptsRights,isSystemAdmin:a.isSystemAdmin};
 }
 export async function people(event:H3Event){
  await workActor(event);const q=getQuery(event);const term=String(q.q||'').trim().slice(0,100);

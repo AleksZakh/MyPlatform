@@ -17,7 +17,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../utils/prisma";
 import { writeAuditEvent, computeAuditDelta } from "../utils/auditLog";
 import { uptsActor } from "./upts-access";
-import { hasWorkGrant } from "./work/access";
+import {hasUptsGrant} from "./upts-permissions";
 import { parse, dbDay } from "./work/input";
 import { uptsDay } from "./upts-input";
 import { visibleProject, fail, version } from "./work/service";
@@ -123,18 +123,18 @@ async function transact<T>(
     { maxWait: 5000, timeout: 15000 },
   );
 }
-async function editor(event: H3Event) {
+async function editor(event: H3Event, action:"CREATE"|"UPDATE") {
   const a = await uptsActor(event);
-  if (!a.isSystemAdmin && !(await hasWorkGrant(event, "UPDATE")))
+  if (!(await hasUptsGrant(event, "upts.library", action)))
     fail(
       403,
-      "Для изменения библиотеки требуется право изменения в разделе «Задачи и проекты».",
+      "Для этого действия требуется разрешение на ресурс «УПТС — библиотека работ» в центре администрирования.",
     );
   return a;
 }
 export async function library(event: H3Event) {
   const a = await uptsActor(event);
-  const [works, templates, canManage] = await Promise.all([
+  const [works, templates, canManage, canCreate] = await Promise.all([
     prisma.uptsWorkDefinition.findMany({
       orderBy: [{ contractType: "asc" }, { id: "asc" }],
     }),
@@ -142,12 +142,13 @@ export async function library(event: H3Event) {
       include: includeItems,
       orderBy: [{ contractType: "asc" }, { id: "asc" }],
     }),
-    a.isSystemAdmin ? Promise.resolve(true) : hasWorkGrant(event, "UPDATE"),
+    hasUptsGrant(event, "upts.library", "UPDATE"),
+    hasUptsGrant(event, "upts.library", "CREATE"),
   ]);
-  return { works, templates, canManage };
+  return { works, templates, canManage, canCreate };
 }
 export async function saveWork(event: H3Event, raw: unknown, workId?: number) {
-  const a = await editor(event),
+  const a = await editor(event,workId?"UPDATE":"CREATE"),
     v = parse(workInput, raw);
   if(v.completionPolicy){
     if(v.completionPolicy.targetStatus==='REVIEW'){
@@ -250,7 +251,7 @@ export async function saveWorkTemplate(
   raw: unknown,
   templateId?: number,
 ) {
-  const a = await editor(event),
+  const a = await editor(event,templateId?"UPDATE":"CREATE"),
     v = parse(templateInput, raw);
   if(!validWorkKind(v.contractType,v.workKindKey)) fail(400,"Вид работ не соответствует типу объекта.");
   return transact(event, a, async (tx) => {
