@@ -1,0 +1,10 @@
+import type { FileHandle } from 'node:fs/promises';
+export class StorageError extends Error { code: string; constructor(code:string); }
+export function contentType(extension:string):string;
+export function isImage(extension:string):boolean;
+export function keyForHash(hash:string):string;
+export function configuredRoot(env?:NodeJS.ProcessEnv):string|null;
+export function rootInfo(env?:NodeJS.ProcessEnv):Promise<string|null>;
+export function storageStatus(env?:NodeJS.ProcessEnv):Promise<'AVAILABLE'|'UNCONFIGURED'|'UNAVAILABLE'>;
+export function openBlob(blob:{sha256:string;relativeKey:string;extension:string;bytes:bigint|number|string},env?:NodeJS.ProcessEnv):Promise<{handle:FileHandle;bytes:number}>;
+export function disposition(name:string,extension:string,inline?:boolean):string;

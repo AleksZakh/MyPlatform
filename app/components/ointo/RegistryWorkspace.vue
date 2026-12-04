@@ -4,13 +4,16 @@ import Modal from '../work/Modal.vue';
 import TripDateInput from '../diagnostic/trips/TripDateInput.vue';
 import { tripDay } from '~~/shared/utils/diagnostic-trips';
 import ReferencePicker from './ReferencePicker.vue';
+import AssetAttachments from './AssetAttachments.vue';
+import type { AttachmentKind } from '~~/shared/ointo-attachments.mjs';
 import { OINTO_REGISTRY_RESOURCE, REGISTRY_PAGE_SIZE, emptyAssignment, displayRegistryDate, type AssignmentInput, type AccountingInput, type AccountingChoice, type RegistryRow, type RegistryPage, type RegistrySort, type RegistryRefKind } from '~~/shared/ointo-registry';
 
 const rows=ref<RegistryRow[]>([]),q=ref(''),page=ref(1),total=ref(0),sort=ref<RegistrySort>('name'),direction=ref<'asc'|'desc'>('asc'),mode=ref<'table'|'tree'>('table');
 const accountingFilter=ref('all'),compositionFilter=ref('all');
 const trail=ref<{id:number;name:string}[]>([]), parentId=computed(()=>trail.value[trail.value.length-1]?.id??null);
 const busy=ref(false),error=ref(''),notice=ref(''),canCreate=ref(false),canUpdate=ref(false),opening=ref(false),editor=ref(false),saving=ref(false),formError=ref('');
-const current=ref<RegistryRow|null>(null),cardTab=ref<'main'|'assignment'|'composition'>('main');
+const current=ref<RegistryRow|null>(null),cardTab=ref<'main'|'assignment'|'composition'|'documents'|'photos'|'metrology'>('main');
+const attachmentKind=computed<AttachmentKind|null>(()=>cardTab.value==='documents'?'DOCUMENT':cardTab.value==='photos'?'PHOTO':cardTab.value==='metrology'?'CERTIFICATE':null);
 const form=ref({equipmentCode:'',catalogItemId:null as number|null,serialNumber:'',note:'',parentId:null as number|null,accountingId:null as number|null});
 const dateText=ref('');
 const accountMode=ref<'none'|'existing'|'new'>('none'),account=ref<AccountingInput>({inventoryNumber:'',initialCost:null,accountingDate:null,category:null,leased:null}),assign=ref<AssignmentInput>(emptyAssignment());
@@ -39,7 +42,7 @@ function toggleSort(s:RegistrySort){if(sort.value===s)direction.value=direction.
 function init(row:RegistryRow|null){current.value=row;formError.value='';cardTab.value='main';form.value={equipmentCode:row?.equipmentCode||'',catalogItemId:row?.catalogItemId??null,serialNumber:row?.serialNumber||'',note:row?.note||'',parentId:row?.parentId??(row===null&&mode.value==='tree'?parentId.value:null),accountingId:row?.accountingAssetId??null};accountMode.value=row?.accountingAssetId?'existing':'none';account.value={inventoryNumber:row?.inventoryNumber||'',initialCost:row?.initialCost??null,accountingDate:row?.accountingDate??null,category:row?.category??null,leased:row?.leased??null};dateText.value=row?.accountingDate?.slice(0,10)||'';assign.value=emptyAssignment();editor.value=true;}
 async function open(row:RegistryRow|null){if(saving.value||opening.value)return;const g=++openGeneration;if(row===null){if(canCreate.value)init(null);return;}opening.value=true;try{const r=await $fetch<{data:RegistryRow}>(`/api/ointo/registry/${row.id}`);if(g===openGeneration&&alive)init(r.data);}catch(e){if(g===openGeneration)error.value=message(e,'Не удалось открыть карточку.');}finally{if(g===openGeneration)opening.value=false;}}
 function close(){if(!saving.value)editor.value=false;}
-async function save(){if(saving.value||(!current.value&&!canCreate.value)||(current.value&&!canUpdate.value))return;if(!form.value.catalogItemId||!form.value.equipmentCode.trim()){formError.value='Введите код оборудования и выберите номенклатуру.';cardTab.value='main';return;}const id=current.value?.id;
+async function save(){if(attachmentKind.value||saving.value||(!current.value&&!canCreate.value)||(current.value&&!canUpdate.value))return;if(!form.value.catalogItemId||!form.value.equipmentCode.trim()){formError.value='Введите код оборудования и выберите номенклатуру.';cardTab.value='main';return;}const id=current.value?.id;
   const common={catalogItemId:form.value.catalogItemId,serialNumber:form.value.serialNumber||null,note:form.value.note||null};
   let body:unknown;
   if(current.value)body={...common,version:current.value.version};else{
@@ -75,9 +78,10 @@ function cost(v:string|null){if(v===null)return '—';const [a,b]=v.split('.');r
     </div>
     <div class="work-actions registry-pages"><span class="work-muted">Записей{{ mode==='tree'?' на уровне':'' }}: {{ total }}</span><span class="registry-spacer"/><button type="button" :disabled="page<=1||busy" @click="page--">‹</button><span>{{ page }} / {{ pages }}</span><button type="button" :disabled="page>=pages||busy" @click="page++">›</button></div>
     <Modal v-if="editor" :title="current?.name||'Регистрация оборудования'" :subtitle="current?.equipmentCode||'Новая физическая единица'" icon="lucide:package" wide grey-header compact-height full-height fixed-sections :content-height="740" @close="close">
-      <form class="work-form registry-form" @submit.prevent="save"><div class="work-tabs"><button type="button" :aria-pressed="cardTab==='main'" @click="cardTab='main'">Характеристики</button><button type="button" :aria-pressed="cardTab==='assignment'" @click="cardTab='assignment'">Ответственность и местонахождение</button><button type="button" :aria-pressed="cardTab==='composition'" @click="cardTab='composition'">Состав</button></div>
+      <form class="work-form registry-form" @submit.prevent="save"><div class="work-tabs"><button type="button" :aria-pressed="cardTab==='main'" @click="cardTab='main'">Характеристики</button><button type="button" :aria-pressed="cardTab==='assignment'" @click="cardTab='assignment'">Ответственность и местонахождение</button><button type="button" :aria-pressed="cardTab==='composition'" @click="cardTab='composition'">Состав</button><template v-if="current"><button type="button" :disabled="saving" :aria-pressed="cardTab==='documents'" @click="cardTab='documents'">Документы</button><button type="button" :disabled="saving" :aria-pressed="cardTab==='photos'" @click="cardTab='photos'">Фотографии</button><button type="button" :disabled="saving" :aria-pressed="cardTab==='metrology'" @click="cardTab='metrology'">Метрология</button></template></div>
       <div class="registry-form-scroll">
-      <fieldset :disabled="saving||!writable">
+      <AssetAttachments v-if="current && attachmentKind" :key="current.id" :asset-id="current.id" :kind="attachmentKind" />
+      <fieldset v-else :disabled="saving||!writable">
         <template v-if="cardTab==='main'"><div class="work-two"><label>Код оборудования<input v-model="form.equipmentCode" :disabled="!!current" required maxlength="255" /></label><label>Заводской номер<input v-model="form.serialNumber" maxlength="255" /></label></div>
           <ReferencePicker kind="catalog" source="registry" label="Номенклатура" :model-value="form.catalogItemId" :current-name="current?.name" :disabled="!writable" required @update:model-value="form.catalogItemId=$event" />
           <p class="work-muted registry-catalog-help">Номенклатура — модель или вид изделия из справочника, общий для одинаковых экземпляров. Если нужной позиции нет, добавьте её в «Справочники → Номенклатура».</p>
@@ -93,7 +97,7 @@ function cost(v:string|null){if(v===null)return '—';const [a,b]=v.split('.');r
         <template v-else><template v-if="current"><div class="registry-read-grid"><div><small>Родительский комплекс</small><strong>{{ current.parentName||'Самостоятельная единица' }} {{ current.parentCode||'' }}</strong></div><div><small>Прямых компонентов</small><strong>{{ current.childrenCount }}</strong></div></div><p class="work-muted">Чтобы просмотреть вложения, откройте состав из таблицы или иерархии. Изменение комплектации существующего имущества будет отдельной операцией.</p></template><template v-else><ReferencePicker kind="parents" source="registry" label="Родительский комплекс (необязательно)" :model-value="form.parentId" :current-name="trail[trail.length-1]?.name" @update:model-value="form.parentId=$event" /><p class="work-muted">Физическая связь с комплексом не определяет автоматически принадлежность бухгалтерскому объекту.</p></template></template>
       </fieldset>
       </div>
-      <p v-if="formError" class="work-error" role="alert">{{ formError }}</p><div class="work-actions registry-form-actions"><span class="registry-spacer"/><button type="button" :disabled="saving" @click="close">{{ writable?'Отменить':'Закрыть' }}</button><button v-if="writable" class="work-primary" type="submit" :disabled="saving">{{ saving?'Сохранение…':'Сохранить' }}</button></div></form>
+      <p v-if="formError" class="work-error" role="alert">{{ formError }}</p><div class="work-actions registry-form-actions"><span class="registry-spacer"/><button type="button" :disabled="saving" @click="close">{{ writable?'Отменить':'Закрыть' }}</button><button v-if="writable&&!attachmentKind" class="work-primary" type="submit" :disabled="saving">{{ saving?'Сохранение…':'Сохранить' }}</button></div></form>
     </Modal>
   </section>
 </template>
@@ -124,7 +128,8 @@ function cost(v:string|null){if(v===null)return '—';const [a,b]=v.split('.');r
 .registry-grid td:last-child button{display:inline-flex;align-items:center;gap:3px;padding:1px 4px;max-width:100%;white-space:nowrap}
 .registry-pages,.registry-breadcrumb{flex:none}.registry-breadcrumb{font-size:12px}.registry-form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;min-width:0;gap:8px;overflow:hidden}
 /* OINTO v0.6a.1: fixed tabs and footer; only tab content scrolls. */
-.registry-form > .work-tabs{flex:0 0 auto;min-width:0}
+.registry-form > .work-tabs{flex:0 0 auto;min-width:0;flex-wrap:wrap;overflow:visible;gap:5px;padding-bottom:6px}
+.registry-form > .work-tabs button{font-size:12px;padding:5px 8px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .registry-form-scroll{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px 6px 4px 3px}
 .registry-form > .work-error{flex:0 0 auto;max-height:min(96px,18dvh);overflow-y:auto;margin:0!important;padding:6px 9px;overflow-wrap:anywhere}.registry-form fieldset{gap:10px}.registry-read-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 15px}.registry-read-grid div{display:grid;gap:3px;overflow-wrap:anywhere}.registry-read-grid small{color:var(--work-muted)}.registry-read-grid strong{font-size:13px;font-weight:500}.registry-heading{font-size:14px;font-weight:650}.registry-form-actions{flex:0 0 auto;justify-content:flex-end;gap:8px;border:1px solid var(--work-line);border-radius:5px;background:var(--work-panel);padding:8px 10px}
 .registry-form-actions button{flex:0 0 auto}.registry-form :deep(input),.registry-form :deep(select){padding:5px 8px}.registry-form :deep(.work-tabs){padding-bottom:5px}.registry-form :deep(.ointo-ref){min-width:0}

@@ -2606,6 +2606,7 @@ model OintoAccountingAsset {
 }
 
 model OintoAsset {
+  attachments OintoAssetAttachment[]
   id Int @id @default(autoincrement())
   equipmentCode String @unique @db.VarChar(255)
   legacyId String? @unique @db.VarChar(100)
@@ -2665,4 +2666,36 @@ model OintoAssetComposition {
   @@index([parentId, endedAt])
   @@index([childId, endedAt])
   @@map("ointo_asset_compositions")
+}
+
+// OINTO v0.6c.2: immutable scanned content and independent legacy attachment links.
+model OintoFileBlob {
+  sha256 String @id @db.VarChar(64)
+  relativeKey String @unique @db.VarChar(70)
+  bytes BigInt
+  extension String @db.VarChar(8)
+  verifiedAt DateTime @db.Timestamptz(3)
+  scannedAt DateTime @db.Timestamptz(3)
+  scanEngine String @db.VarChar(255)
+  scanEvidenceSha256 String @db.VarChar(64)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  attachments OintoAssetAttachment[]
+  @@map("ointo_file_blobs")
+}
+
+model OintoAssetAttachment {
+  id Int @id @default(autoincrement())
+  assetId Int
+  blobSha256 String @db.VarChar(64)
+  kind String @db.VarChar(16)
+  originalName String @db.Text
+  legacyFileId String @db.VarChar(100)
+  sourceCell String @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  asset OintoAsset @relation(fields: [assetId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  blob OintoFileBlob @relation(fields: [blobSha256], references: [sha256], onDelete: Restrict, onUpdate: Cascade)
+  @@unique([assetId, legacyFileId, sourceCell, kind], map: "ointo_asset_attachment_origin_uq")
+  @@index([assetId, kind, id], map: "ointo_asset_attachment_asset_kind_idx")
+  @@index([blobSha256], map: "ointo_asset_attachment_blob_idx")
+  @@map("ointo_asset_attachments")
 }
