@@ -53,7 +53,26 @@ export async function storageStatus(env=process.env) {
   try { return (await rootInfo(env)) ? 'AVAILABLE' : 'UNCONFIGURED'; }
   catch { return 'UNAVAILABLE'; }
 }
+// NOT_SCANNED files never share the namespace used by older releases.
+export function scanAccess(blob,env=process.env) {
+  const fields=[blob.scannedAt,blob.scanEngine,blob.scanEvidenceSha256];
+  if(blob.scanStatus==='NOT_SCANNED' && fields.every(v=>v===null)) {
+    return {scanStatus:'NOT_SCANNED',downloadAllowed:env.OINTO_ALLOW_UNSCANNED_DOWNLOADS==='true',previewAllowed:false};
+  }
+  if(blob.scanStatus==='SCANNED' && fields.every(v=>v!==null&&v!==undefined) && typeof blob.scanEngine==='string' && blob.scanEngine.trim() && /^[0-9a-f]{64}$/.test(blob.scanEvidenceSha256) && Number.isFinite(new Date(blob.scannedAt).getTime())) {
+    return {scanStatus:'SCANNED',downloadAllowed:true,previewAllowed:true};
+  }
+  fail('INVALID_SCAN_METADATA');
+}
 export async function openBlob(blob,env=process.env) {
+  return openAt(blob,env,false);
+}
+export async function openUnscannedBlob(blob,env=process.env) {
+  const access=scanAccess(blob,env);
+  if(access.scanStatus!=='NOT_SCANNED'||!access.downloadAllowed) fail('UNSCANNED_BLOCKED');
+  return openAt(blob,env,true);
+}
+async function openAt(blob,env,unscanned) {
   const key=keyForHash(blob.sha256);
   if(blob.relativeKey!==key) fail('INVALID_METADATA');
   contentType(blob.extension);
@@ -61,9 +80,11 @@ export async function openBlob(blob,env=process.env) {
   if(!Number.isSafeInteger(bytes)||bytes<=0||String(bytes)!==String(blob.bytes)) fail('INVALID_METADATA');
   const root=await rootInfo(env);
   if(!root) fail('STORAGE_UNCONFIGURED');
-  const p=path.join(root,'blobs',key);
+  const base=unscanned?path.join(root,'quarantine','unscanned'):path.join(root,'blobs');
+  const p=path.join(base,key);
   let handle;
   try {
+    if(unscanned) { await secureDir(path.join(root,'quarantine')); await secureDir(base); }
     await secureDir(path.dirname(path.dirname(p)));
     await secureDir(path.dirname(p));
     // O_NONBLOCK also avoids hanging on a non-regular file such as a FIFO.

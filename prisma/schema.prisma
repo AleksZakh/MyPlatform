@@ -2675,9 +2675,10 @@ model OintoFileBlob {
   bytes BigInt
   extension String @db.VarChar(8)
   verifiedAt DateTime @db.Timestamptz(3)
-  scannedAt DateTime @db.Timestamptz(3)
-  scanEngine String @db.VarChar(255)
-  scanEvidenceSha256 String @db.VarChar(64)
+  scanStatus String @default("NOT_SCANNED") @db.VarChar(16)
+  scannedAt DateTime? @db.Timestamptz(3)
+  scanEngine String? @db.VarChar(255)
+  scanEvidenceSha256 String? @db.VarChar(64)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   attachments OintoAssetAttachment[]
   @@map("ointo_file_blobs")

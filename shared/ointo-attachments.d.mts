@@ -1,6 +1,6 @@
 export type AttachmentKind = 'DOCUMENT'|'PHOTO'|'CERTIFICATE';
 export type StorageStatus = 'AVAILABLE'|'UNCONFIGURED'|'UNAVAILABLE';
-export interface AttachmentRow { id:number; kind:AttachmentKind; originalName:string; extension:string; mimeType:string; bytes:string; createdAt:string; previewKind:'IMAGE'|'DOWNLOAD' }
+export interface AttachmentRow { id:number; kind:AttachmentKind; originalName:string; extension:string; mimeType:string; bytes:string; createdAt:string; previewKind:'IMAGE'|'DOWNLOAD'; scanStatus:'SCANNED'|'NOT_SCANNED'; downloadAllowed:boolean }
 export interface AttachmentState {status:'loading'|'ready'|'error';data:AttachmentRow[];storageStatus:StorageStatus|null;error:string}
 export function validId(id:unknown):boolean;
 export function listUrl(assetId:number):string;

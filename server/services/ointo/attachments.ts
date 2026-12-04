@@ -2,7 +2,7 @@ import { createError, getQuery, getRouterParam, sendStream, setHeader, type H3Ev
 import { prisma } from '../../utils/prisma';
 import { requirePermission } from '../access-control.service';
 import { OINTO_REGISTRY_RESOURCE } from '../../../shared/ointo-registry';
-import { contentType, disposition, isImage, openBlob, storageStatus, StorageError } from './file-storage.mjs';
+import { contentType, disposition, isImage, openBlob, openUnscannedBlob, scanAccess, storageStatus, StorageError } from './file-storage.mjs';
 
 function idParam(event:H3Event,key:string) {
   const raw=getRouterParam(event,key) ?? '';
@@ -17,13 +17,17 @@ async function authorize(event:H3Event) {
   await requirePermission(event,'ointo.section','VIEW');
   await requirePermission(event,OINTO_REGISTRY_RESOURCE,'VIEW');
 }
-const blobSelect={sha256:true,relativeKey:true,bytes:true,extension:true} as const;
+const scanSelect={scanStatus:true,scannedAt:true,scanEngine:true,scanEvidenceSha256:true} as const;
+const blobSelect={sha256:true,relativeKey:true,bytes:true,extension:true,...scanSelect} as const;
 export async function listAttachments(event:H3Event) {
   await authorize(event);
   const assetId=idParam(event,'id');
   if(!await prisma.ointoAsset.findUnique({where:{id:assetId},select:{id:true}})) throw createError({statusCode:404,message:'Оборудование не найдено.'});
-  const rows=await prisma.ointoAssetAttachment.findMany({where:{assetId},select:{id:true,kind:true,originalName:true,createdAt:true,blob:{select:{bytes:true,extension:true}}},orderBy:[{kind:'asc'},{id:'asc'}]});
-  return {storageStatus:await storageStatus(),data:rows.map(r=>({id:r.id,kind:r.kind,originalName:r.originalName,createdAt:r.createdAt.toISOString(),bytes:String(r.blob.bytes),extension:r.blob.extension,mimeType:contentType(r.blob.extension),previewKind:isImage(r.blob.extension)?'IMAGE':'DOWNLOAD'}))};
+  const rows=await prisma.ointoAssetAttachment.findMany({where:{assetId},select:{id:true,kind:true,originalName:true,createdAt:true,blob:{select:{bytes:true,extension:true,...scanSelect}}},orderBy:[{kind:'asc'},{id:'asc'}]});
+  return {storageStatus:await storageStatus(),data:rows.map(r=>{
+    const access=scanAccess(r.blob);
+    return {id:r.id,kind:r.kind,originalName:r.originalName,createdAt:r.createdAt.toISOString(),bytes:String(r.blob.bytes),extension:r.blob.extension,mimeType:contentType(r.blob.extension),scanStatus:access.scanStatus,downloadAllowed:access.downloadAllowed,previewKind:access.previewAllowed&&isImage(r.blob.extension)?'IMAGE':'DOWNLOAD'};
+  })};
 }
 export async function readAttachment(event:H3Event) {
   await authorize(event);
@@ -31,15 +35,19 @@ export async function readAttachment(event:H3Event) {
   // No direct lookup by hash; both IDs must identify the same attachment.
   const link=await prisma.ointoAssetAttachment.findFirst({where:{id:linkId,assetId},select:{originalName:true,blob:{select:blobSelect}}});
   if(!link) throw createError({statusCode:404,message:'Вложение не найдено.'});
-  const preview=getQuery(event).preview==='1' && isImage(link.blob.extension);
+  const access=scanAccess(link.blob);
+  if(!access.downloadAllowed) throw createError({statusCode:403,message:'Антивирусная проверка файла не выполнена. Скачивание запрещено.',data:{code:'UNSCANNED_BLOCKED'}});
+  if(getQuery(event).preview==='1'&&!access.previewAllowed) throw createError({statusCode:403,message:'Предпросмотр непроверенного файла запрещён.'});
+  const preview=getQuery(event).preview==='1' && access.previewAllowed && isImage(link.blob.extension);
   let opened:Awaited<ReturnType<typeof openBlob>>;
-  try { opened=await openBlob(link.blob); }
+  try { opened=access.scanStatus==='NOT_SCANNED'?await openUnscannedBlob(link.blob):await openBlob(link.blob); }
   catch(error) {
     if(error instanceof StorageError) throw createError({statusCode:503,message:'Хранилище ОИНТО недоступно или файл не прошёл проверку.',data:{code:error.code}});
     throw error;
   }
   let stream:ReturnType<typeof opened.handle.createReadStream>|undefined;
   try {
+    setHeader(event,'X-OINTO-Scan-Status',access.scanStatus);
     setHeader(event,'Content-Type',contentType(link.blob.extension));
     setHeader(event,'Content-Disposition',disposition(link.originalName,link.blob.extension,preview));
     setHeader(event,'Content-Length',opened.bytes);

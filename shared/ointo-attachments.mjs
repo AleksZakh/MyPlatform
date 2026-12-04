@@ -10,11 +10,12 @@ export function listUrl(assetId) {
 }
 export function contentUrl(assetId, row, preview = false) {
   if (!validId(row?.id)) throw new Error('Invalid attachment id');
+  if(row.downloadAllowed!==true) throw new Error('Download blocked');
   if (preview && !canPreview(row)) throw new Error('Invalid preview');
   return `${listUrl(assetId)}/${row.id}/content${preview ? '?preview=1' : ''}`;
 }
 export function canPreview(row) {
-  return row?.previewKind === 'IMAGE' && imageExtensions.has(row.extension);
+  return row?.scanStatus === 'SCANNED' && row.downloadAllowed === true && row.previewKind === 'IMAGE' && imageExtensions.has(row.extension);
 }
 export function parseAttachments(value) {
   if (!value || !statuses.has(value.storageStatus) || !Array.isArray(value.data)) throw new Error('Invalid attachment response');
@@ -25,10 +26,12 @@ export function parseAttachments(value) {
         typeof row.mimeType !== 'string' || typeof row.bytes !== 'string' || !/^[1-9]\d*$/.test(row.bytes) ||
         !Number.isSafeInteger(Number(row.bytes)) || typeof row.createdAt !== 'string' ||
         !Number.isFinite(Date.parse(row.createdAt)) || !['IMAGE','DOWNLOAD'].includes(row.previewKind) ||
-        (row.previewKind === 'IMAGE') !== imageExtensions.has(row.extension)) throw new Error('Invalid attachment metadata');
+        !['SCANNED','NOT_SCANNED'].includes(row.scanStatus) || typeof row.downloadAllowed !== 'boolean' ||
+        (row.scanStatus === 'SCANNED' && row.downloadAllowed !== true) ||
+        (row.previewKind === 'IMAGE') !== (row.scanStatus === 'SCANNED' && imageExtensions.has(row.extension))) throw new Error('Invalid attachment metadata');
     seen.add(row.id);
     // Discard unrecognized fields including any URL/path supplied by a response.
-    return {id:row.id,kind:row.kind,originalName:row.originalName,extension:row.extension,mimeType:row.mimeType,bytes:row.bytes,createdAt:row.createdAt,previewKind:row.previewKind};
+    return {id:row.id,kind:row.kind,originalName:row.originalName,extension:row.extension,mimeType:row.mimeType,bytes:row.bytes,createdAt:row.createdAt,previewKind:row.previewKind,scanStatus:row.scanStatus,downloadAllowed:row.downloadAllowed};
   });
   return {storageStatus:value.storageStatus,data};
 }
