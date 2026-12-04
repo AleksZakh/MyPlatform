@@ -8,7 +8,7 @@ function go(value:number){emit('update:modelValue',pageWindow(props.total,value,
 </script>
 <template><nav class="upts-object-pagination" :class="{'is-compact':compact}" aria-label="Страницы объектов">
  <span role="status">{{ total?window.start+1:0 }}–{{ window.end }} из {{ total }}</span>
- <label>{{compact?'По':'На странице'}} <select :value="pageSize" aria-label="Объектов на странице" @change="emit('update:pageSize',Number(($event.target as HTMLSelectElement).value))"><option :value="24">24</option><option :value="48">48</option><option :value="96">96</option></select></label>
+ <label>{{compact?'По':'На странице'}} <select :value="pageSize" aria-label="Объектов на странице" @change="emit('update:pageSize',Number(($event.target as HTMLSelectElement).value))"><option :value="15">15</option><option :value="24">24</option><option :value="48">48</option><option :value="96">96</option></select></label>
  <div><button type="button" :disabled="window.page===1" @click="go(1)" aria-label="Первая страница">«</button><button type="button" :disabled="window.page===1" @click="go(window.page-1)">Назад</button><label>{{compact?'Стр.':'Страница'}} <input type="number" min="1" :max="window.pages" :value="window.page" aria-label="Номер страницы объектов" @change="go(Number(($event.target as HTMLInputElement).value))" /> / {{ window.pages }}</label><button type="button" :disabled="window.page===window.pages" @click="go(window.page+1)">Далее</button><button type="button" :disabled="window.page===window.pages" @click="go(window.pages)" aria-label="Последняя страница">»</button></div>
 </nav></template>
 <style scoped>

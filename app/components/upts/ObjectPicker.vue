@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import {ref,computed,onMounted,onBeforeUnmount,useId,watch,nextTick} from 'vue';
 import {objectChoices,objectOptionLabel,type ObjectOption} from '~~/shared/utils/upts-pagination';
-const props=withDefaults(defineProps<{items:ObjectOption[];modelValue:number|null;label?:string;emptyLabel?:string;disabled?:boolean}>(),{label:'Объект',emptyLabel:'Все доступные объекты',disabled:false});
+const props=withDefaults(defineProps<{items:ObjectOption[];modelValue:number|null;label?:string;emptyLabel?:string;disabled?:boolean;remote?:boolean;archived?:boolean}>(),{label:'Объект',emptyLabel:'Все доступные объекты',disabled:false});
 const emit=defineEmits<{'update:modelValue':[value:number|null]}>();
 const root=ref<HTMLElement|null>(null),input=ref<HTMLInputElement|null>(null),opened=ref(false),query=ref(''),active=ref(0);
 const listId=useId();
 const selected=computed(()=>props.items.find(x=>x.id===props.modelValue));
-const choices=computed(()=>objectChoices(props.items,query.value));
+const remoteItems=ref<ObjectOption[]>([]),remoteTotal=ref(0),remoteBusy=ref(false),remoteError=ref('');
+let timer:ReturnType<typeof setTimeout>|undefined,controller:AbortController|undefined,sequence=0;
+const choices=computed(()=>props.remote?{rows:remoteItems.value,total:remoteTotal.value}:objectChoices(props.items,query.value));
+watch([query,opened,()=>props.archived],()=>{
+ if(!props.remote)return;const n=++sequence;clearTimeout(timer);controller?.abort();remoteItems.value=[];remoteTotal.value=0;remoteError.value='';
+ if(!opened.value){remoteBusy.value=false;return;}remoteBusy.value=true;
+ timer=setTimeout(async()=>{controller=new AbortController();try{
+  const result=await $fetch<import('~~/shared/types/upts').UptsSnapshot>('/api/upts/registry',{query:{q:query.value,pageSize:15,archived:props.archived?'1':'0'},signal:controller.signal});
+  if(n!==sequence)return;remoteItems.value=result.projects.flatMap(p=>p.upts.contracts);remoteTotal.value=result.registry?.total||0;
+ }catch(e:any){if(n===sequence&&!controller?.signal.aborted)remoteError.value=e.data?.message||'Не удалось выполнить поиск.';}finally{if(n===sequence)remoteBusy.value=false;}},250);
+},{flush:'sync'});
 const display=computed(()=>opened.value?query.value:selected.value?objectOptionLabel(selected.value):'');
 const options=computed(()=>[{id:null as number|null,label:props.emptyLabel},...choices.value.rows.map(x=>({id:x.id,label:objectOptionLabel(x)}))]);
 function open(){if(props.disabled)return;query.value='';active.value=0;opened.value=true;}
@@ -25,13 +35,14 @@ async function key(e:KeyboardEvent){
 watch(()=>props.disabled,v=>{if(v)opened.value=false;});
 watch(()=>props.modelValue,()=>{opened.value=false;query.value='';});
 onMounted(()=>document.addEventListener('pointerdown',outside));
-onBeforeUnmount(()=>document.removeEventListener('pointerdown',outside));
+onBeforeUnmount(()=>{document.removeEventListener('pointerdown',outside);sequence++;clearTimeout(timer);controller?.abort();});
 </script>
 <template><div ref="root" class="upts-object-picker" @focusout="blur">
  <div class="picker-input"><input ref="input" :value="display" :disabled="disabled" :placeholder="selected?objectOptionLabel(selected):emptyLabel" :aria-label="label" role="combobox" aria-autocomplete="list" :aria-expanded="opened" :aria-controls="listId" :aria-activedescendant="opened?listId+'-'+active:undefined" autocomplete="off" @focus="open" @click="!opened&&open()" @input="type" @keydown="key" /><button v-if="modelValue!==null" type="button" :disabled="disabled" :aria-label="'Очистить: '+label" @click="choose(null)">×</button></div>
  <div v-if="opened" class="picker-popup"><p class="picker-hint">Поиск по номеру, названию, кадастровому номеру или дороге</p>
+  <p v-if="remoteBusy" class="picker-hint">Поиск…</p><p v-if="remoteError" class="picker-hint" role="alert">{{remoteError}}</p>
   <ul :id="listId" role="listbox" :aria-label="label"><li v-for="(option,i) in options" :id="listId+'-'+i" :key="option.id??'all'" role="option" :aria-selected="option.id===modelValue" :class="{active:i===active}" @pointerdown.prevent="choose(option.id)">{{ option.label }}</li></ul>
-  <p v-if="choices.total>choices.rows.length" class="picker-hint" role="status">Показаны первые {{ choices.rows.length }} из {{ choices.total }}. Уточните поиск.</p><p v-else-if="!choices.total" class="picker-hint" role="status">Совпадений нет.</p>
+  <p v-if="choices.total>choices.rows.length" class="picker-hint" role="status">Показаны первые {{ choices.rows.length }} из {{ choices.total }}. Уточните поиск.</p><p v-else-if="!choices.total && !remoteBusy && !remoteError" class="picker-hint" role="status">Совпадений нет.</p>
  </div>
 </div></template>
 <style scoped>

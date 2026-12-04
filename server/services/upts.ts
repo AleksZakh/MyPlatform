@@ -102,7 +102,7 @@ export async function snapshot(event: H3Event, reportFilters?: Record<string, un
     async (tx) => {
       const where = {
         ...projectWhere(a),
-        upts: { isNot: null },
+        upts: contractId?{contracts:{some:{id:contractId,deletedAt:null}}}:{ isNot: null },
         archivedAt: q.archived === '1' ? { not: null } : null,
         ...(projectId ? { id: projectId } : {}),
       };
@@ -116,7 +116,7 @@ export async function snapshot(event: H3Event, reportFilters?: Record<string, un
           upts: {
             include: {
               objects: { include: { object: true }, orderBy: { id: 'asc' } },
-              contracts: { where:{deletedAt:null}, orderBy: { id: 'asc' } },
+              contracts: { where:{deletedAt:null,...(contractId?{id:contractId}:{})}, orderBy: { id: 'asc' } },
             },
           },
         },
@@ -124,6 +124,7 @@ export async function snapshot(event: H3Event, reportFilters?: Record<string, un
       });
       const taskWhere = {
         projectId: { in: projects.map((p) => p.id) },
+        ...(contractId?{uptsContractId:contractId}:{}),
         deletedAt: null,
         ...(employeeId ? { assigneeId: employeeId } : {}),
       };

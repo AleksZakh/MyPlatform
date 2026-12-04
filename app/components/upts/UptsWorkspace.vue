@@ -77,7 +77,7 @@ const {
   attention,
   nearest,
   objectRows,
-  contractRows, pagedContractRows, contractPage, contractPageSize,
+  contractRows, pagedContractRows, contractPage, contractPageSize, contractTotal, loadPeople, registryDocumentTypes, loadDocumentTypes,
   nav,
   projectEditor,
   editingProject,
@@ -119,7 +119,7 @@ const reportRoute=useRoute();
 const documentExport=ref(false),eventJournal=ref(false),reportBuilder=ref(reportRoute.query.reports==='1');
 const initialReportId=computed(()=>typeof reportRoute.query.reportId==='string'?reportRoute.query.reportId:undefined);
 watch(()=>[reportRoute.query.reports,reportRoute.query.reportId],()=>{if(reportRoute.query.reports==='1')reportBuilder.value=true;});
-const documentTypes=computed(()=>[...new Set(allContracts.value.flatMap(c=>c.documentTypes||[]))].sort((a,b)=>a.localeCompare(b,'ru')));
+const documentTypes=computed(()=>[...new Set([...registryDocumentTypes.value,...allContracts.value.flatMap(c=>c.documentTypes||[]),...(documentType.value?[documentType.value]:[])])].sort((a,b)=>a.localeCompare(b,'ru')));
 const exportFilters=computed(()=>({projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,objectStatus:objectStatus.value,archived:archived.value?'1':'0'}));
 const overviewId=ref<number|null>(null),deletingObject=ref<UptsContractDTO|null>(null),deleteError=ref(''),deleteBusy=ref(false);
 const registryView=useUptsRegistryView(computed(()=>context.value?.userId));
@@ -181,22 +181,22 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
       <header class="upts-heading">
         <div class="upts-heading-row"><h1>Учёт земельно-кадастровых работ</h1>
         <div v-if="!loading && !error && context && section!=='library'" class="upts-header-metrics" aria-label="Статистика по фильтру">
-          <article title="Количество объектов в текущей выборке"><span>Объектов</span><strong>{{ contractRows.length }}</strong></article>
-          <article :title="summary.unassigned+' задач без исполнителя'"><span>Открытых задач</span><strong>{{ summary.active }}</strong></article>
-          <article class="upts-metric-danger" title="По сроку задачи"><span>Просрочено</span><strong>{{ summary.overdue }}</strong></article>
-          <article title="Указано препятствие"><span>Требуют внимания</span><strong>{{ summary.blocked }}</strong></article>
-          <article title="Выполнено задач / всего задач"><span>Выполнено</span><strong>{{ summary.done }}<small> / {{ summary.total }}</small></strong></article>
+          <article title="Количество объектов в текущей выборке"><span>Объектов</span><strong>{{ contractTotal }}</strong></article>
+          <article v-if="!data.registry" :title="summary.unassigned+' задач без исполнителя'"><span>Открытых задач</span><strong>{{ summary.active }}</strong></article>
+          <article v-if="!data.registry" class="upts-metric-danger" title="По сроку задачи"><span>Просрочено</span><strong>{{ summary.overdue }}</strong></article>
+          <article v-if="!data.registry" title="Указано препятствие"><span>Требуют внимания</span><strong>{{ summary.blocked }}</strong></article>
+          <article v-if="!data.registry" title="Выполнено задач / всего задач"><span>Выполнено</span><strong>{{ summary.done }}<small> / {{ summary.total }}</small></strong></article>
         </div>
         <button class="upts-events-button" @click="eventJournal=true"><Icon name="lucide:list" /> Журнал событий</button></div>
         <p class="upts-department-name">Управление подготовки территории строительства</p>
       </header>
       <div v-if="section!=='library'" class="upts-filters"><div class="upts-filter-heading"><strong>Фильтр</strong><button type="button" :disabled="!(selectedContractId || selectedId || employeeId || search || documentType || objectStatus || archived)" title="Очистить все параметры фильтра" @click="clearFilters"><Icon name="lucide:filter-x" /> Очистить</button></div>
-        <div class="upts-picker-field"><span>Объект</span><ObjectPicker v-model="selectedContractId" :items="allContracts" label="Объект" /></div>
+        <div class="upts-picker-field"><span>Объект</span><ObjectPicker v-model="selectedContractId" :items="allContracts" remote :archived="archived" label="Объект" /></div>
         <label>Статус<select v-model="objectStatus"><option value="">Все статусы</option><option v-for="(label,key) in OBJECT_STATUSES" :key="key" :value="key">{{ label }}</option></select></label>
-        <label>Документы<select v-model="documentType"><option value="">Все документы</option><option v-for="t in documentTypes" :key="t" :value="t">{{ t }}</option></select></label>
+        <label>Документы<select v-model="documentType" @focus="loadDocumentTypes"><option value="">Все документы</option><option v-for="t in documentTypes" :key="t" :value="t">{{ t }}</option></select></label>
         <label v-if="section==='projects'">Проект Space<select v-model="selectedId"><option :value="null">Все проекты</option><option v-for="p in data.projects" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
         <label
-          >Исполнитель<select v-model="employeeId">
+          >Исполнитель<select v-model="employeeId" @focus="loadPeople">
             <option :value="null">Все сотрудники</option>
             <option v-for="u in people" :key="u.id" :value="u.id">
               {{ workUserName(u) }}
@@ -713,15 +713,15 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           </div>
         </section>
         <section v-else-if="section === 'contracts'" class="upts-panel">
-          <div class="upts-registry-toolbar"><h2>Объекты · {{ contractRows.length }}</h2>
+          <div class="upts-registry-toolbar"><h2>Объекты · {{ contractTotal }}</h2>
             <div class="work-view-switch" role="group" aria-label="Вид реестра объектов"><button type="button" :aria-pressed="registryView.mode.value==='cards'" @click="registryView.set('cards')"><Icon name="lucide:layout-grid"/> Плитки</button><button type="button" :aria-pressed="registryView.mode.value==='table'" @click="registryView.set('table')"><Icon name="lucide:table-2"/> Таблица</button></div>
             <button type="button" class="upts-registry-fields" @click="tileSettings=true"><Icon name="lucide:settings-2"/> Поля</button>
-            <ObjectPagination v-if="contractRows.length" compact v-model="contractPage" v-model:page-size="contractPageSize" :total="contractRows.length" />
+            <ObjectPagination v-if="contractRows.length" compact v-model="contractPage" v-model:page-size="contractPageSize" :total="contractTotal" />
           </div>
           <p v-if="tileFields.warning.value" role="status">{{tileFields.warning.value}}</p><TileFieldsEditor v-if="tileSettings" :fields="tileFields.fields.value" @close="tileSettings=false" @save="tileFields.save($event);tileSettings=false"/>
           <ObjectRegistryTable v-if="contractRows.length && registryView.mode.value==='table'" :objects="pagedContractRows" :fields="tileFields.fields.value" :new-assignments="assignments.contractIds.value" @view="overviewId=$event.id" @edit="editContract($event)" @remove="deletingObject=$event" @files="showFiles($event.project,$event.id)" @add="openContract($event);contractWorks=true" @task="editTask({id:$event})"/>
           <div v-else-if="contractRows.length" class="upts-object-cards"><ObjectCard @task="editTask({id:$event})" :fields="tileFields.fields.value" v-for="c in pagedContractRows" :key="c.id" :object="c" :new-assignment="assignments.contractIds.value.has(c.id)" @view="overviewId=c.id" @remove="deletingObject=c" :owner="c.project.owner" :count="contractStats(c).total" :can-delete="!!c.project.canDeleteObjects && !c.project.archivedAt" :can-create="c.project.canCreateTask" :can-manage="c.project.canManage && !c.project.archivedAt" @open="openContract(c)" @edit="editContract(c)" @works="openContract(c); section='tasks'" @add="openContract(c); contractWorks=true" @files="showFiles(c.project,c.id)" /></div><p v-else class="work-empty">{{ allContracts.length?'По заданным фильтрам объектов нет.':'Объектов пока нет.' }}</p>
-          <ObjectPagination compact v-if="contractRows.length>contractPageSize" v-model="contractPage" v-model:page-size="contractPageSize" :total="contractRows.length" />
+          <ObjectPagination compact v-if="contractTotal>contractPageSize" v-model="contractPage" v-model:page-size="contractPageSize" :total="contractTotal" />
         </section>
         <section v-else-if="section === 'files' && project" class="upts-panel">
           <div class="upts-section-head">

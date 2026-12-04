@@ -29,7 +29,7 @@ export function useUptsWorkspace() {
   const loading = ref(true),
     error = ref(''),
     exporting = ref(false),
-    section = ref('overview'),
+    section = ref(route.query.contractId||route.query.projectId?'overview':'contracts'),
     view = ref('board');
   const selectedContractId = ref<number | null>(Number(route.query.contractId) || null);
   const allContracts = computed(() => data.value.projects.flatMap(p => p.upts.contracts.map(c=>({...c,project:p}))));
@@ -44,7 +44,7 @@ export function useUptsWorkspace() {
     () => data.value.projects.find((p) => p.id === selectedId.value) || null,
   );
   const filtered = computed(() =>
-    filterUpts(data.value, {
+    data.value.registry?data.value:filterUpts(data.value, {
       projectId: selectedId.value,
       contractId: selectedContractId.value,
       employeeId: employeeId.value,
@@ -61,6 +61,11 @@ export function useUptsWorkspace() {
   const canManage = computed(
     () => !!project.value?.canManage && !project.value.archivedAt,
   );
+  const directoryPeople=ref<WorkUser[]>([]),registryDocumentTypes=ref<string[]>([]);
+  let documentOptionsBusy=false,peopleBusy=false;
+  async function loadDocumentTypes(){if(documentOptionsBusy)return;documentOptionsBusy=true;const archive=archived.value;try{const r=await $fetch<{documentTypes:string[]}>('/api/upts/registry-options',{query:{archived:archive?'1':'0'}});if(archive===archived.value)registryDocumentTypes.value=r.documentTypes;}catch(e:any){error.value=e.data?.message||'Не удалось загрузить типы документов.';}finally{documentOptionsBusy=false;}}
+
+  async function loadPeople(){if(peopleBusy)return;peopleBusy=true;try{directoryPeople.value=await $fetch<WorkUser[]>('/api/upts/people');}catch(e:any){error.value=e.data?.message||'Не удалось загрузить список исполнителей.';}finally{peopleBusy=false;}}
   const people = computed(() => {
     const map = new Map<number, WorkUser>();
     for (const p of data.value.projects) {
@@ -69,6 +74,7 @@ export function useUptsWorkspace() {
     }
     for (const t of data.value.tasks)
       if (t.assignee) map.set(t.assignee.id, t.assignee);
+    for(const u of directoryPeople.value)map.set(u.id,u);
     return [...map.values()].sort((a, b) =>
       workUserName(a).localeCompare(workUserName(b), 'ru'),
     );
@@ -115,16 +121,16 @@ export function useUptsWorkspace() {
       p.upts.objects.map((o) => ({ ...o, project: p })),
     ),
   );
-  const contractRows = computed(() =>
-    projects.value.flatMap((p) =>
-      p.upts.contracts.map((c) => ({ ...c, project: p })),
-    ),
-  );
-  const contractPage=ref(1),contractPageSize=ref(48);
-  const contractWindow=computed(()=>pageWindow(contractRows.value.length,contractPage.value,contractPageSize.value));
-  const pagedContractRows=computed(()=>contractRows.value.slice(contractWindow.value.start,contractWindow.value.end));
+  const contractRows = computed(() => {
+    const rows=projects.value.flatMap(p=>p.upts.contracts.map(c=>({...c,project:p})));
+    const order=new Map(data.value.registry?.ids?.map((id,i)=>[id,i])||[]);
+    return data.value.registry?rows.sort((a,b)=>(order.get(a.id)||0)-(order.get(b.id)||0)):rows;
+  });
+  const contractPage=ref(1),contractPageSize=ref(15);
+  const contractTotal=computed(()=>data.value.registry?.total??contractRows.value.length);
+  const contractWindow=computed(()=>pageWindow(contractTotal.value,contractPage.value,contractPageSize.value));
+  const pagedContractRows=computed(()=>data.value.registry?contractRows.value:contractRows.value.slice(contractWindow.value.start,contractWindow.value.end));
   watch([selectedContractId,selectedId,employeeId,search,documentType,objectStatus,archived,contractPageSize],()=>{contractPage.value=1;},{flush:'sync'});
-  watch(()=>contractWindow.value.page,page=>{contractPage.value=page;});
   const nav = [
     { key: 'overview', label: 'Обзор', icon: 'lucide:layout-dashboard' },
     { key: 'contracts', label: 'Объекты', icon: 'lucide:files' },
@@ -155,30 +161,35 @@ export function useUptsWorkspace() {
     serial = 0;
   const demoKey = ref('');
   let dayTimer: ReturnType<typeof setInterval> | undefined;
+  let reloadTimer:ReturnType<typeof setTimeout>|undefined;
+  let requestController:AbortController|undefined;
+  let applyingPage=false;
   async function load() {
+    if(section.value==='library')return;
+    clearTimeout(reloadTimer);
+    requestController?.abort();
+    const controller=new AbortController();requestController=controller;
     const n = ++serial;
     loading.value = true;
     error.value = '';
     try {
       const [c, s] = await Promise.all([
-        $fetch<WorkContext>('/api/work/context'),
-        $fetch<UptsSnapshot>('/api/upts', {
-          query: { archived: archived.value ? '1' : '0' },
+        context.value?Promise.resolve(context.value):$fetch<WorkContext>('/api/work/context',{signal:controller.signal}),
+        $fetch<UptsSnapshot>(section.value==='contracts'?'/api/upts/registry':'/api/upts', {
+          signal:controller.signal,
+          query: { archived: archived.value ? '1' : '0',projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,objectStatus:objectStatus.value,page:contractPage.value,pageSize:contractPageSize.value },
         }),
       ]);
       if (alive && n === serial) {
         context.value = c;
         data.value = s;
+        applyingPage=true;
+        if(s.registry)contractPage.value=s.registry.page;
         if(contract.value){selectedId.value=contract.value.projectId;activeContract.value=contract.value.id;}
-        if(selectedContractId.value && !s.projects.some(p=>p.upts.contracts.some(c=>c.id===selectedContractId.value))) selectedContractId.value=null;
-        if (
-          selectedId.value &&
-          !s.projects.some((p) => p.id === selectedId.value)
-        )
-          selectedId.value = null;
+        applyingPage=false;
       }
     } catch (e: any) {
-      if (alive && n === serial) {
+      if (alive && n === serial && !controller.signal.aborted) {
         error.value =
           e.data?.message ||
           'Не удалось открыть УПТС. Проверьте подключение и применение миграции.';
@@ -200,18 +211,25 @@ export function useUptsWorkspace() {
   onBeforeUnmount(() => {
     alive = false;
     serial++;
-    clearInterval(dayTimer);
+    clearInterval(dayTimer);clearTimeout(reloadTimer);requestController?.abort();
   });
   watch(archived, () => {
+    registryDocumentTypes.value=[];
     selectedId.value = null;
     activeContract.value = null;
-    load();
   });
   watch(selectedId, () => {
     if(contract.value && selectedId.value !== contract.value.projectId) selectedContractId.value=null;
     activeContract.value = null;
   }, {flush:'sync'});
   watch(selectedContractId, id=>{const c=allContracts.value.find(c=>c.id===id);if(c) selectedId.value=c.projectId;else selectedId.value=null;activeContract.value=id;}, {flush:'sync'});
+  watch([section,selectedId,selectedContractId,employeeId,search,documentType,objectStatus,archived,contractPage,contractPageSize],()=>{
+    if(applyingPage)return;
+    // Invalidate old responses immediately, before the debounce fires.
+    serial++;requestController?.abort();clearTimeout(reloadTimer);
+    if(section.value==='library'){loading.value=false;return;}
+    reloadTimer=setTimeout(()=>{void load();},250);
+  },{flush:'sync'});
   function openContract(c: UptsContractDTO) { selectedContractId.value=c.id; section.value='overview'; }
   const contractSummaries=computed(()=>{
     const groups=new Map<number,WorkTaskDTO[]>();
@@ -417,7 +435,7 @@ export function useUptsWorkspace() {
     attention,
     nearest,
     objectRows,
-    contractRows, pagedContractRows, contractPage, contractPageSize,
+    contractRows, pagedContractRows, contractPage, contractPageSize, contractTotal, loadPeople, registryDocumentTypes, loadDocumentTypes,
     nav,
     projectEditor,
     editingProject,

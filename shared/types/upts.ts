@@ -74,6 +74,7 @@ export type UptsProjectDTO = WorkProjectDTO & {
   };
 };
 export type UptsSnapshot = {
+  registry?:{total:number;page:number;pageSize:number;ids?:number[]};
   projects: UptsProjectDTO[];
   tasks: WorkTaskDTO[];
   today: string;

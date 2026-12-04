@@ -1,10 +1,13 @@
-import type {Prisma} from '@prisma/client';
+import {Prisma} from '@prisma/client';
 import {userSelect} from './work/service';
 export async function registryDetails(db:Prisma.TransactionClient,ids:number[]){
  if(!ids.length)return {authors:new Map(),upcoming:new Map()};
  const [logs,tasks]=await Promise.all([
-  db.auditLog.findMany({where:{entityType:'UptsContract',entityId:{in:ids},action:'CREATE',OR:[{result:'SUCCESS'},{result:null}]},select:{entityId:true,actorUserId:true},orderBy:{id:'asc'}}),
-  db.workTask.findMany({where:{uptsContractId:{in:ids},deletedAt:null,status:'TODO'},select:{id:true,uptsContractId:true,title:true,dueDate:true},orderBy:[{dueDate:{sort:'asc',nulls:'last'}},{id:'asc'}]})
+  db.$queryRaw<{entityId:number;actorUserId:number|null}[]>(Prisma.sql`SELECT x.* FROM (VALUES ${Prisma.join(ids.map(id=>Prisma.sql`(${id}::int)`))}) ids(id)
+    CROSS JOIN LATERAL (SELECT "entityId","actorUserId" FROM audit_logs WHERE "entityId"=ids.id AND "entityType"='UptsContract' AND action='CREATE' AND (result='SUCCESS' OR result IS NULL) AND "actorUserId" IS NOT NULL ORDER BY id LIMIT 1) x`),
+  db.$queryRaw<{id:number;uptsContractId:number;title:string;dueDate:Date|null}[]>(Prisma.sql`SELECT x.* FROM (VALUES ${Prisma.join(ids.map(id=>Prisma.sql`(${id}::int)`))}) ids(id)
+    CROSS JOIN LATERAL (SELECT id,"uptsContractId",title,"dueDate" FROM work_tasks WHERE "uptsContractId"=ids.id AND "deletedAt" IS NULL AND status='TODO' ORDER BY "dueDate" ASC NULLS LAST,id LIMIT 2) x`)
+
  ]);
  const creatorIds=new Map<number,number>();for(const log of logs)if(log.entityId&&log.actorUserId&&!creatorIds.has(log.entityId))creatorIds.set(log.entityId,log.actorUserId);
  const people=creatorIds.size?await db.user.findMany({where:{id:{in:[...new Set(creatorIds.values())]}},select:userSelect}):[];

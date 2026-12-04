@@ -1,6 +1,6 @@
 export function pageWindow(total:number,page:number,size:number){
  const count=Math.max(0,Math.trunc(total)||0);
- const pageSize=[24,48,96].includes(size)?size:48;
+ const pageSize=[15,24,48,96].includes(size)?size:48;
  const pages=Math.max(1,Math.ceil(count/pageSize));
  const current=Math.max(1,Math.min(pages,Math.trunc(page)||1));
  const start=(current-1)*pageSize;
