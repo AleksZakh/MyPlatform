@@ -39,7 +39,7 @@ import type { UptsSnapshot } from '../../shared/types/upts';
 
 type DB = Prisma.TransactionClient;
 const id = z.number().int().positive().max(2147483647);
-const readiness = z.enum(['TODO', 'ACTIVE', 'BLOCKED', 'DONE', 'NA']);
+const readiness = z.enum(['UNKNOWN', 'TODO', 'ACTIVE', 'BLOCKED', 'DONE', 'NA']);
 const linkInput = z
   .object({
     clientKey: z.string().uuid(),
@@ -136,7 +136,7 @@ export async function objectCatalog(event: H3Event) {
     q = String(getQuery(event).q || '').slice(0, 200);
   return prisma.uptsObject.findMany({
     where: {
-      projects: { some: { project: { project: projectWhere(a) } } },
+      AND: [{OR:[{projects:{some:{project:{project:projectWhere(a)}}}},{caseLinks:{some:{contract:{deletedAt:null,project:{project:projectWhere(a)}}}}}]}],
       ...(q
         ? {
             OR: [
@@ -174,7 +174,7 @@ export async function addObject(
         !(await tx.uptsObject.findFirst({
           where: {
             id: objectId,
-            projects: { some: { project: { project: projectWhere(a) } } },
+            OR: [{projects:{some:{project:{project:projectWhere(a)}}}},{caseLinks:{some:{contract:{deletedAt:null,project:{project:projectWhere(a)}}}}}],
           },
         }))
       )

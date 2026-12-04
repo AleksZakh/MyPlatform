@@ -6,6 +6,7 @@ const shareRoute = useRoute();
 import WorkName from './WorkName.vue';
 import ObjectPicker from './ObjectPicker.vue';
 import ObjectPagination from './ObjectPagination.vue';
+import AssetCases from './AssetCases.vue';
 import DocumentExport from './DocumentExport.vue';
 import ReportBuilder from './ReportBuilder.vue';
 import EventJournal from './EventJournal.vue';
@@ -121,6 +122,7 @@ const initialReportId=computed(()=>typeof reportRoute.query.reportId==='string'?
 watch(()=>[reportRoute.query.reports,reportRoute.query.reportId],()=>{if(reportRoute.query.reports==='1')reportBuilder.value=true;});
 const documentTypes=computed(()=>[...new Set([...registryDocumentTypes.value,...allContracts.value.flatMap(c=>c.documentTypes||[]),...(documentType.value?[documentType.value]:[])])].sort((a,b)=>a.localeCompare(b,'ru')));
 const exportFilters=computed(()=>({projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,objectStatus:objectStatus.value,archived:archived.value?'1':'0'}));
+const assetLinkId=ref<number|null>(null);
 const overviewId=ref<number|null>(null),deletingObject=ref<UptsContractDTO|null>(null),deleteError=ref(''),deleteBusy=ref(false);
 const registryView=useUptsRegistryView(computed(()=>context.value?.userId));
 const tileSettings=ref(false);
@@ -158,7 +160,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           @click="section = n.key"
         >
           <Icon :name="n.icon" /><span>{{ n.label }}</span>
-          <small v-if="n.key === 'contracts'">{{ allContracts.length }}</small>
+          <small v-if="n.key === 'contracts'">{{ contractTotal }}</small>
         </button>
       </nav>
       <div class="upts-module-tools work-actions">
@@ -181,7 +183,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
       <header class="upts-heading">
         <div class="upts-heading-row"><h1>Учёт земельно-кадастровых работ</h1>
         <div v-if="!loading && !error && context && section!=='library'" class="upts-header-metrics" aria-label="Статистика по фильтру">
-          <article title="Количество объектов в текущей выборке"><span>Объектов</span><strong>{{ contractTotal }}</strong></article>
+          <article title="Количество объектов в текущей выборке"><span>{{ section==='objects' ? 'Участков и сооружений' : 'Объектов' }}</span><strong>{{ section==='objects' ? (data.screen?.page.total ?? objectRows.length) : contractTotal }}</strong></article>
           <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" :title="summary.unassigned+' задач без исполнителя'"><span>Открытых задач</span><strong>{{ summary.active }}</strong></article>
           <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" class="upts-metric-danger" title="По сроку задачи"><span>Просрочено</span><strong>{{ summary.overdue }}</strong></article>
           <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" title="Указано препятствие"><span>Требуют внимания</span><strong>{{ summary.blocked }}</strong></article>
@@ -595,7 +597,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
             <div>
               <h2>Участки и сооружения</h2>
               <p class="work-muted">
-                Участки и сооружения и их готовность относятся к рабочей области Space. Привязка к отдельной карточке учёта пока не задана.
+                Реальная недвижимость, связанная с карточками УПТС. Строка — участок или сооружение в рабочем проекте; с ней могут быть связаны несколько карточек УПТС. Готовность оценивается отдельно; «Не оценено» не означает, что работы не начинались. Демопроект здесь не показывается.
               </p>
             </div>
             <button v-if="canManage" class="work-primary" @click="editObject()">
@@ -606,7 +608,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
             <table class="upts-objects-table">
               <thead>
                 <tr>
-                  <th>Объект / проект</th>
+                  <th>Участок / сооружение / проект</th><th>Карточки УПТС</th>
                   <th v-for="(label, key) in UPTS_AXES" :key="key">
                     {{ label }}
                   </th>
@@ -623,6 +625,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
                     ><small>{{ o.project.name }}</small>
                     <p v-if="o.note" class="upts-object-note">{{ o.note }}</p>
                   </td>
+                  <td><button v-if="o.caseCount" class="upts-link" @click="assetLinkId=o.id">Карточки: {{ o.caseCount }}</button><span v-else class="work-muted">Нет привязки</span></td>
                   <td v-for="(_, key) in UPTS_AXES" :key="key">
                     <span :class="['upts-readiness', 'state-' + o[key]]">{{
                       UPTS_READINESS[o[key]]
@@ -645,7 +648,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
               </tbody>
             </table>
             <p v-if="!objectRows.length" class="work-empty">
-              Объектов пока нет. Выберите проект и добавьте объект.
+              По текущим фильтрам участков и сооружений нет. Фильтры статуса, документов и исполнителя относятся к связанным карточкам УПТС.
             </p>
           </div>
         </section>
@@ -810,6 +813,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
     />
     <ObjectOverview ref="overviewRef" v-if="overviewId" :contract-id="overviewId" :new-task-ids="assignments.taskIds.value" @close="overviewId=null" @changed="load" @work="editTask($event)" @edit="editFromOverview" @files="(p,id)=>{overviewId=null;showFiles(p,id)}" />
     <Modal v-if="deletingObject" title="Удаление объекта" @close="!deleteBusy&&(deletingObject=null)"><p>Удалить объект «{{ deletingObject.number }}» вместе с его работами и документами из действующего реестра? Данные останутся в базе для восстановления администратором.</p><p v-if="deleteError" class="work-error" role="alert">{{ deleteError }}</p><div class="work-actions"><button :disabled="deleteBusy" @click="removeObject">Удалить объект</button><button :disabled="deleteBusy" @click="deletingObject=null">Отмена</button></div></Modal>
+    <AssetCases v-if="assetLinkId" :link-id="assetLinkId" @close="assetLinkId=null" @open="overviewId=$event;assetLinkId=null" />
     <ContractEditor v-if="contractEditor" :tasks="data.tasks" :project-id="project?.id" :projects="data.projects" :contract="editingContract" :return-to-overview="!!returnOverviewId" @close="closeContractEditor" @saved="saveContractAndReturn" />
     <ContractWorks v-if="contractWorks && contract" :contract="contract" @close="contractWorks=false" @saved="contractWorks=false; load()" />
     <TemplateEditor

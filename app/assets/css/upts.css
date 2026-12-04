@@ -876,3 +876,5 @@ html.dark .upts-topbar {
 .upts-colored-row {background:color-mix(in srgb,var(--contract-color) 10%,var(--work-panel))}
 .upts-colored-row td:first-child {border-left:4px solid var(--contract-color)}
 .upts-contract-heading {border-left:5px solid var(--contract-color);padding:5px 10px;background:color-mix(in srgb,var(--contract-color) 12%,var(--work-panel));border-radius:5px}
+
+.upts-root .state-UNKNOWN {background:var(--work-bg);color:var(--work-muted);border:1px dashed var(--work-border,#a8b3bf)}

@@ -1,3 +1,4 @@
+import {assetPage} from './upts-assets';
 import {getQuery,setHeader,type H3Event} from 'h3';
 import {Prisma} from '@prisma/client';
 import {prisma} from '../utils/prisma';
@@ -23,7 +24,7 @@ export async function screenSnapshot(event:H3Event){
  const size=[15,24,48,96].includes(Number(q.pageSize))?Number(q.pageSize):15;
  const requested=Number.isFinite(Number(q.page))?Math.max(1,Math.min(10000000,Math.floor(Number(q.page)||1))):1;
  const today=portalToday();let scopeMs=0,aggregateMs=0;
- const projects=await prisma.workProject.findMany({where:{...projectWhere(a),upts:contractId?{contracts:{some:{id:contractId,deletedAt:null}}}:{isNot:null},archivedAt:q.archived==='1'?{not:null}:null,...(projectId?{id:projectId}:{})},include:{...projectInclude,upts:true},take:501,orderBy:{id:'asc'}});
+ const projects=await prisma.workProject.findMany({where:{...projectWhere(a),upts:section==='objects'?{isDemo:false,...(contractId?{contracts:{some:{id:contractId,deletedAt:null}}}:{})}:contractId?{contracts:{some:{id:contractId,deletedAt:null}}}:{isNot:null},archivedAt:q.archived==='1'?{not:null}:null,...(projectId?{id:projectId}:{})},include:{...projectInclude,upts:true},take:501,orderBy:{id:'asc'}});
  if(projects.length>500)fail(422,'Более 500 проектов. Выберите проект.');
  scopeMs=performance.now()-started-accessMs;
  const emptySummary=taskSummary([],today);
@@ -70,8 +71,8 @@ export async function screenSnapshot(event:H3Event){
  const readinessRows=section==='overview'&&(projectId||contractId)?await prisma.$queryRaw<{projectId:number;total:number;cadastral:number;rights:number;restrictions:number;documents:number;handover:number}[]>`SELECT "projectId",count(*)::int total,count(*) FILTER(WHERE cadastral='DONE')::int cadastral,count(*) FILTER(WHERE rights='DONE')::int rights,count(*) FILTER(WHERE restrictions='DONE')::int restrictions,count(*) FILTER(WHERE documents='DONE')::int documents,count(*) FILTER(WHERE handover='DONE')::int handover FROM upts_project_objects WHERE "projectId" IN (${Prisma.join(ids)}) GROUP BY "projectId"`:[];
  const readiness=Object.fromEntries(readinessRows.map(r=>[r.projectId,r]));
  if(section==='objects'){
-  page=pageWindow(await prisma.uptsProjectObject.count({where:objectWhere}),requested,size);
-  links=await prisma.uptsProjectObject.findMany({where:objectWhere,include:{object:true},orderBy:{id:'asc'},skip:page.start,take:size});
+  const assets=await assetPage(ids,{contractId,employeeId,text,documentType,status},requested,size);
+  page=assets.page;links=assets.links;
  }
  const contractCounts=section==='projects'?await prisma.uptsContract.groupBy({by:['projectId'],where:{projectId:{in:ids},deletedAt:null},_count:{_all:true}}):[];
  const linkCounts=section==='projects'?await prisma.uptsProjectObject.groupBy({by:['projectId'],where:objectWhere,_count:{_all:true}}):[];

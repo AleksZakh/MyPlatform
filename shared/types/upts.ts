@@ -13,6 +13,7 @@ export const UPTS_STATUSES = {
   DONE: 'Завершён',
 } as const;
 export const UPTS_READINESS = {
+  UNKNOWN: 'Не оценено',
   TODO: 'Не начато',
   ACTIVE: 'В работе',
   BLOCKED: 'Требует внимания',
@@ -28,6 +29,7 @@ export const UPTS_AXES = {
 } as const;
 export type Readiness = keyof typeof UPTS_READINESS;
 export type UptsObjectLink = {
+  caseCount?: number;
   id: number;
   projectId: number;
   objectId: number;
