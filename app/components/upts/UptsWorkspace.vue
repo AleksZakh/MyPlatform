@@ -182,10 +182,10 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
         <div class="upts-heading-row"><h1>Учёт земельно-кадастровых работ</h1>
         <div v-if="!loading && !error && context && section!=='library'" class="upts-header-metrics" aria-label="Статистика по фильтру">
           <article title="Количество объектов в текущей выборке"><span>Объектов</span><strong>{{ contractTotal }}</strong></article>
-          <article v-if="!data.registry" :title="summary.unassigned+' задач без исполнителя'"><span>Открытых задач</span><strong>{{ summary.active }}</strong></article>
-          <article v-if="!data.registry" class="upts-metric-danger" title="По сроку задачи"><span>Просрочено</span><strong>{{ summary.overdue }}</strong></article>
-          <article v-if="!data.registry" title="Указано препятствие"><span>Требуют внимания</span><strong>{{ summary.blocked }}</strong></article>
-          <article v-if="!data.registry" title="Выполнено задач / всего задач"><span>Выполнено</span><strong>{{ summary.done }}<small> / {{ summary.total }}</small></strong></article>
+          <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" :title="summary.unassigned+' задач без исполнителя'"><span>Открытых задач</span><strong>{{ summary.active }}</strong></article>
+          <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" class="upts-metric-danger" title="По сроку задачи"><span>Просрочено</span><strong>{{ summary.overdue }}</strong></article>
+          <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" title="Указано препятствие"><span>Требуют внимания</span><strong>{{ summary.blocked }}</strong></article>
+          <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" title="Выполнено задач / всего задач"><span>Выполнено</span><strong>{{ summary.done }}<small> / {{ summary.total }}</small></strong></article>
         </div>
         <button class="upts-events-button" @click="eventJournal=true"><Icon name="lucide:list" /> Журнал событий</button></div>
         <p class="upts-department-name">Управление подготовки территории строительства</p>
@@ -334,7 +334,8 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
                   class="upts-axis"
                 >
                   <span>{{ label }}</span>
-                  <div class="upts-axis-segments">
+                  <progress v-if="data.screen" :value="data.screen.readiness?.[project.id]?.[key] || 0" :max="data.screen.readiness?.[project.id]?.total || 1" />
+                  <div v-else class="upts-axis-segments">
                     <span
                       v-for="o in project.upts.objects"
                       :key="o.id"
@@ -344,13 +345,13 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
                   </div>
                   <b
                     >{{
-                      project.upts.objects.filter((o) => o[key] === 'DONE')
+                      data.screen ? (data.screen.readiness?.[project.id]?.[key] || 0) : project.upts.objects.filter((o) => o[key] === 'DONE')
                         .length
                     }}
                     / {{ project.upts.objects.length }}</b
                   >
                 </div>
-                <p v-if="!project.upts.objects.length" class="work-empty">
+                <p v-if="data.screen ? !data.screen.readiness?.[project.id]?.total : !project.upts.objects.length" class="work-empty">
                   Добавьте первый объект проекта.
                 </p>
                 <div class="upts-legend">
@@ -460,8 +461,8 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
                 <small>{{ UPTS_TYPES[p.upts.projectType] }}</small>
                 <h3>{{ p.name }}</h3>
                 <p>
-                  {{ p.upts.objects.length }} объекта ·
-                  {{ p.upts.contracts.length }} объектов
+                  {{ data.screen?.projectStats[p.id]?.objects ?? p.upts.objects.length }} участка ·
+                  {{ data.screen?.projectStats[p.id]?.contracts ?? p.upts.contracts.length }} объектов
                 </p>
                 <span>{{ workUserName(p.owner) }}</span
                 ><progress :value="projectStats(p).percent" max="100" />
@@ -516,6 +517,8 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           <p v-if="!project" class="work-muted">
             Для добавления работ выберите объект.
           </p>
+          <ObjectPagination v-if="data.screen" v-model="contractPage" v-model:page-size="contractPageSize" :total="data.screen.page.total" />
+          <p v-if="data.screen && data.screen.page.total > tasks.length" class="work-muted">Канбан, таблица, план и календарь показывают текущую страницу задач. Итоговые показатели рассчитаны по всей выборке.</p>
           <Board :new-task-ids="assignments.taskIds.value"
             v-if="view === 'board'"
             :tasks="tasks"
@@ -582,11 +585,12 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
             </p>
           </div>
           <p class="upts-footnote">
-            Всего задач в срезе: {{ tasks.length }}. Доля выполненных задач не
+            Всего задач в срезе: {{ data.screen?.summary.total ?? tasks.length }}. На странице: {{ tasks.length }}. Доля выполненных задач не
             определяет готовность объекта.
           </p>
         </section>
         <section v-else-if="section === 'objects'" class="upts-panel">
+          <ObjectPagination v-if="data.screen" v-model="contractPage" v-model:page-size="contractPageSize" :total="data.screen.page.total" />
           <div class="upts-section-head">
             <div>
               <h2>Участки и сооружения</h2>

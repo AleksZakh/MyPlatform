@@ -11,7 +11,7 @@ import {z} from 'zod';
 import {createError,getQuery,setHeader,sendStream,type H3Event} from 'h3';
 import {prisma} from '../utils/prisma';
 import {writeAuditEvent} from '../utils/auditLog';
-import {snapshot} from './upts';
+import {exportObjects} from './upts-registry';
 import {uptsActor} from './upts-access';
 import {projectWhere} from './work/policy';
 import {openProjectFile} from './work/file-storage';
@@ -35,7 +35,7 @@ async function audit(event:H3Event|undefined,ownerId:number,id:string,action:str
  if(event)await writeAuditEvent({event,...data});else await prisma.auditLog.create({data:{...data,actorEmail:'user:'+ownerId}});
 }
 async function selection(event:H3Event){
- const data=await snapshot(event),objects=data.projects.flatMap(p=>p.upts.contracts),byId=new Map(objects.map(c=>[c.id,c]));
+ const objects=await exportObjects(event),byId=new Map(objects.map(c=>[c.id,c]));
  const type=String(getQuery(event).documentType||'').slice(0,100);
  const where={contractId:{in:objects.map(c=>c.id)},scope:'SHARED',deletedAt:null,...(type?{OR:type==='Иное'?[{documentType:type},{documentType:null}]:[{documentType:type}]}:{})};
  return {objects,byId,where};

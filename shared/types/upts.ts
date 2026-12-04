@@ -73,7 +73,9 @@ export type UptsProjectDTO = WorkProjectDTO & {
     contracts: UptsContractDTO[];
   };
 };
+export type UptsTaskSummary = ReturnType<typeof import('../utils/upts').taskSummary>;
 export type UptsSnapshot = {
+  screen?:{readiness?:Record<number,{total:number;cadastral:number;rights:number;restrictions:number;documents:number;handover:number}>;section:string;objectTotal:number;summary:UptsTaskSummary;employees:(UptsTaskSummary&{user:import('./work').WorkUser;projects:number})[];attentionIds:number[];nearestIds:number[];projectStats:Record<number,UptsTaskSummary&{contracts:number;objects:number}>;page:{total:number;page:number;pageSize:number}};
   registry?:{total:number;page:number;pageSize:number;ids?:number[]};
   projects: UptsProjectDTO[];
   tasks: WorkTaskDTO[];

@@ -2,7 +2,7 @@ import {sendFilePreview} from '../file-preview';
 import {ensureObjectStorage} from '../upts-storage';
 import {uptsDay} from '../upts-input';
 import {uptsPeople} from '../upts-people';
-import {uptsWorkAccess,completeUptsWork,checkWorkResult} from '../upts-workflow';
+import {uptsTaskCapabilities,uptsWorkAccess,completeUptsWork,checkWorkResult} from '../upts-workflow';
 import {taskFileLimit} from './file-storage';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -38,9 +38,9 @@ async function canManage(file: WorkProjectFile, p: ProjectPolicy, a: Actor,db:Pr
   const task=await db.workTask.findFirst({where:{id:file.taskId,deletedAt:null}});
   return !!task && (await uptsWorkAccess(db,task,a)).canEditWork;
 }
-async function dto(f: WorkProjectFile, p: ProjectPolicy, a: Actor,db:Prisma.TransactionClient=prisma) {
+async function dto(f: WorkProjectFile, p: ProjectPolicy, a: Actor,db:Prisma.TransactionClient=prisma,canManageOverride?:boolean) {
   return { id: f.id, projectId: f.projectId, ownerId: f.ownerId, scope: f.scope, name: f.name, size: f.size,
-    storagePath:f.storagePath,documentDate:f.documentDate,documentComment:f.documentComment,documentFolder:f.storageFolder,taskId:f.taskId,documentType:f.documentType,version: f.version, createdAt: f.createdAt, deletedAt: f.deletedAt, canManage: await canManage(f, p, a,db) };
+    storagePath:f.storagePath,documentDate:f.documentDate,documentComment:f.documentComment,documentFolder:f.storageFolder,taskId:f.taskId,documentType:f.documentType,version: f.version, createdAt: f.createdAt, deletedAt: f.deletedAt, canManage: canManageOverride ?? await canManage(f, p, a,db) };
 }
 const visibleFileWhere = (projectId: number, a: Actor) => ({ projectId, OR: [{ scope: 'SHARED' }, { scope: 'PRIVATE', ownerId: a.id }] });
 async function contractFolder(event:H3Event,projectId:number,upload=false) {
@@ -70,7 +70,23 @@ export async function projectFiles(event: H3Event, projectId: number) {
     prisma.workProjectFile.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: 40, skip: (page - 1) * 40, include: { owner: { select: { id: true, fullName: true, login: true } } } }),
     prisma.workProjectFile.count({ where }),
   ]);
-  return { items: await Promise.all(rows.map(async f => ({ ...await dto(f, p, a), owner: f.owner }))), total, page, maxBytes: task?taskFileLimit():projectFileLimit(), canUpload: (!p.upts||a.uptsRights?.CREATE!==false) && (task?task.canUpload && scope==='SHARED':writable(p, a, scope)) };
+  // Batch permission inputs for this 40-file page; avoid one task/contract/project
+  // query per file. The project and current grants have already been checked above.
+  const taskIds=[...new Set(rows.flatMap(f=>f.taskId?[f.taskId]:[]))];
+  const taskRows=taskIds.length?await prisma.workTask.findMany({where:{id:{in:taskIds}},include:{uptsContract:{select:{id:true,projectId:true,deletedAt:true,objectDetails:true}}}}):[];
+  const tasksById=new Map(taskRows.map(t=>[t.id,t]));
+  const management=(f:WorkProjectFile)=>{
+    if(p.archivedAt || (!!p.upts && a.uptsRights?.DELETE===false))return false;
+    if(f.scope==='PRIVATE')return f.ownerId===a.id;
+    const t=f.taskId?tasksById.get(f.taskId):undefined;
+    if(t?.status==='REVIEW'&&(t.uptsWorkMeta as import('../../../shared/types/upts-object').UptsWorkMeta|null)?.completionPolicy?.targetStatus==='REVIEW')return false;
+    if(managesProject(p,a))return true;
+    if(f.ownerId!==a.id)return false;
+    const role=projectRole(p,a);if(role)return !f.taskId||!['OBSERVER','CURATOR'].includes(role);
+    if(!t || t.deletedAt || t.projectId!==p.id || !t.uptsContract || t.uptsContract.deletedAt || t.uptsContract.projectId!==p.id)return false;
+    return uptsTaskCapabilities(p,t.uptsContract.objectDetails as import('../../../shared/types/upts-object').UptsObjectDetails|null,t,a).canEdit;
+  };
+  return { items: await Promise.all(rows.map(async f => ({ ...await dto(f, p, a,prisma,management(f)), owner: f.owner }))), total, page, maxBytes: task?taskFileLimit():projectFileLimit(), canUpload: (!p.upts||a.uptsRights?.CREATE!==false) && (task?task.canUpload && scope==='SHARED':writable(p, a, scope)) };
 }
 export async function uploadProjectFile(event: H3Event, projectId: number) {
   const a = await workActor(event), p = await visibleProject(prisma, projectId, a);

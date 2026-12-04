@@ -1,3 +1,4 @@
+import {Prisma} from '@prisma/client';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,readFile,readdir,rm,lstat,realpath,stat,statfs,rename,open} from 'node:fs/promises';
@@ -50,9 +51,20 @@ async function selection(event:H3Event,raw:unknown){await uptsActor(event);const
  const userIds=[...new Set(objects.flatMap(o=>[o.objectDetails?.curatorId,o.objectDetails?.engineerId]).filter((id):id is number=>!!id))];const people=await prisma.user.findMany({where:{id:{in:userIds}},select:userSelect});
  const rows=reportRows(data,files,new Map(people.map(p=>[p.id,workUserName(p)])),config);if(rows.length>ROW_LIMIT)fail(422,'Более 10 000 строк. Уточните фильтр.');if(Buffer.byteLength(JSON.stringify(rows),'utf8')>20*1024*1024)fail(422,'Объём данных отчёта превышает 20 МБ. Уточните фильтр.');return {config,rows,files,generatedAt:new Date().toISOString()};
 }
-export async function reportOptions(event:H3Event,archived:boolean){await uptsActor(event);const data=await snapshot(event,{archived:archived?'1':'0'});const objects=data.projects.flatMap(p=>p.upts.contracts),ids=objects.map(o=>o.id);
- const authors=await prisma.workProjectFile.findMany({where:{contractId:{in:ids},scope:'SHARED',deletedAt:null},distinct:['ownerId'],select:{owner:{select:userSelect}}});const people=new Map<number,string>();for(const t of data.tasks)if(t.assignee)people.set(t.assignee.id,workUserName(t.assignee));for(const f of authors)people.set(f.owner.id,workUserName(f.owner));const extra=await prisma.user.findMany({where:{id:{in:objects.flatMap(o=>[o.objectDetails?.curatorId,o.objectDetails?.engineerId]).filter((id):id is number=>!!id)}},select:userSelect});for(const p of extra)people.set(p.id,workUserName(p));
- return {objects:objects.map(o=>({id:o.id,name:o.number+' · '+o.name})),people:[...people].map(([id,name])=>({id,name})).sort((a,b)=>a.name.localeCompare(b.name,'ru')),documentTypes:[...new Set(objects.flatMap(o=>o.documentTypes||[]))].sort((a,b)=>a.localeCompare(b,'ru'))};
+export async function reportOptions(event:H3Event,archived:boolean){
+ const a=await uptsActor(event);
+ const project={...projectWhere(a),upts:{isNot:null},archivedAt:archived?{not:null}:null};
+ const projects=await prisma.workProject.findMany({where:project,select:{id:true}}),ids=projects.map(p=>p.id);
+ const objects=ids.length?await prisma.$queryRaw<{id:number;number:string;name:string;objectDetails:{curatorId?:number;engineerId?:number}}[]>`SELECT id,number,name,jsonb_build_object('curatorId',"objectDetails"->'curatorId','engineerId',"objectDetails"->'engineerId') AS "objectDetails" FROM upts_contracts WHERE "projectId" IN (${Prisma.join(ids)}) AND "deletedAt" IS NULL ORDER BY id`:[];
+ const contractIds=objects.map(o=>o.id);
+ const [files,tasks]=await Promise.all([
+  prisma.workProjectFile.groupBy({by:['ownerId','documentType'],where:{contractId:{in:contractIds},scope:'SHARED',deletedAt:null}}),
+  prisma.workTask.groupBy({by:['assigneeId'],where:{projectId:{in:ids},deletedAt:null,assigneeId:{not:null}}})
+ ]);
+ const personIds=new Set<number>();for(const t of tasks)if(t.assigneeId)personIds.add(t.assigneeId);for(const f of files)personIds.add(f.ownerId);
+ for(const o of objects){const d=o.objectDetails as {curatorId?:number;engineerId?:number}|null;for(const id of [d?.curatorId,d?.engineerId])if(Number.isSafeInteger(id)&&Number(id)>0)personIds.add(id!);}
+ const people=await prisma.user.findMany({where:{id:{in:[...personIds]}},select:userSelect});
+ return {objects:objects.map(o=>({id:o.id,name:o.number+' · '+o.name})),people:people.map(p=>({id:p.id,name:workUserName(p)})).sort((a,b)=>a.name.localeCompare(b.name,'ru')),documentTypes:[...new Set(files.map(f=>f.documentType||'Иное'))].sort((a,b)=>a.localeCompare(b,'ru'))};
 }
 export async function previewReport(event:H3Event,raw:unknown,page=1){const s=await selection(event,raw);const a=await uptsActor(event);await audit(event,a.id,'REPORT_PREVIEW',`УПТС: просмотр выборки «${s.config.name}», строк ${s.rows.length}`,{page});return reportResult(s.rows,s.config,s.generatedAt,page);}
 function view(j:Job):ReportJobView{return {id:j.id,name:j.name,status:Date.parse(j.expiresAt)<=Date.now()?'EXPIRED':j.status,createdAt:j.createdAt,expiresAt:j.expiresAt,rows:j.totalRows,processed:j.processed,documents:j.documents,attachments:j.attachments,error:j.error,config:j.config};}

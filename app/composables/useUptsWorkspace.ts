@@ -44,7 +44,7 @@ export function useUptsWorkspace() {
     () => data.value.projects.find((p) => p.id === selectedId.value) || null,
   );
   const filtered = computed(() =>
-    data.value.registry?data.value:filterUpts(data.value, {
+    data.value.registry||data.value.screen?data.value:filterUpts(data.value, {
       projectId: selectedId.value,
       contractId: selectedContractId.value,
       employeeId: employeeId.value,
@@ -54,7 +54,7 @@ export function useUptsWorkspace() {
     }),
   );
   const summary = computed(() =>
-    taskSummary(filtered.value.tasks, data.value.today),
+    data.value.screen?.summary??taskSummary(filtered.value.tasks, data.value.today),
   );
   const projects = computed(() => filtered.value.projects),
     tasks = computed(() => filtered.value.tasks);
@@ -80,6 +80,7 @@ export function useUptsWorkspace() {
     );
   });
   const employeeRows = computed(() => {
+    if(data.value.screen)return data.value.screen.employees;
     const users = new Map<number, WorkUser>();
     for (const p of projects.value) {
       users.set(p.owner.id, p.owner);
@@ -100,7 +101,7 @@ export function useUptsWorkspace() {
       .sort((a, b) => b.overdue - a.overdue || b.active - a.active);
   });
   const attention = computed(() =>
-    tasks.value
+    data.value.screen?data.value.screen.attentionIds.flatMap(id=>tasks.value.find(t=>t.id===id)?[tasks.value.find(t=>t.id===id)!]:[]):tasks.value
       .filter(
         (t) =>
           t.status !== 'DONE' &&
@@ -110,7 +111,7 @@ export function useUptsWorkspace() {
       .slice(0, 6),
   );
   const nearest = computed(() =>
-    tasks.value
+    data.value.screen?data.value.screen.nearestIds.flatMap(id=>tasks.value.find(t=>t.id===id)?[tasks.value.find(t=>t.id===id)!]:[]):tasks.value
       .filter((t) => t.status !== 'DONE' && t.dueDate)
       .slice()
       .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
@@ -127,10 +128,10 @@ export function useUptsWorkspace() {
     return data.value.registry?rows.sort((a,b)=>(order.get(a.id)||0)-(order.get(b.id)||0)):rows;
   });
   const contractPage=ref(1),contractPageSize=ref(15);
-  const contractTotal=computed(()=>data.value.registry?.total??contractRows.value.length);
+  const contractTotal=computed(()=>data.value.registry?.total??data.value.screen?.objectTotal??contractRows.value.length);
   const contractWindow=computed(()=>pageWindow(contractTotal.value,contractPage.value,contractPageSize.value));
   const pagedContractRows=computed(()=>data.value.registry?contractRows.value:contractRows.value.slice(contractWindow.value.start,contractWindow.value.end));
-  watch([selectedContractId,selectedId,employeeId,search,documentType,objectStatus,archived,contractPageSize],()=>{contractPage.value=1;},{flush:'sync'});
+  watch([section,selectedContractId,selectedId,employeeId,search,documentType,objectStatus,archived,contractPageSize],()=>{contractPage.value=1;},{flush:'sync'});
   const nav = [
     { key: 'overview', label: 'Обзор', icon: 'lucide:layout-dashboard' },
     { key: 'contracts', label: 'Объекты', icon: 'lucide:files' },
@@ -177,7 +178,7 @@ export function useUptsWorkspace() {
         context.value?Promise.resolve(context.value):$fetch<WorkContext>('/api/work/context',{signal:controller.signal}),
         $fetch<UptsSnapshot>(section.value==='contracts'?'/api/upts/registry':'/api/upts', {
           signal:controller.signal,
-          query: { archived: archived.value ? '1' : '0',projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,objectStatus:objectStatus.value,page:contractPage.value,pageSize:contractPageSize.value },
+          query: { section:section.value,archived: archived.value ? '1' : '0',projectId:selectedId.value||undefined,contractId:selectedContractId.value||undefined,employeeId:employeeId.value||undefined,q:search.value,documentType:documentType.value,objectStatus:objectStatus.value,page:contractPage.value,pageSize:contractPageSize.value },
         }),
       ]);
       if (alive && n === serial) {
@@ -185,6 +186,7 @@ export function useUptsWorkspace() {
         data.value = s;
         applyingPage=true;
         if(s.registry)contractPage.value=s.registry.page;
+        if(s.screen)contractPage.value=s.screen.page.page;
         if(contract.value){selectedId.value=contract.value.projectId;activeContract.value=contract.value.id;}
         applyingPage=false;
       }
@@ -237,7 +239,7 @@ export function useUptsWorkspace() {
     return new Map([...groups].map(([id,rows])=>[id,taskSummary(rows,data.value.today)]));
   });
   const emptyContractSummary=computed(()=>taskSummary([],data.value.today));
-  function contractStats(c: UptsContractDTO) { return contractSummaries.value.get(c.id)||emptyContractSummary.value; }
+  function contractStats(c: UptsContractDTO) { if(data.value.screen&&c.workProgress)return {...emptyContractSummary.value,total:c.workProgress.total};return contractSummaries.value.get(c.id)||emptyContractSummary.value; }
   async function contractSaved(c: UptsContractDTO) { contractEditor.value=false;await load();openContract(c); }
 
   function openProject(p: UptsProjectDTO) {
@@ -396,6 +398,7 @@ export function useUptsWorkspace() {
       .join('');
   }
   function projectStats(p: UptsProjectDTO) {
+    if(data.value.screen)return data.value.screen.projectStats[p.id]||taskSummary([],data.value.today);
     return taskSummary(
       tasks.value.filter((t) => t.projectId === p.id),
       data.value.today,

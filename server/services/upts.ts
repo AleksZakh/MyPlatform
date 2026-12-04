@@ -1,4 +1,3 @@
-import {registryDetails} from './upts-registry-details';
 import {objectSummaries} from './upts-object-status';
 import {parseObjectStatus} from '../../shared/utils/upts-object-status';
 import {taskStagesSchema,saveTaskStages} from './upts-work-stages';
@@ -97,70 +96,32 @@ export async function snapshot(event: H3Event, reportFilters?: Record<string, un
     contractId = q.contractId ? positiveId(q.contractId) : null,
     employeeId = q.employeeId ? positiveId(q.employeeId) : null;
   if(q.objectStatus&&!parseObjectStatus(q.objectStatus))fail(400,'Неизвестный статус объекта.');
-  // Consistent snapshot and no silent truncation: XLSX and screen use the same complete scope.
-  const data = await prisma.$transaction(
-    async (tx) => {
-      const where = {
-        ...projectWhere(a),
-        upts: contractId?{contracts:{some:{id:contractId,deletedAt:null}}}:{ isNot: null },
-        archivedAt: q.archived === '1' ? { not: null } : null,
-        ...(projectId ? { id: projectId } : {}),
-      };
-      const count = await tx.workProject.count({ where });
-      if (count > 500)
-        fail(422, 'Более 500 проектов. Выберите отдельный проект.');
-      const projects = await tx.workProject.findMany({
-        where,
-        include: {
-          ...projectInclude,
-          upts: {
-            include: {
-              objects: { include: { object: true }, orderBy: { id: 'asc' } },
-              contracts: { where:{deletedAt:null,...(contractId?{id:contractId}:{})}, orderBy: { id: 'asc' } },
-            },
-          },
-        },
-        orderBy: { updatedAt: 'desc' },
-      });
-      const taskWhere = {
-        projectId: { in: projects.map((p) => p.id) },
-        ...(contractId?{uptsContractId:contractId}:{}),
-        deletedAt: null,
-        ...(employeeId ? { assigneeId: employeeId } : {}),
-      };
-      if ((await tx.workTask.count({ where: taskWhere })) > 10000)
-        fail(422, 'Более 10 000 задач. Уточните проект или сотрудника.');
-      const tasks = await tx.workTask.findMany({
-        where: taskWhere,
-        include: {
-          uptsContract: { select: contractSelect },
-          assignee: { select: userSelect },
-          participants: { select: { userId: true } },
-          _count: { select: { comments: true } },
-        },
-        orderBy: [{ dueDate: 'asc' }, { id: 'asc' }],
-      });
-      const documents=await tx.workProjectFile.groupBy({by:['contractId','documentType'],where:{contractId:{in:projects.flatMap(p=>p.upts!.contracts.map(c=>c.id))},scope:'SHARED',deletedAt:null}});
-      const documentTypes=new Map<number,string[]>();
-      for(const d of documents){if(d.contractId){const list=documentTypes.get(d.contractId)||[];const type=d.documentType||'Иное';if(!list.includes(type))list.push(type);documentTypes.set(d.contractId,list);}}
-      const statuses=await objectSummaries(tx,projects.flatMap(p=>p.upts!.contracts.map(c=>c.id)));
-      const registry=await registryDetails(tx,projects.flatMap(p=>p.upts!.contracts.map(c=>c.id)));
-      const byId = new Map(projects.map((p) => [p.id, p]));
-      return {
-        projects: projects.map((p) => ({ ...projectDTO(p, a), upts: {...p.upts,contracts:p.upts!.contracts.map(c=>({...c,author:registry.authors.get(c.id)||null,upcomingWorks:registry.upcoming.get(c.id)||[],objectStatus:statuses.get(c.id)?.status||'EMPTY',workProgress:statuses.get(c.id)?.progress,documentTypes:documentTypes.get(c.id)||[]}))} })),
-        tasks: tasks.map((t) => {
-          const p = byId.get(t.projectId!)!;
-          return {
-            ...t,
-            ...taskRights({ ...t, project: p }, a),
-            project: { id: p.id, name: p.name, color: p.color },
-          };
-        }),
-        today: portalToday(),
-      };
-    },
-    { isolationLevel: 'RepeatableRead', timeout: 15000 },
-  );
+  // Full exports are read in bounded batches; they do not occupy a long interactive
+  // transaction. Like the document phase of a report, this is a collection-time view.
+  const where = {...projectWhere(a),upts:contractId?{contracts:{some:{id:contractId,deletedAt:null}}}:{isNot:null},archivedAt:q.archived==='1'?{not:null}:null,...(projectId?{id:projectId}:{})};
+  const projects=await prisma.workProject.findMany({where,include:{...projectInclude,upts:{include:{objects:{include:{object:true},orderBy:{id:'asc'}}}}},take:501,orderBy:{updatedAt:'desc'}});
+  if(projects.length>500)fail(422,'Более 500 проектов. Выберите отдельный проект.');
+  const projectIds=projects.map(p=>p.id);
+  const taskWhere={projectId:{in:projectIds},...(contractId?{uptsContractId:contractId}:{}),deletedAt:null,...(employeeId?{assigneeId:employeeId}:{})};
+  if(await prisma.workTask.count({where:taskWhere})>10000)fail(422,'Более 10 000 задач. Уточните проект или сотрудника.');
+  const contracts:Awaited<ReturnType<typeof prisma.uptsContract.findMany>>=[];
+  let cursor=0;
+  for(;;){const page=await prisma.uptsContract.findMany({where:{projectId:{in:projectIds},deletedAt:null,...(contractId?{id:contractId}:{id:{gt:cursor}})},orderBy:{id:'asc'},take:500});contracts.push(...page);if(page.length<500||contractId)break;cursor=page[page.length-1]!.id;}
+  const fetchTasks=(after:number)=>prisma.workTask.findMany({where:{...taskWhere,id:{gt:after}},include:{uptsContract:{select:contractSelect},assignee:{select:userSelect},participants:{select:{userId:true}},_count:{select:{comments:true}}},orderBy:{id:'asc'},take:500});
+  const tasks:Awaited<ReturnType<typeof fetchTasks>>=[];cursor=0;
+  for(;;){const page=await fetchTasks(cursor);tasks.push(...page);if(tasks.length>10000)fail(422,'Более 10 000 задач. Уточните проект или сотрудника.');if(page.length<500)break;cursor=page[page.length-1]!.id;}
+  tasks.sort((a,b)=>(a.dueDate?.getTime()??Infinity)-(b.dueDate?.getTime()??Infinity)||a.id-b.id);
+  const documentTypes=new Map<number,string[]>(),statuses=new Map<number,Awaited<ReturnType<typeof objectSummaries>> extends Map<number,infer T>?T:never>();
+  for(let offset=0;offset<contracts.length;offset+=500){
+    const ids=contracts.slice(offset,offset+500).map(c=>c.id);
+    const [documents,summaries]=await Promise.all([
+      prisma.workProjectFile.groupBy({by:['contractId','documentType'],where:{contractId:{in:ids},scope:'SHARED',deletedAt:null}}),objectSummaries(prisma,ids)
+    ]);
+    for(const d of documents)if(d.contractId){const list=documentTypes.get(d.contractId)||[],type=d.documentType||'Иное';if(!list.includes(type))list.push(type);documentTypes.set(d.contractId,list);}
+    for(const [id,value] of summaries)statuses.set(id,value);
+  }
+  const byId=new Map(projects.map(p=>[p.id,p]));
+  const data={projects:projects.map(p=>({...projectDTO(p,a),upts:{...p.upts,contracts:contracts.filter(c=>c.projectId===p.id).map(c=>({...c,objectStatus:statuses.get(c.id)?.status||'EMPTY',workProgress:statuses.get(c.id)?.progress,documentTypes:documentTypes.get(c.id)||[]}))}})),tasks:tasks.map(t=>{const p=byId.get(t.projectId!)!;return {...t,...taskRights({...t,project:p},a),project:{id:p.id,name:p.name,color:p.color}};}),today:portalToday()};
   return filterUpts(JSON.parse(JSON.stringify(data)) as UptsSnapshot, {
     projectId,
     contractId,
