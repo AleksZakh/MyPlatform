@@ -35,7 +35,7 @@ const statusText = (s: string) => s === 'online' ? 'В сети' : s === 'away' 
         <aside class="space-chat-sidebar border-r border-gray-200 dark:border-gray-700 flex flex-col min-h-0 min-w-0">
           <div class="space-chat-toolbar p-3 space-y-2">
             <ChatGroupPanel @changed="chat.groupChanged" />
-            <UButton type="button" size="xs" variant="ghost" color="neutral" icon="lucide:volume-2" @click="chat.testSound()">Проверить звук</UButton>
+            <UButton type="button" size="xs" variant="ghost" color="neutral" icon="lucide:volume-2" @click="chat.testSound($event)">Проверить звук</UButton>
             <UInput v-model="search" class="w-full" placeholder="Найти пользователя" aria-label="Поиск собеседника" />
             <div class="space-chat-tabs flex flex-nowrap gap-1 overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap"><UButton size="xs" :variant="tab === 'dialogs' ? 'solid' : 'ghost'" @click="tab = 'dialogs'">Диалоги</UButton><UButton size="xs" :variant="tab === 'contacts' ? 'solid' : 'ghost'" @click="tab = 'contacts'">Контакты</UButton><UButton size="xs" :variant="tab === 'online' ? 'solid' : 'ghost'" @click="tab = 'online'">В сети</UButton></div>
           </div>

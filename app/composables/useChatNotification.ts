@@ -6,14 +6,34 @@ export function useChatNotification() {
   let initialized = false;
   let audio: AudioContext | undefined;
   let lastPlayed = 0;
-  async function unlock(force = false) {
-    if (!force && !preferences.value.notifications.chatSound) return false;
-    try { audio ||= new AudioContext(); await audio.resume(); return audio.state === 'running'; }
-    catch { return false; }
+  let disposed = false;
+  let pendingResume: Promise<boolean> | undefined;
+  async function unlock(force = false, event?: Event) {
+    if (disposed || !event?.isTrusted || (!force && !preferences.value.notifications.chatSound)) return false;
+    if (audio?.state === 'running') return true;
+    // Synthetic events and non-activating keys/touch-down must not unlock audio.
+    if (navigator.userActivation && !navigator.userActivation.isActive) return false;
+    if (pendingResume) return pendingResume;
+    try {
+      audio ||= new AudioContext();
+      const context = audio;
+      if (context.state === 'running') return true;
+      pendingResume = context.resume().then(() => !disposed && context.state === 'running', () => false);
+      return await pendingResume;
+    } catch { return false; }
+    finally { pendingResume = undefined; }
   }
-  const gesture = () => { void unlock(); };
-  onMounted(() => { window.addEventListener('pointerdown', gesture); window.addEventListener('keydown', gesture); });
-  onUnmounted(() => { window.removeEventListener('pointerdown', gesture); window.removeEventListener('keydown', gesture); void audio?.close().catch(() => {}); });
+  const gesture = (event: Event) => {
+    if (!event.isTrusted) return;
+    if (event instanceof KeyboardEvent && (event.repeat || event.isComposing || event.key === 'Escape' || event.ctrlKey || event.altKey || event.metaKey || ['Shift', 'Control', 'Alt', 'Meta', 'Tab'].includes(event.key))) return;
+    void unlock(false, event);
+  };
+  onMounted(() => { window.addEventListener('click', gesture, true); window.addEventListener('keydown', gesture, true); });
+  onUnmounted(() => {
+    disposed = true;
+    window.removeEventListener('click', gesture, true); window.removeEventListener('keydown', gesture, true);
+    if (audio && audio.state !== 'closed') void audio.close().catch(() => {});
+  });
   function play() {
     if (!audio || audio.state !== 'running') return false;
     const context = audio;
@@ -29,7 +49,7 @@ export function useChatNotification() {
     }
     return true;
   }
-  async function testSound() { lastPlayed = 0; if (!(await unlock(true)) || !play()) toast.add({ title: 'Браузер не разрешил воспроизведение звука.', color: 'warning' }); }
+  async function testSound(event?: Event) { lastPlayed = 0; if (!(await unlock(true, event)) || !play()) toast.add({ title: 'Браузер не разрешил воспроизведение звука.', color: 'warning' }); }
   function observe(dialogs: ChatDialog[], myId: number, activeId?: number) {
     const incoming = dialogs.filter(d => d.last && !d.last.deletedAt && d.last.id > (seen.get(d.id) || 0) && d.last.senderId !== myId && (d.unread > 0 || d.id === activeId));
     for (const d of dialogs) if (d.last) seen.set(d.id, Math.max(seen.get(d.id) || 0, d.last.id));
