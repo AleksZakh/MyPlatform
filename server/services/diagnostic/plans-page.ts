@@ -25,12 +25,16 @@ export class PlanPageCollector {
  finish(){const ordered=this.heap.sort(planCompare);return {rows:ordered.slice(0,this.limit-1),hasMore:ordered.length===this.limit,total:this.total,hoursSummary:this.hours.result()};}
 }
 /** Conservative surname/login prefilter; full/initial ambiguity is still checked in JS. */
-export function planEmployeeFilter(user:CalendarUser|null){
- if(!user)return {};
+export function planEmployeeTerms(user:CalendarUser|null):string[]{
+ if(!user)return [];
  const terms=new Set<string>();const seeds=[user.name.trim().split(/\s+/)[0]||'',user.login||''];
- for(const seed of seeds){if(!seed)continue;let variants=[''];for(const c of calendarName(seed)){variants=variants.flatMap(s=>c==='е'||c==='ё'?[s+'е',s+'ё']:[s+c]);if(variants.length>64)return {}; }for(const v of variants)terms.add(v);terms.add(seed);}
- if(!terms.size)return {};
+ for(const seed of seeds){if(!seed)continue;let variants=[''];for(const c of calendarName(seed)){variants=variants.flatMap(s=>c==='е'||c==='ё'?[s+'е',s+'ё']:[s+c]);if(variants.length>64)return []; }for(const v of variants)terms.add(v);terms.add(seed);}
  // Compatibility Unicode may have spellings not representable by this coarse SQL filter.
- if(seeds.some(s=>s.normalize('NFKC')!==s))return {};
- return {OR:[...terms].flatMap(term=>[{planExecutor:{contains:term,mode:'insensitive' as const}},{factExecutor:{contains:term,mode:'insensitive' as const}}])};
+ if(seeds.some(s=>s.normalize('NFKC')!==s))return [];
+ return [...terms];
+}
+export function planEmployeeFilter(user:CalendarUser|null){
+ const terms=planEmployeeTerms(user);
+ if(!terms.length)return {};
+ return {OR:terms.flatMap(term=>[{planExecutor:{contains:term,mode:'insensitive' as const}},{factExecutor:{contains:term,mode:'insensitive' as const}}])};
 }

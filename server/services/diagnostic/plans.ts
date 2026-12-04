@@ -1,4 +1,5 @@
 import {workSourcePeriod,tripSourcePeriod} from './plans-source-period';
+import {worklistStructureIds} from './plans-worklist-structure-ids';
 import {komovControls,recordControl} from '../../../shared/utils/diagnostic-plans-control';
 import {Prisma} from '@prisma/client';
 import {createError,setHeader,type H3Event} from 'h3';
@@ -10,7 +11,7 @@ import {PlansHoursTotal} from '../../../shared/utils/diagnostic-plans-totals';
 import {calendarRoster} from './calendar-roster';
 import {buildCalendar,calendarRows} from '../../../shared/utils/diagnostic-calendar';
 import {diagnosticWorkStatus} from '../../../shared/utils/diagnostic-contract-table';
-import {PLAN_BATCH,PLAN_PAGE,PlanPageCollector,planEmployeeFilter,planContext,readPlanCursor,writePlanCursor} from './plans-page';
+import {PLAN_BATCH,PLAN_PAGE,PlanPageCollector,planEmployeeFilter,planEmployeeTerms,planContext,readPlanCursor,writePlanCursor} from './plans-page';
 import type {CalendarWork,CalendarTrip} from '../../../shared/types/diagnostic-calendar';
 import type {EmployeePlansResult,PlanWorkRow} from '../../../shared/types/diagnostic-plans';
 export async function readEmployeePlans(event:H3Event,q:Record<string,unknown>):Promise<EmployeePlansResult>{
@@ -102,7 +103,19 @@ export async function readEmployeePlans(event:H3Event,q:Record<string,unknown>):
   enter('structureWorks');
   const structureWhere={deletedAt:null,tripId:null,contractStructure:{deletedAt:null,contract:{deletedAt:null},structure:{deletedAt:null}},...workFilters};
   const structureTrace=describeSource('DiagnosticStructureWork',structureWhere);
-  for(;;){check();const boundary:{id?:{lt:number}}=last===undefined?{}:{id:{lt:last}};const batch=await tx.diagnosticStructureWork.findMany({where:{...structureWhere,...boundary},orderBy:{id:'desc'},take:PLAN_BATCH,select:{...fields,workCodeSnapshot:true,workNameSnapshot:true,contractStructure:{select:{contractId:true,contract:{select:{number:true}},structure:{select:{code:true}}}}}});
+  const worklistTerms = !audit && period.mode === 'worklist' ? planEmployeeTerms(person) : [];
+  for (;;) {
+   check();
+   let where: Prisma.DiagnosticStructureWorkWhereInput;
+   if (worklistTerms.length) {
+    const ids = await worklistStructureIds(tx, worklistTerms, period, last);
+    if (!ids.length) break;
+    check();
+    where = {id: {in: ids}};
+   } else {
+    where = last === undefined ? structureWhere : {...structureWhere, id: {lt: last}};
+   }
+   const batch=await tx.diagnosticStructureWork.findMany({where,orderBy:{id:'desc'},take:PLAN_BATCH,select:{...fields,workCodeSnapshot:true,workNameSnapshot:true,contractStructure:{select:{contractId:true,contract:{select:{number:true}},structure:{select:{code:true}}}}}});
    accept(batch.map(w=>({...values(w),id:w.id,kind:'structure',contractId:w.contractStructure.contractId,contractNumber:w.contractStructure.contract.number,structureCode:w.contractStructure.structure.code??'',code:w.workCodeSnapshot,name:w.workNameSnapshot})),[],structureTrace);
    if(batch.length<PLAN_BATCH)break;last=batch[batch.length-1]!.id;
   }
