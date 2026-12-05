@@ -15,7 +15,7 @@ export function contentUrl(assetId, row, preview = false) {
   return `${listUrl(assetId)}/${row.id}/content${preview ? '?preview=1' : ''}`;
 }
 export function canPreview(row) {
-  return row?.scanStatus === 'SCANNED' && row.downloadAllowed === true && row.previewKind === 'IMAGE' && imageExtensions.has(row.extension);
+  return row?.downloadAllowed === true && ['SCANNED','NOT_SCANNED'].includes(row.scanStatus) && ((row.previewKind === 'IMAGE' && imageExtensions.has(row.extension)) || (row.previewKind === 'PDF' && row.extension === 'pdf'));
 }
 export function parseAttachments(value) {
   if (!value || !statuses.has(value.storageStatus) || !Array.isArray(value.data)) throw new Error('Invalid attachment response');
@@ -25,10 +25,10 @@ export function parseAttachments(value) {
         typeof row.originalName !== 'string' || !extensions.has(row.extension) ||
         typeof row.mimeType !== 'string' || typeof row.bytes !== 'string' || !/^[1-9]\d*$/.test(row.bytes) ||
         !Number.isSafeInteger(Number(row.bytes)) || typeof row.createdAt !== 'string' ||
-        !Number.isFinite(Date.parse(row.createdAt)) || !['IMAGE','DOWNLOAD'].includes(row.previewKind) ||
+        !Number.isFinite(Date.parse(row.createdAt)) || !['IMAGE','PDF','DOWNLOAD'].includes(row.previewKind) ||
         !['SCANNED','NOT_SCANNED'].includes(row.scanStatus) || typeof row.downloadAllowed !== 'boolean' ||
         (row.scanStatus === 'SCANNED' && row.downloadAllowed !== true) ||
-        (row.previewKind === 'IMAGE') !== (row.scanStatus === 'SCANNED' && imageExtensions.has(row.extension))) throw new Error('Invalid attachment metadata');
+        (row.previewKind !== 'DOWNLOAD' && !canPreview(row))) throw new Error('Invalid attachment metadata');
     seen.add(row.id);
     // Discard unrecognized fields including any URL/path supplied by a response.
     return {id:row.id,kind:row.kind,originalName:row.originalName,extension:row.extension,mimeType:row.mimeType,bytes:row.bytes,createdAt:row.createdAt,previewKind:row.previewKind,scanStatus:row.scanStatus,downloadAllowed:row.downloadAllowed};

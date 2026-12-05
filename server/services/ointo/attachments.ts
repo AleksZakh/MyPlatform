@@ -2,7 +2,7 @@ import { createError, getQuery, getRouterParam, sendStream, setHeader, type H3Ev
 import { prisma } from '../../utils/prisma';
 import { requirePermission } from '../access-control.service';
 import { OINTO_REGISTRY_RESOURCE } from '../../../shared/ointo-registry';
-import { contentType, disposition, isImage, openBlob, openUnscannedBlob, scanAccess, storageStatus, StorageError } from './file-storage.mjs';
+import { contentType, disposition, attachmentPreviewKind, checkPreviewSignature, openBlob, openUnscannedBlob, scanAccess, storageStatus, StorageError } from './file-storage.mjs';
 
 function idParam(event:H3Event,key:string) {
   const raw=getRouterParam(event,key) ?? '';
@@ -26,7 +26,7 @@ export async function listAttachments(event:H3Event) {
   const rows=await prisma.ointoAssetAttachment.findMany({where:{assetId},select:{id:true,kind:true,originalName:true,createdAt:true,blob:{select:{bytes:true,extension:true,...scanSelect}}},orderBy:[{kind:'asc'},{id:'asc'}]});
   return {storageStatus:await storageStatus(),data:rows.map(r=>{
     const access=scanAccess(r.blob);
-    return {id:r.id,kind:r.kind,originalName:r.originalName,createdAt:r.createdAt.toISOString(),bytes:String(r.blob.bytes),extension:r.blob.extension,mimeType:contentType(r.blob.extension),scanStatus:access.scanStatus,downloadAllowed:access.downloadAllowed,previewKind:access.previewAllowed&&isImage(r.blob.extension)?'IMAGE':'DOWNLOAD'};
+    return {id:r.id,kind:r.kind,originalName:r.originalName,createdAt:r.createdAt.toISOString(),bytes:String(r.blob.bytes),extension:r.blob.extension,mimeType:contentType(r.blob.extension),scanStatus:access.scanStatus,downloadAllowed:access.downloadAllowed,previewKind:attachmentPreviewKind(r.blob)};
   })};
 }
 export async function readAttachment(event:H3Event) {
@@ -37,8 +37,10 @@ export async function readAttachment(event:H3Event) {
   if(!link) throw createError({statusCode:404,message:'Вложение не найдено.'});
   const access=scanAccess(link.blob);
   if(!access.downloadAllowed) throw createError({statusCode:403,message:'Антивирусная проверка файла не выполнена. Скачивание запрещено.',data:{code:'UNSCANNED_BLOCKED'}});
-  if(getQuery(event).preview==='1'&&!access.previewAllowed) throw createError({statusCode:403,message:'Предпросмотр непроверенного файла запрещён.'});
-  const preview=getQuery(event).preview==='1' && access.previewAllowed && isImage(link.blob.extension);
+  const wantsPreview=getQuery(event).preview==='1';
+  const previewKind=attachmentPreviewKind(link.blob);
+  if(wantsPreview&&previewKind==='DOWNLOAD') throw createError({statusCode:403,message:'Предпросмотр этого файла не разрешён или не поддерживается.'});
+  const inline=wantsPreview&&previewKind==='IMAGE';
   let opened:Awaited<ReturnType<typeof openBlob>>;
   try { opened=access.scanStatus==='NOT_SCANNED'?await openUnscannedBlob(link.blob):await openBlob(link.blob); }
   catch(error) {
@@ -47,14 +49,18 @@ export async function readAttachment(event:H3Event) {
   }
   let stream:ReturnType<typeof opened.handle.createReadStream>|undefined;
   try {
+    if(wantsPreview) {
+      try { await checkPreviewSignature(opened.handle,link.blob.extension); }
+      catch { throw createError({statusCode:422,message:'Формат файла не соответствует допустимому формату предпросмотра.'}); }
+    }
     setHeader(event,'X-OINTO-Scan-Status',access.scanStatus);
     setHeader(event,'Content-Type',contentType(link.blob.extension));
-    setHeader(event,'Content-Disposition',disposition(link.originalName,link.blob.extension,preview));
+    setHeader(event,'Content-Disposition',disposition(link.originalName,link.blob.extension,inline));
     setHeader(event,'Content-Length',opened.bytes);
     setHeader(event,'Cross-Origin-Resource-Policy','same-origin');
-    setHeader(event,'Content-Security-Policy',"sandbox; default-src 'none'");
+    setHeader(event,'Content-Security-Policy',"sandbox; default-src 'none'; frame-ancestors 'none'");
     setHeader(event,'Referrer-Policy','no-referrer');
-    // Images only are inline; all Office and PDF files are attachments in this phase.
+    // PDF preview fetches bytes into the client renderer; direct responses remain attachments.
     stream=opened.handle.createReadStream({autoClose:true});
     return await sendStream(event,stream);
   } catch(error) {

@@ -57,12 +57,34 @@ export async function storageStatus(env=process.env) {
 export function scanAccess(blob,env=process.env) {
   const fields=[blob.scannedAt,blob.scanEngine,blob.scanEvidenceSha256];
   if(blob.scanStatus==='NOT_SCANNED' && fields.every(v=>v===null)) {
-    return {scanStatus:'NOT_SCANNED',downloadAllowed:env.OINTO_ALLOW_UNSCANNED_DOWNLOADS==='true',previewAllowed:false};
+    const downloadAllowed=env.OINTO_ALLOW_UNSCANNED_DOWNLOADS==='true';
+    return {scanStatus:'NOT_SCANNED',downloadAllowed,previewAllowed:downloadAllowed&&env.OINTO_ALLOW_UNSCANNED_PREVIEWS==='true'};
   }
   if(blob.scanStatus==='SCANNED' && fields.every(v=>v!==null&&v!==undefined) && typeof blob.scanEngine==='string' && blob.scanEngine.trim() && /^[0-9a-f]{64}$/.test(blob.scanEvidenceSha256) && Number.isFinite(new Date(blob.scannedAt).getTime())) {
     return {scanStatus:'SCANNED',downloadAllowed:true,previewAllowed:true};
   }
   fail('INVALID_SCAN_METADATA');
+}
+// Preview is a separate opt-in. The original PDF is never served inline, and
+// Office documents are not passed to a server-side conversion engine.
+export const MAX_PREVIEW_BYTES = 64 * 1024 * 1024;
+export function attachmentPreviewKind(blob,env=process.env) {
+  const access=scanAccess(blob,env),bytes=Number(blob.bytes);
+  if(!access.previewAllowed||!Number.isSafeInteger(bytes)||bytes<=0||bytes>MAX_PREVIEW_BYTES)return 'DOWNLOAD';
+  return isImage(blob.extension)?'IMAGE':blob.extension==='pdf'?'PDF':'DOWNLOAD';
+}
+export function matchesPreviewSignature(extension,header) {
+  if(!Buffer.isBuffer(header))return false;
+  if(extension==='pdf')return header.subarray(0,5).equals(Buffer.from('%PDF-'));
+  if(extension==='jpg')return header.length>=3&&header[0]===0xff&&header[1]===0xd8&&header[2]===0xff;
+  if(extension==='png')return header.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+  if(extension==='webp')return header.length>=12&&header.subarray(0,4).equals(Buffer.from('RIFF'))&&header.subarray(8,12).equals(Buffer.from('WEBP'));
+  return false;
+}
+export async function checkPreviewSignature(handle,extension) {
+  const header=Buffer.alloc(12);
+  const {bytesRead}=await handle.read(header,0,header.length,0);
+  if(!matchesPreviewSignature(extension,header.subarray(0,bytesRead)))fail('INVALID_PREVIEW_FORMAT');
 }
 export async function openBlob(blob,env=process.env) {
   return openAt(blob,env,false);

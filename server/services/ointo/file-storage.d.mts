@@ -11,3 +11,8 @@ export type ScanMetadata = {scanStatus:string;scannedAt:Date|string|null;scanEng
 export function scanAccess(blob:ScanMetadata,env?:NodeJS.ProcessEnv):{scanStatus:'SCANNED'|'NOT_SCANNED';downloadAllowed:boolean;previewAllowed:boolean};
 export function openUnscannedBlob(blob:ScanMetadata & {sha256:string;relativeKey:string;extension:string;bytes:bigint|number|string},env?:NodeJS.ProcessEnv):Promise<{handle:FileHandle;bytes:number}>;
 export function disposition(name:string,extension:string,inline?:boolean):string;
+
+export const MAX_PREVIEW_BYTES:number;
+export function attachmentPreviewKind(blob:ScanMetadata & {bytes:bigint|number|string;extension:string},env?:NodeJS.ProcessEnv):'IMAGE'|'PDF'|'DOWNLOAD';
+export function matchesPreviewSignature(extension:string,header:Buffer):boolean;
+export function checkPreviewSignature(handle:FileHandle,extension:string):Promise<void>;
