@@ -16,7 +16,7 @@ export async function surveyActor(event:H3Event){
 export type SurveyActor=Awaited<ReturnType<typeof surveyActor>>;
 export const requireSurveyWrite=(event:H3Event)=>{if(getHeader(event,'x-space-survey')!=='1')throw error(403,'Недопустимый запрос.');};
 export const employeeWhere={authType:'DOMAIN',status:{in:['ACTIVE','PENDING_ACTIVATION']},deletedAt:null} satisfies Prisma.UserWhereInput;
-export const manageable=(actor:SurveyActor,row:{ownerId:number|null})=>actor.isSystemAdmin||actor.user.id===row.ownerId;
+export const manageable=(actor:SurveyActor,row:{ownerId:number|null})=>actor.user.id===row.ownerId;
 export function surveyPhase(row:{state:string;startAt:Date|null;endAt:Date|null},now=new Date()):string{
  if(row.state!=='PUBLISHED')return row.state;
  if(row.endAt&&row.endAt<=now)return 'CLOSED';
@@ -26,7 +26,7 @@ export function draftOf(row:{definition:Prisma.JsonValue;startAt:Date|null;endAt
  return parseDraft({...row.definition as object,startAt:row.startAt?.toISOString()??null,endAt:row.endAt?.toISOString()??null});
 }
 export function cardOf(row:{id:number;ownerId:number|null;title:string;description:string;definition:Prisma.JsonValue;state:string;startAt:Date|null;endAt:Date|null;audienceCount:number},actor:SurveyActor):SurveyCard{
- const draft=draftOf(row);return {id:row.id,title:row.title,description:row.description,state:surveyPhase(row),startAt:row.startAt?.toISOString()??null,endAt:row.endAt?.toISOString()??null,audience:draft.audience,audienceCount:row.audienceCount,resultsShared:draft.notifyResults,canManage:manageable(actor,row)};
+ const draft=draftOf(row);return {id:row.id,title:row.title,description:row.description,state:surveyPhase(row),startAt:row.startAt?.toISOString()??null,endAt:row.endAt?.toISOString()??null,audience:draft.audience,audienceCount:row.audienceCount,resultsShared:manageable(actor,row)&&draft.notifyResults,canManage:manageable(actor,row)};
 }
 export async function audienceSnapshot(event:H3Event,d:SurveyDraft):Promise<number[]>{
  let where:Prisma.UserWhereInput=employeeWhere;
@@ -58,6 +58,19 @@ export async function audienceSnapshot(event:H3Event,d:SurveyDraft):Promise<numb
  if(rows.length>5000)throw error(400,'Аудитория больше 5000 сотрудников. Разделите опрос на несколько запусков.');
  return rows.map(r=>r.id);
 }
-export async function auditSurvey(tx:Prisma.TransactionClient,actor:SurveyActor,id:number,action:string,meta:Prisma.InputJsonObject){
- await tx.auditLog.create({data:{entityType:'SpaceSurvey',entityId:id,category:'SYSTEM',result:'SUCCESS',resourceKey:'surveys',action,actorUserId:actor.user.id,actorLogin:actor.user.login,actorAuthType:actor.user.authType,actorEmail:actor.user.email||actor.user.login||`user:${actor.user.id}`,route:'/api/surveys',method:'POST',note:'Space Surveys: '+action,afterData:meta}});
+const auditLabels:Record<string,string>={CREATE:'Создание опроса',UPDATE:'Изменение опроса',TEMPLATE:'Сохранение шаблона',LAUNCH:'Запуск опроса',CLOSE:'Завершение опроса',LIST:'Открытие списка опросов',VIEW:'Открытие опроса',SUBMIT:'Приём ответа',RECEIPT:'Просмотр личных ответов',REPORT:'Просмотр отчёта',EXPORT:'Экспорт отчёта',LINK:'Запрос ссылки на опрос',PREVIEW:'Предпросмотр сохранённого опроса',MAIL:'Обработка почтового уведомления'};
+/** Never put submitted answers, comments, receipts or respondent identifiers into survey audit entries. */
+export async function auditSurvey(tx:Prisma.TransactionClient,actor:SurveyActor|null,id:number|null,action:string,meta:Prisma.InputJsonObject,method='POST',route='/api/surveys'){
+ await tx.auditLog.create({data:{entityType:'SpaceSurvey',entityId:id,category:'SYSTEM',result:'SUCCESS',resourceKey:'surveys',action,actorUserId:actor?.user.id??null,actorLogin:actor?.user.login??null,actorAuthType:actor?.user.authType??null,actorEmail:actor?(actor.user.email||actor.user.login||`user:${actor.user.id}`):'Space Surveys',route,method,note:'Space Surveys: '+(auditLabels[action]||action),afterData:meta}});
+}
+
+/** Log rejected API operations without request bodies, identity or supplied answers. */
+export function surveyEndpoint<T>(action:string,method:string,route:string,handler:(event:H3Event)=>Promise<T>){
+ return async(event:H3Event):Promise<T>=>{
+  try{return await handler(event);}catch(cause){
+   const status=Number((cause as {statusCode?:number})?.statusCode)||500;
+   try{await prisma.auditLog.create({data:{entityType:'SpaceSurvey',category:'SYSTEM',result:[401,403,404].includes(status)?'DENIED':'ERROR',resourceKey:'surveys',action,actorEmail:'Space Surveys',route,method,note:'Space Surveys: операция отклонена',afterData:{status}}});}catch{console.warn('[Space Surveys] Failed to record rejected operation.');}
+   throw cause;
+  }
+ };
 }

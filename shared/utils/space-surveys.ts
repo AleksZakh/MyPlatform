@@ -1,8 +1,11 @@
 export type QuestionType='single'|'multi'|'text'|'rating';
 export type Audience='ALL'|'USERS'|'NON_USERS'|'DEPARTMENT'|'SPACE_GROUP';
-export type Question={id:string;title:string;type:QuestionType;required:boolean;options:string[];condition:null|{questionId:string;equals:string}};
+export type Question={id:string;title:string;type:QuestionType;required:boolean;allowComment?:boolean;options:string[];condition:null|{questionId:string;equals:string}};
 export type SurveyDraft={title:string;description:string;questions:Question[];audience:Audience;departmentIds:number[];groupIds:number[];startAt:string|null;endAt:string|null;notifyLaunch:boolean;notifyReminder:boolean;notifyResults:boolean};
 export type Answers=Record<string,string|string[]|number>;
+export type Comments=Record<string,string>;
+export type SurveyReceipt={answers:Answers;comments:Comments};
+export const COMMENT_LIMIT=1000;
 export const QUESTION_TYPES={single:'Один вариант',multi:'Несколько вариантов',text:'Развёрнутый ответ',rating:'Оценка (1–5)'} as const;
 export const AUDIENCES={ALL:'Все сотрудники',USERS:'Пользователи Space (активность за 30 дней)',NON_USERS:'Нет активности за 30 дней',DEPARTMENT:'Отделы',SPACE_GROUP:'Группы Space'} as const;
 export const MIN_REPORT=5;
@@ -22,7 +25,7 @@ export function parseDraft(v:unknown):SurveyDraft{
   if(!obj(raw))return fail('Некорректный вопрос.');
   const id=string(raw.id,64,1);if(!/^[a-zA-Z0-9_-]+$/.test(id)||['constructor','prototype','__proto__'].includes(id)||seen.has(id))return fail('Повторяющийся или недопустимый ID вопроса.');
   const type=raw.type;if(typeof type!=='string'||!Object.hasOwn(QUESTION_TYPES,type))return fail('Неизвестный тип вопроса.');
-  const q:Question={id,title:string(raw.title,500,1),type:type as QuestionType,required:bool(raw.required),options:[],condition:null};
+  const q:Question={id,title:string(raw.title,500,1),type:type as QuestionType,required:bool(raw.required),allowComment:raw.allowComment===undefined?false:bool(raw.allowComment),options:[],condition:null};
   if(q.type==='single'||q.type==='multi'){
    if(!Array.isArray(raw.options)||raw.options.length<2||raw.options.length>30)return fail('Укажите от 2 до 30 вариантов ответа.');
    q.options=raw.options.map(x=>string(x,200,1));if(new Set(q.options).size!==q.options.length)return fail('Варианты ответа должны быть уникальными.');
@@ -57,23 +60,39 @@ export function parseAnswers(questions:Question[],raw:unknown):Answers{
  }
  return result;
 }
-export type QuestionReport={id:string;title:string;type:QuestionType;answered:number;options:{label:string;count:number}[];average:number|null;texts:string[];textCount:number;suppressed:boolean};
-export function aggregateAnswers(questions:Question[],rows:Answers[]):QuestionReport[]{
+/** Comments are optional and never substitute a mandatory answer. */
+export function parseComments(questions:Question[],answers:Answers,raw:unknown):Comments{
+ if(raw===undefined)return Object.create(null);
+ if(!obj(raw))return fail('Некорректные комментарии.');
+ const result:Comments=Object.create(null);
+ for(const [id,value] of Object.entries(raw)){
+  const q=questions.find(q=>q.id===id);
+  if(!q||!q.allowComment)return fail('Комментарий к этому вопросу не разрешён.');
+  if(!questionVisible(q,answers))continue;
+  const comment=string(value,COMMENT_LIMIT);if(comment)result[id]=comment;
+ }
+ return result;
+}
+export type QuestionReport={id:string;title:string;type:QuestionType;answered:number;options:{label:string;count:number}[];average:number|null;texts:string[];textCount:number;suppressed:boolean;comments?:string[];commentCount?:number;commentsSuppressed?:boolean};
+export function aggregateAnswers(questions:Question[],rows:Answers[],commentRows:Comments[]=[]):QuestionReport[]{
  return questions.map(q=>{
   const values=rows.map(r=>r[q.id]).filter(v=>v!==undefined),answered=values.length;
+  const comments=q.allowComment?commentRows.map(r=>r[q.id]).filter((v):v is string=>typeof v==='string'&&!!v.trim()).sort((a,b)=>a.localeCompare(b,'ru')):[];
+  // Separate threshold and ordering: comments are never paired with selected answers.
+  const commentReport={comments:comments.length>=MIN_REPORT?comments.slice(0,500):[],commentCount:comments.length>=MIN_REPORT?comments.length:0,commentsSuppressed:comments.length>0&&comments.length<MIN_REPORT};
   // Threshold also applies to branching questions; no per-respondent grouping or timestamps.
-  if(answered<MIN_REPORT)return {id:q.id,title:q.title,type:q.type,answered,options:[],average:null,texts:[],textCount:0,suppressed:true};
+  if(answered<MIN_REPORT)return {id:q.id,title:q.title,type:q.type,answered,options:[],average:null,texts:[],textCount:0,suppressed:true,...commentReport};
   const opts=q.type==='rating'?['1','2','3','4','5']:q.options;
   const options=opts.map(label=>({label,count:values.filter(v=>Array.isArray(v)?v.includes(label):String(v)===label).length}));
   const texts=q.type==='text'?values.filter((v):v is string=>typeof v==='string').sort((a,b)=>a.localeCompare(b,'ru')):[];
-  return {id:q.id,title:q.title,type:q.type,answered,options,average:q.type==='rating'?Math.round(values.reduce<number>((n,v)=>n+Number(v),0)/answered*100)/100:null,texts:texts.slice(0,500),textCount:texts.length,suppressed:false};
+  return {id:q.id,title:q.title,type:q.type,answered,options,average:q.type==='rating'?Math.round(values.reduce<number>((n,v)=>n+Number(v),0)/answered*100)/100:null,texts:texts.slice(0,500),textCount:texts.length,suppressed:false,...commentReport};
  });
 }
 export function moscowInput(iso:string|null){if(!iso)return '';const d=new Date(Date.parse(iso)+3*3600000).toISOString();return `${d.slice(8,10)}.${d.slice(5,7)}.${d.slice(0,4)} ${d.slice(11,16)}`;}
 export function parseMoscowInput(v:string):string|null{if(!v.trim())return null;const m=/^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2})$/.exec(v.trim());if(!m)return fail('Дата: дд.мм.гггг чч:мм (МСК).');const iso=new Date(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00+03:00`);if(!Number.isFinite(+iso)||moscowInput(iso.toISOString())!==v.trim())return fail('Некорректная дата.');return iso.toISOString();}
 export const blankDraft=():SurveyDraft=>({title:'Новый опрос',description:'',questions:[],audience:'ALL',departmentIds:[],groupIds:[],startAt:null,endAt:null,notifyLaunch:false,notifyReminder:false,notifyResults:false});
 const services=['Телефонный справочник и сотрудники','Документы, приказы и регламенты','Заявки и техническая поддержка','База знаний и библиотека','Календарь и планирование','Отчёты, реестры и рабочие данные','Согласования и поручения','Корпоративные новости','Обмен сообщениями и файлами','Другие сервисы'];
-const q=(id:string,title:string,type:QuestionType,options:string[]=[],required=true,condition:Question['condition']=null):Question=>({id,title,type,options,required,condition});
+const q=(id:string,title:string,type:QuestionType,options:string[]=[],required=true,condition:Question['condition']=null):Question=>({id,title,type,options,required,condition,allowComment:true});
 export function portalSurvey():SurveyDraft{return {...blankDraft(),title:'Опрос по развитию портала Space',description:'Помогите определить приоритеты развития корпоративного портала. Опрос предназначен для всех сотрудников, включая тех, кто пока не пользуется Space. Примеры сервисов — ориентиры, а не утверждение об их наличии в старом портале. Ответы обезличиваются в отчётах. Не указывайте ФИО, контакты и сведения ограниченного доступа. Ориентировочно 5–8 минут.',questions:[
  q('space_use','Пользуетесь ли вы порталом Space?','single',['Да, регулярно','Иногда','Пока не пользуюсь']),
  q('old_services','Какими сервисами старого портала вы активно пользовались?','multi',[...services,'Старым порталом не пользовался(ась)']),
@@ -89,5 +108,5 @@ export function portalSurvey():SurveyDraft{return {...blankDraft(),title:'Опр
  q('feedback','Дополнительные пожелания.','text',[],false),
 ]};}
 export type SurveyCard={id:number;title:string;description:string;state:string;startAt:string|null;endAt:string|null;audience:Audience;audienceCount:number;completed?:number;submitted?:boolean;resultsShared?:boolean;canManage:boolean};
-export type SurveyDetail=SurveyCard&{draft:SurveyDraft;revision:number};
+export type SurveyDetail=SurveyCard&{draft:SurveyDraft;revision:number;receipt?:SurveyReceipt|null};
 export type SurveyReport={audienceCount:number;completed:number;answerCount:number|null;coverage:number;closed:boolean;detailsAvailable:boolean;questions:QuestionReport[];mail?:Record<string,number>};

@@ -25,6 +25,7 @@ function removeOption(i:number){const old=props.question.options[i];props.questi
       </div>
       <textarea v-else-if="question.type==='text'" disabled placeholder="Поле для развёрнутого ответа сотрудника" rows="1"/>
       <div v-else class="sv-rating-preview"><small>Совсем неудобно</small><span v-for="n in 5" :key="n"><i/>{{n}}</span><small>Очень удобно</small></div>
+      <label class="sv-check sv-comment-setting"><input v-model="question.allowComment" type="checkbox" :disabled="readonly"/>Разрешить необязательный комментарий</label>
       <details v-if="!readonly" class="sv-question-extra"><summary>Параметры вопроса</summary>
         <div class="sv-row"><label class="sv-check"><input v-model="question.required" type="checkbox"/>Обязательный ответ</label><button class="sv-icon" type="button" :disabled="index===0" title="Выше" aria-label="Переместить вверх" @click="emit('move',-1)"><Icon name="lucide:arrow-up"/></button><button class="sv-icon" type="button" :disabled="index===questions.length-1" title="Ниже" aria-label="Переместить вниз" @click="emit('move',1)"><Icon name="lucide:arrow-down"/></button></div>
         <label class="sv-field">Показывать при ответе на вопрос<select :value="question.condition?.questionId||''" @change="changeSource(($event.target as HTMLSelectElement).value)"><option value="">Всегда</option><option v-for="s in sources" :key="s.id" :value="s.id">{{s.title}}</option></select></label>

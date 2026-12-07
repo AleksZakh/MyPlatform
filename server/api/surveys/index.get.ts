@@ -1,14 +1,15 @@
 import { defineEventHandler } from 'h3';
 import { prisma } from '../../utils/prisma';
-import { surveyActor,cardOf } from '../../services/space-surveys';
-export default defineEventHandler(async event=>{
+import { surveyEndpoint,surveyActor,cardOf,auditSurvey } from '../../services/space-surveys';
+export default defineEventHandler(surveyEndpoint('LIST','GET','/api/surveys',async event=>{
  const actor=await surveyActor(event),uid=actor.user.id;
  const [owned,eligible,departments,groups]=await Promise.all([
-  prisma.spaceSurvey.findMany({where:actor.isSystemAdmin?{}:{ownerId:uid},orderBy:{updatedAt:'desc'},take:300}),
-  prisma.spaceSurveyParticipant.findMany({where:{userId:uid,survey:{state:{in:['PUBLISHED','CLOSED']},startAt:{lte:new Date()}}},include:{survey:true},orderBy:{surveyId:'desc'},take:300}),
+  prisma.spaceSurvey.findMany({where:{ownerId:uid},orderBy:{updatedAt:'desc'},take:300}),
+  prisma.spaceSurveyParticipant.findMany({where:{userId:uid,OR:[{submitted:true},{submitted:false,survey:{state:'PUBLISHED',startAt:{lte:new Date()},endAt:{gt:new Date()}}}]},select:{survey:true,submitted:true},orderBy:{surveyId:'desc'},take:300}),
   prisma.department.findMany({where:{isActive:true},select:{id:true,name:true},orderBy:{name:'asc'}}),
   prisma.spaceGroup.findMany({where:{isActive:true},select:{id:true,name:true},orderBy:{name:'asc'}}),
  ]);
+ await auditSurvey(prisma,actor,null,'LIST',{},'GET');
  const allOwned=owned.map(row=>cardOf(row,actor));
- return {owned:allOwned,available:eligible.map(p=>({...cardOf(p.survey,actor),submitted:p.submitted})),departments,groups,canNotify:actor.isSystemAdmin};
-});
+ return {owned:allOwned,available:eligible.map(p=>({...cardOf(p.survey,actor),audience:'ALL' as const,audienceCount:0,resultsShared:false,submitted:p.submitted})),departments,groups,canNotify:actor.isSystemAdmin};
+}));

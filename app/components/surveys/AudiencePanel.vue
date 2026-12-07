@@ -30,7 +30,7 @@ function toggle(id:number,checked:boolean){const items=selected.value;if(checked
         <small class="sv-muted">Пустое начало — запуск сразу.</small>
         <label class="sv-check"><input v-model="draft.notifyLaunch" type="checkbox" :disabled="!canNotify"/>Уведомить о запуске опроса</label>
         <label class="sv-check"><input v-model="draft.notifyReminder" type="checkbox" :disabled="!canNotify"/>Напомнить о прохождении</label>
-        <label class="sv-check"><input v-model="draft.notifyResults" type="checkbox" :disabled="!canNotify"/>Отправить результаты участникам</label>
+        <label class="sv-check"><input v-model="draft.notifyResults" type="checkbox" :disabled="!canNotify"/>Уведомить о завершении (личные ответы)</label>
         <small class="sv-muted">{{canNotify?'Письма через Space Mail с учётом почтовых предпочтений. Одно напоминание в середине срока.':'Почтовые рассылки доступны системному администратору. Опрос всё равно появится у выбранной аудитории.'}}</small>
       </fieldset>
     </div>

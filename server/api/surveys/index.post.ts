@@ -1,9 +1,9 @@
 import { defineEventHandler,readBody } from 'h3';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../utils/prisma';
-import { surveyActor,requireSurveyWrite,error,manageable,cardOf,draftOf,audienceSnapshot,auditSurvey,surveyPhase } from '../../services/space-surveys';
+import { surveyEndpoint,surveyActor,requireSurveyWrite,error,manageable,cardOf,draftOf,audienceSnapshot,auditSurvey,surveyPhase } from '../../services/space-surveys';
 import { parseDraft,positiveId,validateLaunch, type SurveyDraft } from '../../../shared/utils/space-surveys';
-export default defineEventHandler(async event=>{
+export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',async event=>{
  const actor=await surveyActor(event);requireSurveyWrite(event);
  const raw=await readBody(event);
  if(!raw||typeof raw!=='object'||Array.isArray(raw))throw error(400,'Некорректный запрос.');
@@ -13,7 +13,7 @@ export default defineEventHandler(async event=>{
  try{if(raw.id!==undefined&&raw.id!==null){id=positiveId(raw.id);revision=positiveId(raw.revision);}}catch{throw error(400,'Некорректная версия.');}
  const existing=id?await prisma.spaceSurvey.findUnique({where:{id}}):null;
  if(id&&!existing)throw error(404,'Опрос не найден.');
- if(existing&&!manageable(actor,existing))throw error(403,'Нет прав на изменение опроса.');
+ if(existing&&!manageable(actor,existing))throw error(404,'Опрос не найден.');
  if(existing&&existing.revision!==revision)throw error(409,'Опрос изменился. Обновите страницу.');
  if(action==='close'){
   if(!existing||existing.state!=='PUBLISHED'||surveyPhase(existing)==='CLOSED')throw error(409,'Опрос не запущен или завершён.');
@@ -30,7 +30,7 @@ export default defineEventHandler(async event=>{
  if(existing&&!['DRAFT','TEMPLATE'].includes(existing.state))throw error(409,'Опубликованные вопросы и аудитория неизменяемы. Создайте копию.');
  let d:SurveyDraft;let start:Date|null=null,end:Date|null=null;
  try{d=parseDraft(raw.draft);start=d.startAt?new Date(d.startAt):null;end=d.endAt?new Date(d.endAt):null;if(action==='launch'){const times=validateLaunch(d);start=times.start;end=times.end;}}catch(e){throw error(400,e instanceof Error?e.message:'Некорректный опрос.');}
- if(!actor.isSystemAdmin&&(d.notifyLaunch||d.notifyReminder||d.notifyResults))throw error(403,'Автоматические почтовые рассылки и публикация результатов требуют прав системного администратора.');
+ if(!actor.isSystemAdmin&&(d.notifyLaunch||d.notifyReminder||d.notifyResults))throw error(403,'Автоматические почтовые рассылки требуют прав системного администратора.');
  if(action==='launch'&&raw.confirm!==true)throw error(400,'Подтвердите запуск.');
  if(action==='launch'&&existing?.state==='TEMPLATE')throw error(400,'Создайте черновик из шаблона.');
  const members=action==='launch'?await audienceSnapshot(event,d):[];
@@ -52,7 +52,7 @@ export default defineEventHandler(async event=>{
    const schedule=[...(d.notifyLaunch?[{kind:'INVITE',availableAt:start}]:[]),...(d.notifyReminder?[{kind:'REMINDER',availableAt:new Date(start.getTime()+Math.floor((end.getTime()-start.getTime())/2))}]:[]),...(d.notifyResults?[{kind:'RESULT',availableAt:end}]:[])];
    if(schedule.length)await tx.spaceSurveyMail.createMany({data:members.flatMap(userId=>schedule.map(item=>({surveyId,userId,...item})))});
   }
-  await auditSurvey(tx,actor,surveyId,action==='launch'?'LAUNCH':existing?'UPDATE':'CREATE',{title:d.title,state,audience:d.audience,audienceCount:members.length,departmentIds:d.departmentIds,groupIds:d.groupIds});
+  await auditSurvey(tx,actor,surveyId,action==='launch'?'LAUNCH':action==='template'?'TEMPLATE':existing?'UPDATE':'CREATE',{title:d.title,state,audience:d.audience,audienceCount:members.length,departmentIds:d.departmentIds,groupIds:d.groupIds});
   const row=await tx.spaceSurvey.findUniqueOrThrow({where:{id:surveyId}});return {...cardOf(row,actor),draft:draftOf(row),revision:row.revision};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:30000});}catch(e){if((e as {code?:string})?.code==='P2034')throw error(409,'Конкурирующее изменение. Обновите данные.');throw e;}
-});
+}));

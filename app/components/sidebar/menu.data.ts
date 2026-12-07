@@ -29,7 +29,6 @@ export interface MenuItem {
 
 
 export const menuItems: MenuItem[] = [
-  { title: 'Опросы', url: '/surveys', icon: 'lucide:chart-no-axes-combined', tooltip: 'Центр проведения опросов' },
   {
     title:
       'Главная',
@@ -65,19 +64,7 @@ export const menuItems: MenuItem[] = [
     tooltip: 'Личные задачи и проекты',
   },
 
-  {
-    title:
-      'Настройки',
-
-    url:
-      '/settings',
-
-    icon:
-      'streamline-freehand-color:settings-cog',
-
-    tooltip:
-      'Настройки приложения',
-  },
+  { title: 'Опросы', url: '/surveys', icon: 'lucide:chart-no-axes-combined', tooltip: 'Центр проведения опросов' },
 
   {
     title:

@@ -9,3 +9,12 @@ html[data-space-contrast="high"] .sv-workspace{--sv-bg:#f0f0f0;--sv-panel:#fff;-
 @media(forced-colors:active){.sv-workspace,.sv-panel,.sv-chart{background:Canvas;color:CanvasText}.sv-primary{background:ButtonFace;color:ButtonText;border:1px solid ButtonText}.sv-navigation nav button.active{border-left-color:Highlight}.sv-donut,.sv-bar-track i{forced-color-adjust:none}}
 .sv-drag[draggable=true]{cursor:grab}.sv-drag[draggable=true]:active{cursor:grabbing}
 @media(min-width:1500px){.sv-option-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* SPACE_SURVEYS_V2 — optional comments and private read-only receipts. */
+.sv-comment-setting{margin-top:5px;color:var(--sv-text);font-size:.77rem;}
+.sv-comment-field{margin-top:12px;padding-top:10px;border-top:1px solid var(--sv-line);}
+.sv-comment-field small{text-align:right;font-weight:400;}
+.sv-receipt{display:grid;gap:8px;}.sv-receipt h3{font-weight:650;overflow-wrap:anywhere;}
+.sv-receipt>p{background:var(--sv-head);padding:8px 10px;border-radius:5px;}
+.sv-comment-receipt,.sv-comment-report{display:grid;gap:6px;border-top:1px solid var(--sv-line);padding-top:8px;}
+.sv-comment-report h4{font-weight:650;font-size:.8rem;}

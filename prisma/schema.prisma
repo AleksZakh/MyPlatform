@@ -2776,6 +2776,7 @@ model SpaceSurveyParticipant {
   surveyId   Int
   userId     Int
   submitted  Boolean @default(false)
+  receipt Json?
   survey     SpaceSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
   @@id([surveyId, userId])
@@ -2788,6 +2789,7 @@ model SpaceSurveyResponse {
   id       String @id @db.Uuid
   surveyId Int
   answers  Json
+  comments Json?
   survey   SpaceSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   @@index([surveyId])
   @@map("space_survey_responses")
