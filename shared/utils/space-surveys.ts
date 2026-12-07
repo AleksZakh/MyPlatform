@@ -1,5 +1,5 @@
 export type QuestionType='single'|'multi'|'text'|'rating';
-export type Audience='ALL'|'USERS'|'NON_USERS'|'DEPARTMENT'|'SPACE_GROUP';
+export type Audience='ALL'|'USERS'|'NON_USERS'|'DEPARTMENT'|'SPACE_GROUP'|'EXTERNAL'|'EXTERNAL_GROUP';
 export type Question={id:string;title:string;type:QuestionType;required:boolean;allowComment?:boolean;options:string[];condition:null|{questionId:string;equals:string}};
 export type SurveyDraft={title:string;description:string;questions:Question[];audience:Audience;departmentIds:number[];groupIds:number[];startAt:string|null;endAt:string|null;notifyLaunch:boolean;notifyReminder:boolean;notifyResults:boolean};
 export type Answers=Record<string,string|string[]|number>;
@@ -7,7 +7,7 @@ export type Comments=Record<string,string>;
 export type SurveyReceipt={answers:Answers;comments:Comments};
 export const COMMENT_LIMIT=1000;
 export const QUESTION_TYPES={single:'Один вариант',multi:'Несколько вариантов',text:'Развёрнутый ответ',rating:'Оценка (1–5)'} as const;
-export const AUDIENCES={ALL:'Все сотрудники',USERS:'Пользователи Space (активность за 30 дней)',NON_USERS:'Нет активности за 30 дней',DEPARTMENT:'Отделы',SPACE_GROUP:'Группы Space'} as const;
+export const AUDIENCES={ALL:'Все сотрудники',USERS:'Пользователи Space (активность за 30 дней)',NON_USERS:'Нет активности за 30 дней',DEPARTMENT:'Отделы',SPACE_GROUP:'Группы Space',EXTERNAL:'Все внешние пользователи Space',EXTERNAL_GROUP:'Внешние пользователи выбранных групп Space'} as const;
 export const MIN_REPORT=5;
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const fail=(message:string):never=>{throw new Error(message)};
@@ -35,11 +35,11 @@ export function parseDraft(v:unknown):SurveyDraft{
  });
  if(typeof v.audience!=='string'||!Object.hasOwn(AUDIENCES,v.audience))return fail('Неизвестная аудитория.');
  const audience=v.audience as Audience;
- return {title,description,questions,audience,departmentIds:audience==='DEPARTMENT'?ids(v.departmentIds):[],groupIds:audience==='SPACE_GROUP'?ids(v.groupIds):[],startAt:date(v.startAt),endAt:date(v.endAt),notifyLaunch:bool(v.notifyLaunch),notifyReminder:bool(v.notifyReminder),notifyResults:bool(v.notifyResults)};
+ return {title,description,questions,audience,departmentIds:audience==='DEPARTMENT'?ids(v.departmentIds):[],groupIds:audience==='SPACE_GROUP'||audience==='EXTERNAL_GROUP'?ids(v.groupIds):[],startAt:date(v.startAt),endAt:date(v.endAt),notifyLaunch:bool(v.notifyLaunch),notifyReminder:bool(v.notifyReminder),notifyResults:bool(v.notifyResults)};
 }
 export function validateLaunch(d:SurveyDraft,now=new Date()):{start:Date;end:Date}{
  if(!d.questions.length)return fail('Добавьте хотя бы один вопрос.');
- if(d.audience==='DEPARTMENT'&&!d.departmentIds.length||d.audience==='SPACE_GROUP'&&!d.groupIds.length)return fail('Выберите аудиторию.');
+ if(d.audience==='DEPARTMENT'&&!d.departmentIds.length||(d.audience==='SPACE_GROUP'||d.audience==='EXTERNAL_GROUP')&&!d.groupIds.length)return fail('Выберите аудиторию.');
  const start=d.startAt?new Date(d.startAt):now,end=d.endAt?new Date(d.endAt):null;
  if(!end||end<=now||end.getTime()-Math.max(start.getTime(),now.getTime())<60*60000||end.getTime()-Math.max(start.getTime(),now.getTime())>180*86400000)return fail('Срок опроса — от одного часа до 180 дней.');
  return {start:new Date(Math.max(start.getTime(),now.getTime())),end};

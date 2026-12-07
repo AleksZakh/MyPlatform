@@ -3,7 +3,7 @@ import { prisma } from '../../utils/prisma';
 import { surveyEndpoint,surveyActor,error,manageable,canEditSurveyTemplate,draftOf,cardOf,surveyPhase,auditSurvey } from '../../services/space-surveys';
 import { positiveSurveyId,type SurveyReceipt } from '../../../shared/utils/space-surveys';
 export default defineEventHandler(surveyEndpoint('VIEW','GET','/api/surveys/:id',async event=>{
- const actor=await surveyActor(event);let id:number;try{id=positiveSurveyId(getRouterParam(event,'id'));}catch{throw error(400,'Некорректный ID.');}
+ const actor=await surveyActor(event,true);let id:number;try{id=positiveSurveyId(getRouterParam(event,'id'));}catch{throw error(400,'Некорректный ID.');}
  const row=await prisma.spaceSurvey.findUnique({where:{id}});if(!row)throw error(404,'Опрос не найден.');
  const owner=manageable(actor,row),phase=surveyPhase(row);
  const shared=await canEditSurveyTemplate(actor,row);

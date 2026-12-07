@@ -26,7 +26,7 @@ export async function processSurveyMail(){
       try{attempted=true;const info=await transport.sendMail({from:String(smtp.from),to:user.email,subject:'Space — доступ к шаблону опроса',text:url,messageId:`<space-survey-template-${job.id}@${site.hostname}>`});result=info.accepted?.length?'SENT':'FAILED';}finally{transport.close();}
      }
     }else{
-    const eligible=!!survey&&!!member&&!!user&&user.authType==='DOMAIN'&&['ACTIVE','PENDING_ACTIVATION'].includes(user.status)&&!user.deletedAt&&!!user.email;
+    const eligible=!!survey&&!!member&&!!user&&((user.authType==='DOMAIN'&&['ACTIVE','PENDING_ACTIVATION'].includes(user.status))||(user.authType==='EXTERNAL'&&user.status==='ACTIVE'))&&!user.deletedAt&&!!user.email;
     if(eligible&&survey&&user&&member&&((job.kind==='RESULT'&&surveyPhase(survey)==='CLOSED'&&member.submitted)||(['INVITE','REMINDER'].includes(job.kind)&&surveyPhase(survey)==='OPEN'&&!member.submitted))&&await maySendAutomaticEmail(job.userId)){
      const cfg=useRuntimeConfig(),smtp=cfg.smtp;
      const site=new URL(String(cfg.siteUrl||''));if(site.protocol!=='https:'||site.username||site.password||!smtp.host||!smtp.from)throw new Error('SMTP_CONFIG');
