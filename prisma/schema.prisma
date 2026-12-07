@@ -2715,3 +2715,32 @@ model OintoAssetAttachment {
   @@index([blobSha256], map: "ointo_asset_attachment_blob_idx")
   @@map("ointo_asset_attachments")
 }
+
+// Durable assignment email groups. PostgreSQL triggers group one committed
+// assignment transaction per recipient. ODIS member rows remain in odis.mail.
+model AssignmentEmailBatch {
+ id BigInt @id @default(autoincrement())
+ source String
+ operationKey String @map("operation_key")
+ recipientId Int @map("recipient_id")
+ state String @default("pending")
+ detail String @default("")
+ attempts Int @default(0)
+ availableAt DateTime @default(now()) @map("available_at")
+ changedAt DateTime @default(now()) @map("changed_at")
+ createdAt DateTime @default(now()) @map("created_at")
+ items AssignmentEmailItem[]
+ @@unique([source,operationKey,recipientId],map:"assignment_email_batches_source_operation_key_recipient_id_key")
+ @@index([state,availableAt,id],map:"assignment_email_batches_ready")
+ @@map("assignment_email_batches")
+}
+model AssignmentEmailItem {
+ id BigInt @id @default(autoincrement())
+ batchId BigInt @map("batch_id")
+ taskId Int @map("task_id")
+ state String @default("pending")
+ batch AssignmentEmailBatch @relation(fields:[batchId],references:[id],onDelete:NoAction,onUpdate:NoAction)
+ @@unique([batchId,taskId],map:"assignment_email_items_batch_id_task_id_key")
+ @@index([taskId,state],map:"assignment_email_items_task")
+ @@map("assignment_email_items")
+}

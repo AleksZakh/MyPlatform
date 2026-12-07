@@ -14,7 +14,7 @@ const base=Prisma.sql`SELECT w.kind,w.id,w.executor,w.finish::text,w.name,w.numb
   FROM odis.live_assignment w LEFT JOIN odis.assignment_owner a ON a.kind=w.kind AND a.work_id=w.id
   WHERE w.fact_finish IS NULL AND lower(trim(w.status)) IN ('planned','active','scheduled','performed','in_progress','overdue')`;
 export async function processWorkMail(discover:boolean,send=sendDiagnosticTripMail){
-  const pending=await prisma.$queryRaw<{id:number}[]>`SELECT id FROM odis.mail WHERE state='pending' AND available_at<=now() LIMIT 1`;
+  const pending=await prisma.$queryRaw<{id:number}[]>`SELECT id FROM odis.mail WHERE state='pending' AND email_batch_id IS NULL AND available_at<=now() LIMIT 1`;
   await prisma.$executeRaw`UPDATE odis.mail SET state='unknown',detail='Отправка прервана' WHERE state='sending' AND changed_at<now()-interval '10 minutes'`;
   if(!discover && !pending.length)return;
   const users=await prisma.user.findMany({where:{deletedAt:null},select:{id:true,login:true,fullName:true,email:true,status:true,authType:true}});
@@ -34,7 +34,7 @@ export async function processWorkMail(discover:boolean,send=sendDiagnosticTripMa
   }
   for(let i=0;i<20;i++){
     const [job]=await prisma.$queryRaw<Job[]>`UPDATE odis.mail SET state='sending',changed_at=now() WHERE id=(
-      SELECT id FROM odis.mail WHERE state='pending' AND available_at<=now() ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`;
+      SELECT id FROM odis.mail WHERE state='pending' AND email_batch_id IS NULL AND available_at<=now() ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`;
     if(!job)break;
     const [work]=await prisma.$queryRaw<Work[]>`${base} AND w.kind=${job.kind} AND w.id=${job.work_id}`;
     const user=byId.get(job.employee);
