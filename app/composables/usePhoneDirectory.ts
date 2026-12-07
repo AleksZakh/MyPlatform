@@ -1,9 +1,14 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import type { Ref } from 'vue';
 import type { ContactDTO, ContactsResponse } from '~~/shared/types/contacts';
+import { roadOrganizationOf, type RoadOrganization } from '~~/shared/utils/phone-directory-organizations';
 
-export function usePhoneDirectory(scope: Ref<string> = ref('engineering')) {
-  const contacts = ref<ContactDTO[]>([]);
+export function usePhoneDirectory(scope: Ref<string> = ref('engineering'), organization: Ref<RoadOrganization|null> = ref(null)) {
+  const sourceContacts = ref<ContactDTO[]>([]);
+  // Filter before departments, search, sorting and pagination; preserve original object identity for edits.
+  const contacts = computed(() => scope.value === 'roads' && organization.value
+    ? sourceContacts.value.filter(contact => roadOrganizationOf(contact.email) === organization.value)
+    : sourceContacts.value);
   const loading = ref(true);
   const error = ref('');
   const lastUpdated = ref('');
@@ -95,7 +100,7 @@ export function usePhoneDirectory(scope: Ref<string> = ref('engineering')) {
         query: { scope: scope.value },
       });
       if (request.signal.aborted) return;
-      contacts.value = data.contacts;
+      sourceContacts.value = data.contacts;
       lastUpdated.value = data.lastUpdated;
       page.value = Math.min(
         page.value,
@@ -112,7 +117,8 @@ export function usePhoneDirectory(scope: Ref<string> = ref('engineering')) {
     }
   }
   onMounted(load);
-  watch(scope, () => { contacts.value = []; page.value = 1; load(); });
+  watch(scope, () => { sourceContacts.value = []; lastUpdated.value = ''; page.value = 1; load(); });
+  watch(organization, () => { department.value = ''; page.value = 1; });
   onBeforeUnmount(() => controller?.abort());
   return {
     contacts,

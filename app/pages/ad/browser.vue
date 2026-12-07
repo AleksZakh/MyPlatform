@@ -2,20 +2,23 @@
 import { computed, ref, watch } from 'vue';
 import { usePhoneDirectory } from '~/composables/usePhoneDirectory';
 import type { ContactDTO } from '~~/shared/types/contacts';
+import { ROAD_ORGANIZATIONS, type RoadOrganization } from '~~/shared/utils/phone-directory-organizations';
 
 useHead({ title: 'Телефонный справочник — Space' });
 const tabs = [
   { id: 'engineering', label: 'Автодор-Инжиниринг' },
   { id: 'group', label: 'ГК Автодор' },
   { id: 'management', label: 'УК Автодор' },
-  { id: 'roads', label: 'Автодор-Платные дороги и другие общества группы компаний' },
+  ...ROAD_ORGANIZATIONS,
 ] as const;
 const activeTab = ref<(typeof tabs)[number]['id']>('engineering');
-const activeIndex = computed(() => tabs.findIndex(tab => tab.id === activeTab.value));
+const roadOrganization = computed<RoadOrganization|null>(() => ROAD_ORGANIZATIONS.find(item => item.id === activeTab.value)?.id ?? null);
+// All five companies and the residual group use the existing authorized roads cache.
+const sourceScope = computed(() => roadOrganization.value ? 'roads' : activeTab.value);
 const selectedId = ref<string | null>(null);
 const phoneFilter = ref('');
 const centersOpen = ref(true);
-const { contacts, loading, error, search, department, departments, filtered, page, pageCount, sortKey, descending, sort, load, updatedLabel } = usePhoneDirectory(activeTab);
+const { contacts, loading, error, search, department, departments, filtered, page, pageCount, sortKey, descending, sort, load, updatedLabel } = usePhoneDirectory(sourceScope, roadOrganization);
 const hasData = computed(() => true);
 const matches = computed(() => filtered.value.filter(c => c.telephoneNumber.includes(phoneFilter.value.trim())));
 const pageRows = computed(() => matches.value.slice((page.value - 1) * 25, page.value * 25));
@@ -42,7 +45,7 @@ async function saveEdit() {
   editError.value = '';
   try {
     const saved = await $fetch<typeof editFields.value>(`/api/contacts/${encodeURIComponent(contact.id)}`, {
-      method: 'PATCH', body: editFields.value, query: { scope: activeTab.value },
+      method: 'PATCH', body: editFields.value, query: { scope: sourceScope.value },
     });
     Object.assign(contact, saved);
     editing.value = false;
@@ -67,7 +70,7 @@ watch(totalPages, n => { page.value = Math.min(page.value, n); });
   <section class="directory">
     <header class="titlebar"><span><Icon name="lucide:phone" /> Телефонный справочник</span><button title="Обновить данные AD" :disabled="loading" @click="load"><Icon name="lucide:refresh-cw" /></button></header>
     <div class="workspace">
-      <nav class="tabs" :class="{ 'roads-active': activeTab === 'roads' }" aria-label="Организации" :style="{ '--active-index': activeIndex }">
+      <nav class="tabs directory-organization-tabs" aria-label="Организации">
         <button v-for="tab in tabs" :key="tab.id" :class="{ active: activeTab === tab.id }" :aria-current="activeTab === tab.id ? 'page' : undefined" @click="activeTab = tab.id">{{ tab.label }}</button>
       </nav>
       <main class="main">
@@ -194,4 +197,10 @@ watch(totalPages, n => { page.value = Math.min(page.value, n); });
 .tabs,.table-area,.table-area thead,.details{background:var(--soft)}
 .edit-button,.edit-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:5px;padding:6px 10px;background:var(--panel)}
 .edit-button{margin:0 0 17px}.edit-form{display:flex;flex-direction:column;gap:12px}.edit-form label{display:flex;flex-direction:column;gap:4px}.edit-form input{width:100%;box-sizing:border-box}.edit-actions{display:flex;gap:8px;justify-content:flex-end}.edit-actions button[type=submit]{background:var(--space-accent,#2563eb);color:white}.readonly-note{font-size:12px;color:var(--muted)}.edit-error{color:var(--space-danger,#b42318)}
+/* SPACE_PHONE_ORGANIZATIONS_V1: the active marker follows its own button, including inside the scrolling list. */
+.directory .directory-organization-tabs:after{display:none}
+.directory .directory-organization-tabs{scrollbar-width:thin;overscroll-behavior:contain}
+.directory .directory-organization-tabs button,.directory .directory-organization-tabs button:last-child{height:auto;min-height:48px;line-height:1.3;font-size:14px;flex:none;padding:9px 12px;overflow-wrap:anywhere}
+.directory .directory-organization-tabs button.active:after{display:block;right:0;top:0;bottom:0;width:4px;height:auto;left:auto;background:var(--space-accent,#526477)}
+@media(max-width:800px){.directory .directory-organization-tabs button,.directory .directory-organization-tabs button:last-child{min-width:145px;max-width:235px;min-height:48px}.directory .directory-organization-tabs button.active:after{top:auto;bottom:0;left:0;right:0;height:4px;width:auto}}
 </style>

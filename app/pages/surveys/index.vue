@@ -4,6 +4,7 @@ import QuestionEditor from '~/components/surveys/QuestionEditor.vue';
 import AnswerForm from '~/components/surveys/AnswerForm.vue';
 import ReportPanel from '~/components/surveys/ReportPanel.vue';
 import TemplateSharePanel from '~/components/surveys/TemplateSharePanel.vue';
+import SurveyListMeta from '~/components/surveys/SurveyListMeta.vue';
 import { AUDIENCES,blankDraft,portalSurvey,parseMoscowInput,moscowInput,parseDraft,validateLaunch,type SurveyDraft,type SurveyCard,type SurveyDetail,type SurveyReport } from '~~/shared/utils/space-surveys';
 import '~/assets/css/space-surveys.css';
 useSeoMeta({title:'Space — Центр проведения опросов'});
@@ -23,7 +24,7 @@ const dirty=computed(()=>baseline.value!==snapshot());
 const locked=computed(()=>!!chosen.value&&!['DRAFT','TEMPLATE'].includes(chosen.value.state));
 const canEdit=computed(()=>catalog.value?.canCreate===true&&!locked.value&&(!chosen.value||chosen.value.canManage||chosen.value.canEditTemplate));
 const readonly=computed(()=>!canEdit.value||busy.value||sharing.value);
-const labels:Record<string,string>={DRAFT:'Черновик',TEMPLATE:'Шаблон',OPEN:'Проводится',SCHEDULED:'Запланирован',CLOSED:'Завершён'};
+const labels:Record<string,string>={DRAFT:'Черновик',TEMPLATE:'Шаблон',OPEN:'Выполняется',SCHEDULED:'Запланирован',CLOSED:'Завершён'};
 const matches=(row:SurveyCard)=>row.title.toLocaleLowerCase('ru-RU').includes(search.value.trim().toLocaleLowerCase('ru-RU'));
 const owned=computed(()=>catalog.value?.owned.filter(row=>row.state!=='TEMPLATE'&&matches(row))||[]);
 const available=computed(()=>catalog.value?.available.filter(r=>!r.submitted&&r.state==='OPEN'&&matches(r))||[]);
@@ -105,6 +106,25 @@ async function deleteTemplate(id:number){
   notice.value='Шаблон удалён. Созданные опросы сохранены.';await loadCatalog();
  }catch(e){if(!disposed&&g===generation&&uid===identity())error.value=displayError(e);}finally{if(g===generation)busy.value=false;}
 }
+async function deleteRun(id:number){
+ if(busy.value||sharing.value||!catalog.value?.canCreate||!mayLeave())return;
+ const uid=identity(),g=generation;if(!uid)return;
+ busy.value=true;error.value='';notice.value='';
+ try{
+  const source=await $fetch<Detail>(`/api/surveys/${id}`,{query:{mode:'manage'},retry:0});
+  if(disposed||g!==generation||uid!==identity())return;
+  if(source.state!=='CLOSED'||!source.canManage)throw Error('Удалить можно только свой завершённый опрос.');
+  if(!window.confirm(`Удалить опрос «${source.title}» из списка? Общий отчёт станет недоступен, оставшиеся приглашения и письма будут отменены. Данные и личные ответы участников сохранятся. Продолжить?`))return;
+  await $fetch(`/api/surveys/${id}/run`,{method:'DELETE',headers:{'x-space-survey':'1'},body:{revision:source.revision,confirm:true},retry:0});
+  if(disposed||g!==generation||uid!==identity())return;
+  if(chosen.value?.id===id){chosen.value=null;report.value=null;reportGeneration++;reportBusy.value=false;replaceDraft(blankDraft());tab.value='mine';}
+  const query={...route.query};let changed=false;
+  for(const key of ['take','report','draft'])if(query[key]===String(id)){delete query[key];changed=true;}
+  if(changed)try{await router.replace({query});}catch{/* Removal is committed. */}
+  await loadCatalog();
+  if(!disposed&&g===generation&&uid===identity())notice.value='Опрос удалён из списка. Личные ответы участников сохранены.';
+ }catch(e){if(!disposed&&g===generation&&uid===identity())error.value=displayError(e);}finally{if(g===generation)busy.value=false;}
+}
 const previewDetail=computed<Detail>(()=>({id:chosen.value?.id||0,title:draft.value.title,description:draft.value.description,state:'DRAFT',startAt:null,endAt:null,audience:draft.value.audience,audienceCount:0,canManage:true,revision:chosen.value?.revision||1,draft:draft.value,canRespond:true}));
 async function auditActivity(id:number,action:'LINK'|'PREVIEW'){await $fetch(`/api/surveys/${id}/activity`,{method:'POST',headers:{'x-space-survey':'1'},body:{action},retry:0});}
 async function previewSurvey(){const uid=identity(),g=generation,id=chosen.value?.id;if(id){try{await auditActivity(id,'PREVIEW');}catch(e){if(g===generation)error.value=displayError(e);return;}}if(!disposed&&uid===identity()&&g===generation&&id===chosen.value?.id)switchTab('preview');}
@@ -138,14 +158,20 @@ onBeforeUnmount(()=>{disposed=true;generation++;reportGeneration++;});
     </div>
     <div v-else-if="tab==='answer'&&chosen" class="sv-workarea sv-single"><AnswerForm :survey="chosen" @back="switchTab('mine')" @complete="completedAnswer"/></div>
     <div v-else-if="tab==='preview'" class="sv-workarea sv-single"><AnswerForm :survey="previewDetail" preview @back="switchTab('constructor')"/></div>
-    <div v-else-if="tab==='reports'&&catalog.canCreate" class="sv-workarea sv-report-page"><section class="sv-panel sv-list"><header class="sv-panel-head"><Icon name="lucide:chart-column"/><h2>Опросы</h2></header><div class="sv-list-body"><button v-for="r in runs" :key="r.id" class="sv-list-item" :class="{selected:chosen?.id===r.id}" :disabled="busy" @click="select(r.id,'reports')"><strong>{{r.title}}</strong><small>{{labels[r.state]}} · {{r.audienceCount}} чел.</small></button><p v-if="!runs.length" class="sv-muted">Нет запущенных опросов.</p></div></section><ReportPanel :report="report" :survey-id="chosen?.canManage?chosen.id:undefined" :title="chosen?.title" :busy="reportBusy" full @refresh="refreshReport"/></div>
+    <div v-else-if="tab==='reports'&&catalog.canCreate" class="sv-workarea sv-report-page"><section class="sv-panel sv-list"><header class="sv-panel-head"><Icon name="lucide:chart-column"/><h2>Опросы</h2></header><div class="sv-list-body"><article v-for="r in runs" :key="r.id" class="sv-run-report-item"><button class="sv-list-item" :class="{selected:chosen?.id===r.id}" :disabled="busy" @click="select(r.id,'reports')"><strong>{{r.title}}</strong><SurveyListMeta :survey="r"/><small>{{r.audienceCount}} чел.</small></button><button v-if="r.state==='CLOSED'&&r.canManage" class="sv-button" type="button" :disabled="busy" title="Удалить опрос из списка" @click="deleteRun(r.id)"><Icon name="lucide:trash-2"/> Удалить</button></article><p v-if="!runs.length" class="sv-muted">Нет запущенных опросов.</p></div></section><ReportPanel :report="report" :survey-id="chosen?.canManage?chosen.id:undefined" :title="chosen?.title" :busy="reportBusy" full @refresh="refreshReport"/></div>
     <div v-else class="sv-workarea sv-single"><section class="sv-panel sv-list"><header class="sv-panel-head"><Icon :name="tab==='templates'?'lucide:layers':'lucide:files'"/><h2>{{tab==='templates'?'Шаблоны опросов':tab==='launches'?'Запуски опросов':'Мои опросы'}}</h2><span class="sv-spacer"/><input v-model="search" class="sv-search" placeholder="Поиск по названию" aria-label="Поиск опроса"/><button class="sv-icon" title="Обновить" :disabled="busy" @click="loadCatalog"><Icon name="lucide:refresh-cw"/></button></header>
       <div class="sv-list-body">
        <template v-if="tab==='templates'&&catalog.canCreate"><h3>Готовые корпоративные анкеты</h3><article class="sv-list-card"><div><strong>Опрос по развитию портала Space</strong><p>12 вопросов: старый портал, перенос сервисов, новые потребности, оценка и причины отказа от Space.</p></div><button class="sv-button sv-primary" @click="useTemplate(portalSurvey())">Использовать</button></article><h3>Мои шаблоны</h3><article v-for="r in templates" :key="r.id" class="sv-list-card"><div><strong>{{r.title}}</strong><p>{{r.description}}</p></div><div class="sv-row sv-wrap"><button class="sv-button" :disabled="busy" @click="select(r.id,'constructor')"><Icon name="lucide:pencil"/> Редактировать</button><button class="sv-button sv-primary" type="button" :disabled="busy" @click="prepareTemplate(r.id)"><Icon name="lucide:play"/> Подготовить запуск</button><button class="sv-button" :disabled="busy" @click="openSharing(r.id)"><Icon name="lucide:share-2"/> Поделиться</button><button class="sv-button" type="button" :disabled="busy" @click="deleteTemplate(r.id)"><Icon name="lucide:trash-2"/> Удалить</button></div></article><h3>Доступные мне шаблоны</h3><article v-for="r in sharedTemplates" :key="r.id" class="sv-list-card"><div><strong>{{r.title}}</strong><p>{{r.description}}</p><small>Совместное редактирование</small></div><div class="sv-row sv-wrap"><button class="sv-button" :disabled="busy" @click="select(r.id,'constructor')">Редактировать</button><button class="sv-button sv-primary" type="button" :disabled="busy" @click="prepareTemplate(r.id)"><Icon name="lucide:play"/> Подготовить запуск</button></div></article><p v-if="!sharedTemplates.length" class="sv-muted">С вами пока не поделились шаблонами.</p></template>
-       <template v-else><template v-if="tab==='mine'"><h3>Приглашения к опросам <span class="sv-tag">{{pendingCount}} ожидают ответа</span></h3><article v-for="r in available" :key="r.id" class="sv-list-card"><div><strong>{{r.title}}</strong><p>{{r.description}}</p><small>До {{moscowInput(r.endAt)}}</small></div><button class="sv-button sv-primary" :disabled="busy" @click="select(r.id,'answer')">Пройти опрос</button></article><p v-if="!available.length" class="sv-muted">Нет новых приглашений.</p><h3>Пройденные опросы</h3><article v-for="r in completed" :key="r.id" class="sv-list-card"><div><strong>{{r.title}}</strong><p>{{r.description}}</p><small>Ответ принят · Только просмотр</small></div><button class="sv-button" :disabled="busy" @click="select(r.id,'answer')">Мои ответы</button></article><p v-if="!completed.length" class="sv-muted">Нет пройденных опросов.</p><h3 v-if="catalog.canCreate">Созданные мной опросы</h3></template><template v-if="catalog.canCreate">
-        <article v-for="r in (tab==='launches'?runs:owned)" :key="r.id" class="sv-list-card"><div><strong>{{r.title}}</strong><p>{{r.description}}</p><small>{{labels[r.state]}} · {{AUDIENCES[r.audience]}}<template v-if="r.audienceCount"> · {{r.audienceCount}} чел.</template></small></div><div class="sv-row sv-wrap"><button class="sv-button" :disabled="busy" @click="select(r.id,'constructor')">Открыть</button><button v-if="r.state!=='DRAFT'" class="sv-button" :disabled="busy" @click="select(r.id,'reports')">Отчёт</button><button v-if="r.state!=='DRAFT'" class="sv-icon" title="Копировать ссылку" @click="copyLink(r.id)"><Icon name="lucide:link"/></button></div></article><p v-if="!(tab==='launches'?runs:owned).length" class="sv-muted">Нет опросов. Создайте новый или используйте шаблон.</p></template>
+       <template v-else><template v-if="tab==='mine'"><h3>Приглашения к опросам <span class="sv-tag">{{pendingCount}} ожидают ответа</span></h3><article v-for="r in available" :key="r.id" class="sv-list-card"><div><strong>{{r.title}}</strong><p>{{r.description}}</p><SurveyListMeta :survey="r"/></div><button class="sv-button sv-primary" :disabled="busy" @click="select(r.id,'answer')">Пройти опрос</button></article><p v-if="!available.length" class="sv-muted">Нет новых приглашений.</p><h3>Пройденные опросы</h3><article v-for="r in completed" :key="r.id" class="sv-list-card"><div><strong>{{r.title}}</strong><p>{{r.description}}</p><SurveyListMeta :survey="r"/><small>Ответ принят · Только просмотр</small></div><button class="sv-button" :disabled="busy" @click="select(r.id,'answer')">Мои ответы</button></article><p v-if="!completed.length" class="sv-muted">Нет пройденных опросов.</p><h3 v-if="catalog.canCreate">Созданные мной опросы</h3></template><template v-if="catalog.canCreate">
+        <article v-for="r in (tab==='launches'?runs:owned)" :key="r.id" class="sv-list-card"><div><strong>{{r.title}}</strong><p>{{r.description}}</p><SurveyListMeta :survey="r"/><small>{{AUDIENCES[r.audience]}}<template v-if="r.audienceCount"> · {{r.audienceCount}} чел.</template></small></div><div class="sv-row sv-wrap"><button class="sv-button" :disabled="busy" @click="select(r.id,'constructor')">Открыть</button><button v-if="r.state!=='DRAFT'" class="sv-button" :disabled="busy" @click="select(r.id,'reports')">Отчёт</button><button v-if="r.state!=='DRAFT'" class="sv-icon" title="Копировать ссылку" @click="copyLink(r.id)"><Icon name="lucide:link"/></button><button v-if="r.state==='CLOSED'&&r.canManage" class="sv-button" type="button" :disabled="busy" title="Удалить опрос из списка" @click="deleteRun(r.id)"><Icon name="lucide:trash-2"/> Удалить</button></div></article><p v-if="!(tab==='launches'?runs:owned).length" class="sv-muted">Нет опросов. Создайте новый или используйте шаблон.</p></template>
        </template>
       </div></section></div>
   </div>
  </section>
 </template>
+
+<style scoped>
+.sv-run-report-item{display:grid;gap:4px;min-width:0}
+.sv-run-report-item .sv-list-item{width:100%;min-width:0}
+.sv-run-report-item>.sv-button{justify-self:end}
+</style>
