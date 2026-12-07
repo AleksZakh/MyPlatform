@@ -17,6 +17,7 @@ export default defineEventHandler(async event => {
   const tools = (canView('admin.center') || departmentManager) ? toolPages.filter(t => t.to === '/admin/access' && departmentManager ? true : t.to === '/admin/statistics' ? isStatisticsOwner(actor.user) : t.adminOnly ? actor.isSystemAdmin : !!t.resource && canView(t.resource))
     .map(({ label, to, description, icon }) => ({ label, to, description, icon })) : []
   const sections: NavigationData['sections'] = [{ label: 'Главная', to: '/' }, { label: 'Пользователи online', to: '/online' }]
+  if (actor.user.authType === 'DOMAIN') sections.push({ label: 'Центр проведения опросов', to: '/surveys' })
   // Existing general department landing pages remain discoverable for authenticated users.
   for (const page of departmentPages) {
     if (page.key === 'lab' && !snapshot.data.some(r => r.key.startsWith('lab.') && r.actions.VIEW.effectiveGranted)) continue

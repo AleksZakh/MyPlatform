@@ -715,6 +715,9 @@ enum AccessAction {
 }
 
 model User {
+  spaceSurveys SpaceSurvey[]
+  spaceSurveyParticipants SpaceSurveyParticipant[]
+  spaceSurveyMail SpaceSurveyMail[]
   ointoMolAssignments OintoAssetAssignment[] @relation("OintoAssignmentMol")
   ointoHolderAssignments OintoAssetAssignment[] @relation("OintoAssignmentHolder")
   newsAuthored SpaceNewsPost[] @relation("SpaceNewsAuthor")
@@ -2743,4 +2746,65 @@ model AssignmentEmailItem {
  @@unique([batchId,taskId],map:"assignment_email_items_batch_id_task_id_key")
  @@index([taskId,state],map:"assignment_email_items_task")
  @@map("assignment_email_items")
+}
+
+// SPACE_SURVEYS_V1 — immutable run definition, separate participation and answer stores.
+model SpaceSurvey {
+  id             Int       @id @default(autoincrement())
+  ownerId        Int?
+  owner          User?     @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  title          String    @db.VarChar(180)
+  description    String    @db.Text
+  definition     Json
+  state          String    @default("DRAFT") @db.VarChar(16)
+  revision       Int       @default(1)
+  startAt        DateTime?
+  endAt          DateTime?
+  launchedAt     DateTime?
+  audienceCount  Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  participants   SpaceSurveyParticipant[]
+  responses      SpaceSurveyResponse[]
+  mail           SpaceSurveyMail[]
+  @@index([ownerId, state])
+  @@index([state, startAt, endAt])
+  @@map("space_surveys")
+}
+
+model SpaceSurveyParticipant {
+  surveyId   Int
+  userId     Int
+  submitted  Boolean @default(false)
+  survey     SpaceSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  user       User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([surveyId, userId])
+  @@index([userId, surveyId])
+  @@map("space_survey_participants")
+}
+
+// Random ID; deliberately no userId, submission date, IP or per-user token.
+model SpaceSurveyResponse {
+  id       String @id @db.Uuid
+  surveyId Int
+  answers  Json
+  survey   SpaceSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  @@index([surveyId])
+  @@map("space_survey_responses")
+}
+
+model SpaceSurveyMail {
+  id          Int @id @default(autoincrement())
+  surveyId    Int
+  userId      Int
+  kind        String @db.VarChar(16)
+  state       String @default("PENDING") @db.VarChar(16)
+  availableAt DateTime
+  changedAt   DateTime @default(now())
+  survey      SpaceSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([surveyId, userId, kind])
+  @@index([state, availableAt])
+  @@index([userId])
+  @@map("space_survey_mail")
 }

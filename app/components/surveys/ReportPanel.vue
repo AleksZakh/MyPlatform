@@ -1,0 +1,29 @@
+<script setup lang="ts">
+import type { SurveyReport, QuestionReport } from '~~/shared/utils/space-surveys';
+const props=defineProps<{report:SurveyReport|null;full?:boolean;busy?:boolean;title?:string}>();
+const emit=defineEmits<{refresh:[];open:[]}>();
+const r=computed(()=>props.report);
+const favorite=computed(()=>r.value?.questions.find(q=>q.id==='transfer'&&!q.suppressed)||r.value?.questions.find(q=>q.options.length&&!q.suppressed));
+const previewTexts=computed(()=>r.value?.questions.filter(q=>q.type==='text'&&!q.suppressed).flatMap(q=>q.texts).slice(0,3)||[]);
+const sorted=(q:QuestionReport)=>[...q.options].sort((a,b)=>b.count-a.count);
+const pct=(n:number,total:number)=>total?Math.round(1000*n/total)/10:0;
+function download(){if(!r.value?.detailsAvailable)return;const safe=(v:unknown)=>{let s=String(v??'');if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};const rows:unknown[][]=[['Вопрос','Вариант','Ответов','Доля, %']];for(const q of r.value.questions)if(!q.suppressed)for(const o of q.options)rows.push([q.title,o.label,o.count,pct(o.count,q.answered)]);const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(row=>row.map(safe).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='space-survey-report.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+</script>
+<template>
+ <section class="sv-panel sv-report"><header class="sv-panel-head"><Icon name="lucide:chart-no-axes-combined"/><h2>Отчёт по опросу</h2><span class="sv-spacer"/><button type="button" class="sv-icon" title="Обновить отчёт" aria-label="Обновить отчёт" :disabled="busy||!report" @click="emit('refresh')"><Icon name="lucide:refresh-cw"/></button></header>
+ <div class="sv-report-body"><p v-if="full&&title" class="sv-report-title">{{title}}</p>
+  <div class="sv-metrics"><div><Icon name="lucide:clipboard-list"/><span><small>В аудитории</small><strong>{{r?.audienceCount??'—'}}</strong></span></div><div><Icon name="lucide:users-round"/><span><small>Охват</small><strong>{{r?`${r.coverage}%`:'—'}}</strong></span></div><div><Icon name="lucide:circle-check"/><span><small>Завершили</small><strong>{{r?.completed??'—'}}</strong></span></div></div>
+  <div class="sv-charts"><section class="sv-chart"><h3>Участие в опросе</h3><div class="sv-donut-wrap"><div class="sv-donut" :style="{'--sv-progress':`${r?.coverage||0}%`}" role="img" :aria-label="`Охват ${r?.coverage||0}%`"><span><strong>{{r?`${r.coverage}%`:'—'}}</strong><small>охват</small></span></div><div class="sv-chart-legend"><p><i/> Ответили — {{r?.completed??'—'}}</p><p><i/> Не ответили — {{r?Math.max(0,r.audienceCount-r.completed):'—'}}</p></div></div></section>
+   <section class="sv-chart"><h3>Наиболее востребованные сервисы</h3><template v-if="favorite"><small class="sv-muted">{{favorite.title}}</small><div v-for="option in sorted(favorite).slice(0,6)" :key="option.label" class="sv-bar-row"><span :title="option.label">{{option.label}}</span><div class="sv-bar-track"><i :style="{width:`${pct(option.count,favorite.answered)}%`}"/></div><b>{{option.count}}</b></div></template><p v-else class="sv-muted sv-small">{{r?.closed?'Недостаточно ответов для диаграммы.':'Распределения появятся после окончания опроса.'}}</p></section>
+  </div>
+  <section v-if="!full" class="sv-chart sv-text-preview"><div class="sv-row"><Icon name="lucide:messages-square"/><h3>Обезличенные ответы</h3><span class="sv-spacer"/><button type="button" class="sv-link" :disabled="!report" @click="emit('open')">Смотреть полный отчёт →</button></div><p v-if="!previewTexts.length" class="sv-muted sv-small">{{r?.closed?'Нет доступных свободных ответов.':'Ответы будут доступны после завершения при достаточном числе участников.'}}</p><blockquote v-for="(t,i) in previewTexts" :key="i">{{t}}</blockquote></section>
+  <template v-else>
+   <div v-if="!r" class="sv-muted">Выберите опрос для просмотра отчёта.</div>
+   <div v-else-if="!r.detailsAvailable" class="sv-info">{{r.closed?'Для защиты конфиденциальности содержание отчёта не раскрывается при числе участников менее пяти.':'Во время опроса доступны только показатели участия. Диаграммы и свободные ответы появятся после завершения.'}}</div>
+   <template v-else><div class="sv-row"><span class="sv-muted">Всего ответов на вопросы: {{r.answerCount}}</span><span class="sv-spacer"/><button class="sv-button" @click="download"><Icon name="lucide:download"/> CSV (сводка)</button></div>
+    <section v-for="q in r.questions" :key="q.id" class="sv-chart sv-full-question"><h3>{{q.title}}</h3><p class="sv-muted sv-small">Ответили: {{q.answered}}{{q.average!==null?` · средняя оценка ${q.average} из 5`:''}}</p><p v-if="q.suppressed" class="sv-muted sv-small">Менее пяти ответов — данные скрыты.</p><template v-else><div v-for="o in sorted(q)" :key="o.label" class="sv-bar-row"><span>{{o.label}}</span><div class="sv-bar-track"><i :style="{width:`${pct(o.count,q.answered)}%`}"/></div><b>{{o.count}} ({{pct(o.count,q.answered)}}%)</b></div><blockquote v-for="(t,i) in q.texts" :key="i">{{t}}</blockquote><p v-if="q.textCount>q.texts.length" class="sv-muted">Показано {{q.texts.length}} из {{q.textCount}} свободных ответов.</p><small v-if="q.type==='multi'" class="sv-muted">Можно выбрать несколько вариантов; сумма долей может превышать 100%.</small></template></section>
+   </template>
+   <section v-if="r?.mail&&Object.keys(r.mail).length" class="sv-chart"><h3>Доставка приглашений и напоминаний</h3><div class="sv-row sv-wrap"><span v-for="(n,state) in r.mail" :key="state" class="sv-tag">{{({PENDING:'В очереди',SENDING:'Отправляется',SENT:'Принято SMTP',SKIPPED:'Пропущено',FAILED:'Отклонено',UNKNOWN:'Неизвестно'} as Record<string,string>)[state]||state}}: {{n}}</span></div></section>
+  </template>
+ </div></section>
+</template>

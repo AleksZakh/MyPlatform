@@ -1,0 +1,20 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const root=path.resolve(__dirname,'../..');
+function load(rel,mocks={}){const file=path.join(root,rel);const out=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const mod={exports:{}};new Function('require','module','exports',out)(name=>Object.hasOwn(mocks,name)?mocks[name]:require(name),mod,mod.exports);return mod.exports;}
+const logic=load('shared/utils/space-surveys.ts');
+const h3={defineEventHandler:f=>f,getRouterParam:()=> '7',readBody:async e=>e.body};
+const error=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
+const questions=[{id:'q',title:'Вопрос',type:'single',required:true,options:['Да','Нет'],condition:null}];
+function fixture({owner=true,member=true,closed=false,submitted=false,completed=5}={}){const responses=[];let marked=submitted;const row={id:7,ownerId:owner?1:2,state:'PUBLISHED',startAt:new Date(Date.now()-600000),endAt:new Date(Date.now()+(closed?-1:600000)),audienceCount:6,definition:{questions,notifyResults:false}};
+ const tx={$queryRaw:async()=>[{id:7}],spaceSurvey:{findUnique:async()=>row},spaceSurveyParticipant:{updateMany:async({where,data})=>{assert.equal(where.userId,1);if(!member||marked)return {count:0};marked=data.submitted;return {count:1};},findUnique:async()=>member?{userId:1}:null},spaceSurveyResponse:{create:async({data})=>{responses.push(data);return data;},count:async()=>completed,findMany:async()=>Array.from({length:completed},()=>({answers:{q:'Да'}}))},spaceSurveyMail:{groupBy:async()=>[]}};
+ const prisma={...tx,$transaction:async fn=>fn(tx)};
+ const services={surveyActor:async()=>({user:{id:1},isSystemAdmin:false}),requireSurveyWrite:e=>{if(!e.header)throw error(403,'invalid');},error,draftOf:r=>r.definition,surveyPhase:r=>r.endAt<=new Date()?'CLOSED':'OPEN',manageable:(_,r)=>r.ownerId===1};
+ const mocks={'h3':h3,'../../../utils/prisma':{prisma},'../../../services/space-surveys':services,'../../../../shared/utils/space-surveys':logic};
+ return {row,responses,answer:load('server/api/surveys/[id]/answer.post.ts',mocks).default,report:load('server/api/surveys/[id]/report.get.ts',mocks).default};}
+test('ответ записывается без связи с сотрудником и без даты',async()=>{const f=fixture();assert.deepEqual(await f.answer({header:true,body:{answers:{q:'Да'}}}),{accepted:true});assert.equal(f.responses.length,1);assert.deepEqual(Object.keys(f.responses[0]).sort(),['answers','id','surveyId']);assert.equal(f.responses[0].answers.q,'Да');});
+test('повторное участие отклонено',async()=>{const f=fixture();await f.answer({header:true,body:{answers:{q:'Да'}}});await assert.rejects(f.answer({header:true,body:{answers:{q:'Нет'}}}),{statusCode:409});assert.equal(f.responses.length,1);});
+test('посторонний сотрудник не может голосовать',async()=>{const f=fixture({member:false});await assert.rejects(f.answer({header:true,body:{answers:{q:'Да'}}}),{statusCode:409});assert.equal(f.responses.length,0);});
+test('закрытый опрос и запрос без защитного заголовка отклонены',async()=>{const f=fixture({closed:true});await assert.rejects(f.answer({header:true,body:{answers:{q:'Да'}}}),{statusCode:409});await assert.rejects(f.answer({body:{answers:{q:'Да'}}}),{statusCode:403});});
+test('отчёт чужого опроса закрыт',async()=>{await assert.rejects(fixture({owner:false,closed:true}).report({}),{statusCode:404});});
+test('во время опроса и при числе ответивших <5 только сводка',async()=>{for(const f of [fixture(),fixture({closed:true,completed:4})]){const r=await f.report({});assert.equal(r.detailsAvailable,false);assert.deepEqual(r.questions,[]);assert.equal(r.answerCount,null);}});
+test('завершённый отчёт содержит агрегаты, но не записи респондентов',async()=>{const r=await fixture({closed:true}).report({});assert.equal(r.detailsAvailable,true);assert.equal(r.questions[0].options[0].count,5);assert.equal(r.questions[0].answered,5);assert.equal(r.completed,5);assert.equal(r.answerCount,5);assert.ok(!('responses' in r));});

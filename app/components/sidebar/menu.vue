@@ -101,6 +101,7 @@ import type {
  */
 const {
   loggedIn,
+  user,
 } = useUserSession()
 
 
@@ -190,6 +191,7 @@ function canShowMenuItem(
   item:
     MenuItem,
 ): boolean {
+  if (item.url === '/surveys') return user.value?.authType === 'DOMAIN';
   if (
     !item.permission
   ) {

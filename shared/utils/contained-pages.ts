@@ -5,6 +5,6 @@ export function usesContainedPage(path: string): boolean {
   const normalized = path.replace(/\/+$/, '') || '/';
   return [
     OINTO_PATH, '/departments/diagnostic', '/departments/lab', '/admin/audit-log',
-    '/admin/statistics', '/profile', '/admin/access', '/admin/users', '/ad/browser',
+    '/admin/statistics', '/profile', '/surveys', '/admin/access', '/admin/users', '/ad/browser',
   ].includes(normalized) || normalized.startsWith('/admin/users/');
 }

@@ -58,6 +58,8 @@
           </div>
         </section>
         <LibraryHomeTile />
+        <!-- SPACE_SURVEYS_V1 -->
+        <SurveysHomeTile />
       </div>
     </HomeNewsLayout>
   </HomeBackgroundSlideshow>
@@ -78,6 +80,7 @@
 </style>
 
 <script setup lang="ts">
+import SurveysHomeTile from '~/components/surveys/HomeTile.vue';
 import HomeNewsLayout from '~/components/news/HomeNewsLayout.vue';
 useHead({
   title: 'Автодор-Инжиниринг',
