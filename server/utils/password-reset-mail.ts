@@ -1,3 +1,5 @@
+import { withSpaceMail } from './space-mail';
+// SPACE_MAIL_V1
 import { createSpaceSmtpTransport } from './smtp-transport';
 export async function sendPasswordResetEmail(email: string, token: string): Promise<void> {
   const config = useRuntimeConfig();
@@ -12,9 +14,9 @@ export async function sendPasswordResetEmail(email: string, token: string): Prom
   link.hash = `token=${token}`;
   const transport = createSpaceSmtpTransport(smtp);
   try {
-    await transport.sendMail({ from: String(smtp.from), to: email,
+    await transport.sendMail(withSpaceMail({ from: String(smtp.from), to: email,
       subject: 'Space — восстановление пароля',
       text: `Для установки нового пароля Space перейдите по ссылке:\n\n${link.href}\n\nСсылка действует 30 минут и используется один раз.\nЕсли вы не запрашивали смену пароля, проигнорируйте письмо. Текущий пароль остаётся действующим.`,
-    });
+    }, { category:'Безопасность · Восстановление доступа', siteUrl:site.href, action:{url:link.href,label:'Установить новый пароль'}, footerNote:'Не пересылайте это письмо. Ссылка предназначена только для получателя.' }));
   } finally { transport.close(); }
 }

@@ -1,3 +1,5 @@
+import { withSpaceMail } from '../utils/space-mail';
+// SPACE_MAIL_V1
 import { createSpaceSmtpTransport } from '../utils/smtp-transport';
 import {prisma} from '../utils/prisma';
 import { maySendAutomaticEmail } from '../utils/automatic-email';
@@ -36,7 +38,7 @@ export async function deliverUptsNotifications(){
    if(!smtp?.host||!smtp.from)throw Error('SMTP не настроен');
    const site=new URL(String(cfg.siteUrl));if(!['http:','https:'].includes(site.protocol))throw Error('Неверный адрес Space');
    const transport=createSpaceSmtpTransport(smtp, 20_000);
-   try{const sent=await transport.sendMail({from:String(smtp.from),to:recipient.email,subject:'Space · УПТС: работа по объекту',messageId:`<upts-${job.id}@${site.hostname}>`,text:job.body+'\n\n'+new URL(urlPath,site).href});if(!sent.accepted?.length)throw Error('SMTP отклонил получателя');}finally{transport.close();}
+   try{const sent=await transport.sendMail(withSpaceMail({from:String(smtp.from),to:recipient.email,subject:'Space · УПТС: работа по объекту',messageId:`<upts-${job.id}@${site.hostname}>`,text:job.body+'\n\n'+new URL(urlPath,site).href}, { category:'УПТС · Рабочее уведомление', siteUrl:site.href, automatic:true, action:{url:new URL(urlPath,site).href,label:'Открыть карточку работы'} }));if(!sent.accepted?.length)throw Error('SMTP отклонил получателя');}finally{transport.close();}
    await prisma.uptsNotification.update({where:{id:job.id},data:{emailSentAt:new Date()}});
    }
   }catch{error+=(error?' ':'')+'Не удалось отправить email. Проверьте адрес сотрудника и настройки SMTP.';}

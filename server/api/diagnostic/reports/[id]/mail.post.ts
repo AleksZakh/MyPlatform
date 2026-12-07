@@ -1,3 +1,5 @@
+import { withSpaceMail } from '../../../../utils/space-mail';
+// SPACE_MAIL_V1
 import { createSpaceSmtpTransport } from '../../../../utils/smtp-transport';
 import {reportAction} from '../../../../services/diagnostic/reports/access';
 import {reportAttachment} from '../../../../services/diagnostic/reports/archive';
@@ -14,8 +16,8 @@ export default defineEventHandler(async event=>{
   if(!smtp.host||!smtp.from)throw createError({statusCode:503,message:'Почта Space не настроена.'});
   const transport=createSpaceSmtpTransport(smtp, 30_000);
   try{
-    const info=await transport.sendMail({from:String(smtp.from),bcc:[...new Set(selected.map(p=>p.email))],subject:'ОДИС · '+file.title,
-      text:'Во вложении отчёт «'+file.title+'».',attachments:[{filename:file.filename,path:file.path}]});
+    const info=await transport.sendMail(withSpaceMail({from:String(smtp.from),bcc:[...new Set(selected.map(p=>p.email))],subject:'ОДИС · '+file.title,
+      text:'Во вложении отчёт «'+file.title+'».',attachments:[{filename:file.filename,path:file.path}]}, { category:'ОДИС · Отчёт', siteUrl:String(useRuntimeConfig().siteUrl||''), details:[{label:'Файл',value:file.filename}], footerNote:'Отчёт отправлен по запросу пользователя Space.' }));
     const accepted=new Set((info.accepted||[]).map(String).map(v=>v.toLowerCase()));
     return {sent:selected.filter(p=>accepted.has(p.email.toLowerCase())).map(p=>p.id)};
   }catch{throw createError({statusCode:502,message:'Не получено подтверждение SMTP. Проверьте доставку перед повторной отправкой.'});}

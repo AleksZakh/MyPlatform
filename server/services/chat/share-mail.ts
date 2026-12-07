@@ -1,3 +1,5 @@
+import { withSpaceMail } from '../../utils/space-mail';
+// SPACE_MAIL_V1
 import { createSpaceSmtpTransport } from '../../utils/smtp-transport';
 import { prisma } from '../../utils/prisma';
 // A separate receipt prevents duplicate sends on a retry and never rolls back the chat message.
@@ -23,7 +25,7 @@ export async function sendShareMail(messageId: number, senderId: number, recipie
     const transport = createSpaceSmtpTransport(smtp);
     // SMTP accept is not proof of final delivery. Do not attach a copy of a restricted file.
     status = 'UNKNOWN';
-    try { const result = await transport.sendMail({ from: String(smtp.from), to: email, subject: 'Space — вам отправили ссылку', text: body.slice(0, -relativeUrl.length) + new URL(emailUrl, base.origin).href + '\n\nДля открытия необходимы учётная запись Space и права на объект.' });
+    try { const result = await transport.sendMail(withSpaceMail({ from: String(smtp.from), to: email, subject: 'Space — вам отправили ссылку', text: body.slice(0, -relativeUrl.length) + new URL(emailUrl, base.origin).href + '\n\nДля открытия необходимы учётная запись Space и права на объект.' }, { category:'Мессенджер · Общая ссылка', siteUrl:base.href, action:{url:new URL(emailUrl,base.origin).href,label:'Открыть объект в Space'}, footerNote:'Копия сообщения отправлена по запросу пользователя Space. Для просмотра объекта необходимы права доступа.' }));
     status = result.accepted.length ? 'SENT' : 'FAILED';
     } finally { transport.close(); }
   } catch (e: any) {

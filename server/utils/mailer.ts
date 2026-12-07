@@ -1,3 +1,5 @@
+import { withSpaceMail } from './space-mail';
+// SPACE_MAIL_V1
 import { createSpaceSmtpTransport } from './smtp-transport';
 
 type SendVerificationEmailParams = {
@@ -51,7 +53,7 @@ export const sendActivationEmail = async ({
     `${siteUrl}/activate-account?token=${encodeURIComponent(token)}`;
 
   try {
-    await transporter.sendMail({
+    await transporter.sendMail(withSpaceMail({
       from,
       to: email,
 
@@ -72,57 +74,7 @@ export const sendActivationEmail = async ({
         '',
         'Если вы не подавали заявку на доступ, обратитесь к администратору.',
       ].join('\n'),
-
-html: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px;">
-        <h2>Активация учётной записи Space</h2>
-
-        <p>
-          Здравствуйте, ${escapeHtml(fullName)}!
-        </p>
-
-        <p>
-          Ваша заявка на доступ к
-          <strong>Space</strong> одобрена.
-        </p>
-
-        <p>
-          Для активации учётной записи
-          и установки пароля нажмите кнопку:
-        </p>
-
-        <p style="margin: 28px 0;">
-          <a
-            href="${activationUrl}"
-            style="
-              background: #0ea5e9;
-              color: white;
-              padding: 12px 20px;
-              text-decoration: none;
-              border-radius: 6px;
-              display: inline-block;
-            "
-          >
-            Активировать учётную запись
-          </a>
-        </p>
-
-        <p>
-          Ваш логин:
-          <strong>${escapeHtml(email)}</strong>
-        </p>
-
-        <p>
-          Ссылка действует 24 часа.
-        </p>
-
-        <p style="color: #666; font-size: 13px;">
-          Если вы не подавали заявку на доступ,
-          обратитесь к администратору.
-        </p>
-      </div>
-    `,
-    });
+    }, { category:'Безопасность · Активация аккаунта', siteUrl, action:{url:activationUrl,label:'Активировать учётную запись'}, footerNote:'Не пересылайте это письмо. Ссылка предназначена только для получателя.' }));
   } finally {
     transporter.close();
   }
@@ -169,7 +121,7 @@ export const sendVerificationEmail = async ({
     `${appBaseUrl}/verify-email?token=${encodeURIComponent(token)}`;
 
   try {
-    await transporter.sendMail({
+    await transporter.sendMail(withSpaceMail({
       from,
       to: email,
 
@@ -188,65 +140,8 @@ export const sendVerificationEmail = async ({
         '',
         'Если вы не отправляли заявку, просто проигнорируйте это письмо.',
       ].join('\n'),
-
-html: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px;">
-        <h2>Подтверждение электронной почты</h2>
-
-        <p>
-          Здравствуйте, ${escapeHtml(fullName)}!
-        </p>
-
-        <p>
-          Вы отправили заявку на регистрацию
-          в рабочем пространстве <strong>Space</strong>.
-        </p>
-
-        <p>
-          Для подтверждения электронной почты
-          нажмите кнопку:
-        </p>
-
-        <p style="margin: 28px 0;">
-          <a
-            href="${verificationUrl}"
-            style="
-              background: #0ea5e9;
-              color: white;
-              padding: 12px 20px;
-              text-decoration: none;
-              border-radius: 6px;
-              display: inline-block;
-            "
-          >
-            Подтвердить email
-          </a>
-        </p>
-
-        <p>
-          Ссылка действует 24 часа.
-        </p>
-
-        <p style="color: #666; font-size: 13px;">
-          Если вы не отправляли заявку,
-          просто проигнорируйте это письмо.
-        </p>
-      </div>
-    `,
-    });
+    }, { category:'Безопасность · Подтверждение почты', siteUrl:appBaseUrl, action:{url:verificationUrl,label:'Подтвердить email'}, footerNote:'Не пересылайте это письмо. Ссылка предназначена только для получателя.' }));
   } finally {
     transporter.close();
   }
-};
-
-
-const escapeHtml = (
-  value: string,
-): string => {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#039;');
 };
