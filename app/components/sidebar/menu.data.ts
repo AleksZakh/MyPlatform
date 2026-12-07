@@ -64,7 +64,7 @@ export const menuItems: MenuItem[] = [
     tooltip: 'Личные задачи и проекты',
   },
 
-  { title: 'Опросы', url: '/surveys', icon: 'streamline-freehand-color:analytics-graph-bar-horizontal', tooltip: 'Центр проведения опросов' },
+  { title: 'Опросы', url: '/surveys', icon: 'streamline-freehand-color:share-megaphone', tooltip: 'Центр проведения опросов' },
 
   {
     title:

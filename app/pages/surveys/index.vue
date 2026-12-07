@@ -139,7 +139,7 @@ onBeforeUnmount(()=>{disposed=true;generation++;reportGeneration++;});
 </script>
 <template>
  <section class="sv-workspace">
-  <header class="sv-title"><span class="sv-title-icon"><Icon name="streamline-freehand-color:analytics-graph-bar-horizontal" mode="svg"/></span><div><h1>Центр проведения опросов</h1><p>Создание, запуск и анализ корпоративных опросов</p></div></header>
+  <header class="sv-title"><span class="sv-title-icon"><Icon name="streamline-freehand-color:share-megaphone" mode="svg"/></span><div><h1>Центр проведения опросов</h1><p>Создание, запуск и анализ корпоративных опросов</p></div></header>
   <p v-if="error" class="sv-error" role="alert">{{error}}</p><p v-if="notice" class="sv-success" role="status">{{notice}}</p>
   <div v-if="loading&&!catalog" class="sv-info">Загрузка центра опросов…</div>
   <div v-else-if="!catalog" class="sv-info">Центр опросов недоступен. <button class="sv-button" @click="initialize">Повторить</button></div>
