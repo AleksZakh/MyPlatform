@@ -32,3 +32,7 @@ html[data-space-contrast="high"] .sv-workspace{--sv-bg:#f0f0f0;--sv-panel:#fff;-
 .sv-manual-dates .sv-field{margin-top:6px;color:var(--sv-text);}
 .sv-workspace input[type=datetime-local]{min-width:0;width:100%;font-variant-numeric:tabular-nums;color-scheme:light;}
 html:is(.dark,.dark-mode):not([data-space-contrast="high"]) .sv-workspace input[type=datetime-local]{color-scheme:dark;}
+
+/* Keep the invitation actions fully visible above the report. */
+@media(min-width:1001px){.sv-right:has(.sv-invitation-panel){grid-template-rows:auto auto minmax(240px,1fr);}}
+.sv-invitation-panel{flex:none;min-height:fit-content;}

@@ -120,4 +120,4 @@ export function portalSurvey():SurveyDraft{return {...blankDraft(),title:'Опр
 ]};}
 export type SurveyCard={id:number;title:string;description:string;state:string;startAt:string|null;endAt:string|null;audience:Audience;audienceCount:number;completed?:number;submitted?:boolean;resultsShared?:boolean;canManage:boolean;canEditTemplate?:boolean};
 export type SurveyDetail=SurveyCard&{draft:SurveyDraft;revision:number;receipt?:SurveyReceipt|null};
-export type SurveyReport={audienceCount:number;completed:number;answerCount:number|null;coverage:number;closed:boolean;detailsAvailable:boolean;questions:QuestionReport[];mail?:Record<string,number>};
+export type SurveyReport={audienceCount:number;completed:number;answerCount:number|null;coverage:number;closed:boolean;detailsAvailable:boolean;questions:QuestionReport[];mail?:Record<string,number>;chat?:Record<string,number>};

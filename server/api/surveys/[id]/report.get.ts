@@ -16,7 +16,8 @@ export default defineEventHandler(surveyEndpoint('REPORT','GET','/api/surveys/:i
  const rows=detailsAvailable?await tx.spaceSurveyResponse.findMany({where:{surveyId:id},select:{answers:true,comments:true},take:5000}):[];
  const answers=rows.map(r=>r.answers as Answers),comments=rows.map(r=>(r.comments??{}) as Comments);
  await auditSurvey(tx,actor,id,exporting?'EXPORT':'REPORT',{},'GET','/api/surveys/:id/report');
- const mail=owner?await tx.spaceSurveyMail.groupBy({by:['state'],where:{surveyId:id},_count:{_all:true}}):[];
- return {audienceCount:row.audienceCount,completed,coverage:row.audienceCount?Math.round(1000*completed/row.audienceCount)/10:0,answerCount:detailsAvailable?answers.reduce((sum,r)=>sum+Object.keys(r).length,0):null,closed,detailsAvailable,questions:detailsAvailable?aggregateAnswers(draft.questions,answers,comments):[],...(owner?{mail:Object.fromEntries(mail.map(m=>[m.state,m._count._all]))}:{})} satisfies SurveyReport;
+ const mail=owner?await tx.spaceSurveyMail.groupBy({by:['state'],where:{surveyId:id,kind:{not:'CHAT_INVITE'}},_count:{_all:true}}):[];
+ const chat=owner?await tx.spaceSurveyMail.groupBy({by:['state'],where:{surveyId:id,kind:'CHAT_INVITE'},_count:{_all:true}}):[];
+ return {audienceCount:row.audienceCount,completed,coverage:row.audienceCount?Math.round(1000*completed/row.audienceCount)/10:0,answerCount:detailsAvailable?answers.reduce((sum,r)=>sum+Object.keys(r).length,0):null,closed,detailsAvailable,questions:detailsAvailable?aggregateAnswers(draft.questions,answers,comments):[],...(owner?{mail:Object.fromEntries(mail.map(m=>[m.state,m._count._all])),chat:Object.fromEntries(chat.map(m=>[m.state,m._count._all]))}:{})} satisfies SurveyReport;
  },{timeout:30000});
 }));

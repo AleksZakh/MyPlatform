@@ -42,6 +42,7 @@ function toggle(id:number,checked:boolean){const items=selected.value;if(checked
         </details>
         <small v-if="dateError" class="sv-error" role="alert">{{dateError}}</small>
         <small class="sv-muted">Срок от 1 часа до 180 дней. Все даты — московское время, независимо от часового пояса устройства.</small>
+        <div class="sv-info sv-small"><Icon name="lucide:messages-square"/> Приглашение в мессенджере будет поставлено в очередь при запуске. Доставка — с даты начала, только участникам.</div>
         <label class="sv-check"><input v-model="draft.notifyLaunch" type="checkbox" :disabled="!canNotify"/>Уведомить по почте о запуске опроса</label>
         <label class="sv-check"><input v-model="draft.notifyReminder" type="checkbox" :disabled="!canNotify"/>Напомнить о прохождении</label>
         <label class="sv-check"><input v-model="draft.notifyResults" type="checkbox" :disabled="!canNotify"/>Уведомить о завершении (личные ответы)</label>

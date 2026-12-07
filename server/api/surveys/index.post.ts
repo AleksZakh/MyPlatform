@@ -22,7 +22,7 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
    const now=new Date();
    const changed=await tx.spaceSurvey.updateMany({where:{id:existing.id,revision:existing.revision,state:'PUBLISHED'},data:{state:'CLOSED',endAt:now,revision:{increment:1}}});
    if(!changed.count)throw error(409,'Опрос изменился.');
-   await tx.spaceSurveyMail.updateMany({where:{surveyId:existing.id,state:'PENDING',kind:{in:['INVITE','REMINDER']}},data:{state:'SKIPPED',changedAt:now}});
+   await tx.spaceSurveyMail.updateMany({where:{surveyId:existing.id,state:'PENDING',kind:{in:['INVITE','REMINDER','CHAT_INVITE']}},data:{state:'SKIPPED',changedAt:now}});
    await tx.spaceSurveyMail.updateMany({where:{surveyId:existing.id,state:'PENDING',kind:'RESULT'},data:{availableAt:now}});
    await auditSurvey(tx,actor,existing.id,'CLOSE',{title:existing.title});
    const row=await tx.spaceSurvey.findUniqueOrThrow({where:{id:existing.id}});return {...cardOf(row,actor),draft:draftOf(row),revision:row.revision};
@@ -59,7 +59,7 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
   else{const row=await tx.spaceSurvey.create({data:{...data,ownerId:actor.user.id},select:{id:true}});surveyId=row.id;}
   if(action==='launch'&&start&&end){
    await tx.spaceSurveyParticipant.createMany({data:members.map(userId=>({surveyId,userId}))});
-   const schedule=[...(d.notifyLaunch?[{kind:'INVITE',availableAt:start}]:[]),...(d.notifyReminder?[{kind:'REMINDER',availableAt:new Date(start.getTime()+Math.floor((end.getTime()-start.getTime())/2))}]:[]),...(d.notifyResults?[{kind:'RESULT',availableAt:end}]:[])];
+   const schedule=[{kind:'CHAT_INVITE',availableAt:start},...(d.notifyLaunch?[{kind:'INVITE',availableAt:start}]:[]),...(d.notifyReminder?[{kind:'REMINDER',availableAt:new Date(start.getTime()+Math.floor((end.getTime()-start.getTime())/2))}]:[]),...(d.notifyResults?[{kind:'RESULT',availableAt:end}]:[])];
    if(schedule.length)await tx.spaceSurveyMail.createMany({data:members.flatMap(userId=>schedule.map(item=>({surveyId,userId,...item})))});
   }
   await auditSurvey(tx,actor,surveyId,shared?'TEMPLATE_EDIT':action==='launch'?'LAUNCH':action==='template'?'TEMPLATE':existing?'UPDATE':'CREATE',{title:d.title,state,audience:d.audience,audienceCount:members.length,departmentIds:d.departmentIds,groupIds:d.groupIds});
