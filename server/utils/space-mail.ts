@@ -7,6 +7,7 @@ export interface SpaceMailPresentation {
   automatic?: boolean;
   tone?: 'normal' | 'warning';
   action?: { url: string; label: string };
+  links?: ReadonlyArray<{ url: string; label: string }>;
   details?: ReadonlyArray<{ label: string; value: string }>;
   footerNote?: string;
   generatedAt?: Date;
@@ -38,10 +39,12 @@ function safeAction(base: URL | null, value?: string): URL | null {
 function link(url: string, label: string) {
   return `<a href="${esc(url)}" style="color:#315F87;text-decoration:underline;">${esc(label)}</a>`;
 }
-function renderBody(text: string, action: URL | null, label: string) {
+function renderBody(text: string, action: URL | null, label: string, links: ReadonlyArray<{url:URL;label:string}> = []) {
   const paragraphs = text.replace(/\r\n?/g, '\n').split(/\n[ \t]*\n/);
   return paragraphs.map((part, index) => {
     const lines = part.split('\n').map(line => {
+      const item = links.find(item => line === item.url.href);
+      if (item) return link(item.url.href, item.label);
       // Only a server-provided, validated action URL is linked. Other text,
       // including any user-supplied HTML or links, remains escaped text.
       if (action && line.includes(action.href)) {
@@ -77,7 +80,7 @@ export function renderSpaceMail(subject: string, text: string, view: SpaceMailPr
     : 'Письмо сформировано корпоративным порталом Space.');
   const fragments: Record<string,string> = {
     TITLE: esc(title), CATEGORY: esc(view.category), EVENT_META: `Сформировано: ${esc(day)} (МСК)`,
-    BODY: renderBody(text, action, actionLabel), DETAILS: renderDetails(view.details), ACTION: button + fallback,
+    BODY: renderBody(text, action, actionLabel, (view.links || []).flatMap(item => {const url=safeAction(base,item.url);return url?[{url,label:item.label}]:[];})), DETAILS: renderDetails(view.details), ACTION: button + fallback,
     FOOTER_NOTE: esc(footer), PREFERENCES: prefs ? `<p style="margin:0 0 6px;">${link(prefs, 'Настроить почтовые уведомления')}</p>` : '', YEAR: esc(year),
   };
   // Substitute once: literal {{...}} in a message never becomes a new template marker.

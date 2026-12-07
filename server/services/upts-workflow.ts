@@ -46,9 +46,9 @@ export async function addObjectMember(db:DB,p:Awaited<ReturnType<typeof visibleP
  if(old && !['MANAGER','MEMBER'].includes(old.role))fail(400,'Сотрудник имеет роль наблюдателя. Измените его права в команде объекта.');
  if(!old){await db.workProjectMember.create({data:{projectId:p.id,userId,role:'MEMBER'}});await db.workProject.update({where:{id:p.id},data:{version:{increment:1}}});p.members.push({userId,role:'MEMBER'} as any);}
 }
-export async function queueUptsNotice(db:DB,eventKey:string,actorId:number,recipientId:number|null,taskId:number,body:string){
+export async function queueUptsNotice(db:DB,eventKey:string,actorId:number,recipientId:number|null,taskId:number,body:string,emailBatchId:string|null=null){
  if(!recipientId)return;
- await db.uptsNotification.upsert({where:{eventKey},create:{id:randomUUID(),eventKey,actorId,recipientId,taskId,body:body.slice(0,3000)},update:{}});
+ await db.uptsNotification.upsert({where:{eventKey},create:{id:randomUUID(),eventKey,actorId,recipientId,taskId,emailBatchId,body:body.slice(0,3000)},update:{}});
 }
 async function audit(db:DB,event:H3Event,a:Actor,entityType:string,entityId:number,action:string,afterData:any){await writeAuditEvent({event,db,actorUserId:a.id,category:'DATA',result:'SUCCESS',resourceKey:'upts.objects',entityType,entityId,action,afterData:JSON.parse(JSON.stringify(afterData)),note:'УПТС: '+action});}
 export async function objectDefaults(event:H3Event){
@@ -79,7 +79,10 @@ export async function assignObjectWorks(event:H3Event,contractId:number,raw:unkn
  if(tasks.length!==v.tasks.length)fail(400,'Некоторые работы отсутствуют в объекте.');
  for(const t of tasks){version(t.version,v.tasks.find(x=>x.id===t.id)!.version);if(t.status==='DONE'||t.status==='CANCELLED')fail(400,'Завершённые и отменённые работы нельзя переназначать.');}
  await addObjectMember(tx,p,v.assigneeId);
- for(const t of tasks){if(t.assigneeId===v.assigneeId)continue;const after=await tx.workTask.update({where:{id:t.id},data:{assigneeId:v.assigneeId,version:{increment:1}}});await audit(tx,event,a,'WorkTask',t.id,'ASSIGN',after);await queueUptsNotice(tx,`assign:${t.id}:${after.version}`,a.id,v.assigneeId,t.id,`Вам назначена работа «${t.title}» по объекту «${c.number}». Статус: ${t.status==='IN_PROGRESS'?'выполняется':'запланировано'}.`);}
+ const changed=tasks.filter(t=>t.assigneeId!==v.assigneeId);
+ const emailBatchId=changed.length>1?randomUUID():null;
+ if(emailBatchId)await tx.uptsNotificationEmailBatch.create({data:{id:emailBatchId,recipientId:v.assigneeId}});
+ for(const t of tasks){if(t.assigneeId===v.assigneeId)continue;const after=await tx.workTask.update({where:{id:t.id},data:{assigneeId:v.assigneeId,version:{increment:1}}});await audit(tx,event,a,'WorkTask',t.id,'ASSIGN',after);await queueUptsNotice(tx,`assign:${t.id}:${after.version}`,a.id,v.assigneeId,t.id,`Вам назначена работа «${t.title}» по объекту «${c.number}». Статус: ${t.status==='IN_PROGRESS'?'выполняется':'запланировано'}.`,emailBatchId);}
  return {updated:tasks.length};},{timeout:15000});
 }
 export async function checkWorkResult(db:DB,taskId:number,details:UptsWorkMeta){

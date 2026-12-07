@@ -1905,7 +1905,22 @@ model UptsWorkApplication {
   @@map("upts_work_applications")
 }
 
+model UptsNotificationEmailBatch {
+ id String @id @db.Uuid
+ recipientId Int
+ sentAt DateTime?
+ attempts Int @default(0)
+ nextAttemptAt DateTime @default(now())
+ lockedUntil DateTime?
+ lastError String? @db.VarChar(500)
+ createdAt DateTime @default(now())
+ @@index([nextAttemptAt])
+ @@map("upts_notification_email_batches")
+}
+
 model UptsNotification {
+ emailBatchId String? @db.Uuid
+ @@index([emailBatchId])
  readAt DateTime?
   actor User @relation("UptsNotificationActor",fields:[actorId],references:[id],onDelete:Restrict)
   recipient User @relation("UptsNotificationRecipient",fields:[recipientId],references:[id],onDelete:Restrict)

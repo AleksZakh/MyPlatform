@@ -1,3 +1,4 @@
+import {deliverUptsEmailBatches} from './upts-notification-email-batches';
 import { withSpaceMail } from '../utils/space-mail';
 // SPACE_MAIL_V1
 import { createSpaceSmtpTransport } from '../utils/smtp-transport';
@@ -8,10 +9,11 @@ import {notifyDialog} from './chat/notify';
 import {pairKey} from './chat/validation';
 // Durable outbox: transaction writes intent; this worker retries delivery independently.
 export async function deliverUptsNotifications(){
+ await deliverUptsEmailBatches();
  const now=new Date();
- const jobs=await prisma.uptsNotification.findMany({where:{nextAttemptAt:{lte:now},AND:[{OR:[{lockedUntil:null},{lockedUntil:{lt:now}}]},{OR:[{chatSentAt:null},{emailSentAt:null,emailSkippedAt:null}]}]},orderBy:{createdAt:'asc'},take:20});
+ const jobs=await prisma.uptsNotification.findMany({where:{nextAttemptAt:{lte:now},AND:[{OR:[{lockedUntil:null},{lockedUntil:{lt:now}}]},{OR:[{chatSentAt:null},{emailSentAt:null,emailSkippedAt:null,emailBatchId:null}]}]},orderBy:{createdAt:'asc'},take:20});
  for(const candidate of jobs){
-  const lease=await prisma.uptsNotification.updateMany({where:{id:candidate.id,nextAttemptAt:{lte:new Date()},AND:[{OR:[{lockedUntil:null},{lockedUntil:{lt:new Date()}}]},{OR:[{chatSentAt:null},{emailSentAt:null,emailSkippedAt:null}]}]},data:{lockedUntil:new Date(Date.now()+120000),attempts:{increment:1}}});if(!lease.count)continue;
+  const lease=await prisma.uptsNotification.updateMany({where:{id:candidate.id,nextAttemptAt:{lte:new Date()},AND:[{OR:[{lockedUntil:null},{lockedUntil:{lt:new Date()}}]},{OR:[{chatSentAt:null},{emailSentAt:null,emailSkippedAt:null,emailBatchId:null}]}]},data:{lockedUntil:new Date(Date.now()+120000),attempts:{increment:1}}});if(!lease.count)continue;
   const job=await prisma.uptsNotification.findUniqueOrThrow({where:{id:candidate.id}});
   let error='';
   const recipient=await prisma.user.findUnique({where:{id:job.recipientId},select:{email:true,status:true,deletedAt:true}});
@@ -29,7 +31,7 @@ export async function deliverUptsNotifications(){
     await tx.uptsNotification.update({where:{id:job.id},data:{chatSentAt:new Date()}});return c.id;
    });await notifyDialog(conversationId);
   }catch{error='Не удалось доставить уведомление в чат.';}
-  if(!job.emailSentAt&&!job.emailSkippedAt)try{
+  if(!job.emailBatchId&&!job.emailSentAt&&!job.emailSkippedAt)try{
    if(!(await maySendAutomaticEmail(job.recipientId))){
     await prisma.uptsNotification.update({where:{id:job.id},data:{emailSkippedAt:new Date()}});
    }else{

@@ -469,6 +469,8 @@ async function addWorks(
   const details=c.objectDetails as UptsObjectDetails|null;
   const assigneeId=details?.engineerId || null;
   if(assigneeId){const p=await visibleProject(tx,c.projectId,a);await addObjectMember(tx,p,assigneeId);}
+  const emailBatchId=assigneeId&&titles.length>1?randomUUID():null;
+  if(emailBatchId&&assigneeId)await tx.uptsNotificationEmailBatch.create({data:{id:emailBatchId,recipientId:assigneeId}});
   const taskIds: number[] = [];
   for (let i = 0; i < titles.length; i++) {
     const reviewerId=titles[i]!.completionPolicy?.targetStatus==='REVIEW'?titles[i]!.completionPolicy?.reviewerId:null;
@@ -494,7 +496,7 @@ async function addWorks(
       assigneeId:task.assigneeId,
       uptsWorkMeta:task.uptsWorkMeta,
     });
-    await queueUptsNotice(tx,`created:${task.id}`,a.id,assigneeId,task.id,`Вам назначена работа «${task.title}» по объекту «${c.number}». Распределите работы между кадастровыми инженерами.`);
+    await queueUptsNotice(tx,`created:${task.id}`,a.id,assigneeId,task.id,`Вам назначена работа «${task.title}» по объекту «${c.number}». Распределите работы между кадастровыми инженерами.`,emailBatchId);
     taskIds.push(task.id);
   }
   return taskIds;
