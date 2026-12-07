@@ -718,6 +718,7 @@ model User {
   spaceSurveys SpaceSurvey[]
   spaceSurveyParticipants SpaceSurveyParticipant[]
   spaceSurveyMail SpaceSurveyMail[]
+  spaceSurveyTemplateEditors SpaceSurveyTemplateEditor[]
   ointoMolAssignments OintoAssetAssignment[] @relation("OintoAssignmentMol")
   ointoHolderAssignments OintoAssetAssignment[] @relation("OintoAssignmentHolder")
   newsAuthored SpaceNewsPost[] @relation("SpaceNewsAuthor")
@@ -2767,6 +2768,7 @@ model SpaceSurvey {
   participants   SpaceSurveyParticipant[]
   responses      SpaceSurveyResponse[]
   mail           SpaceSurveyMail[]
+  templateEditors SpaceSurveyTemplateEditor[]
   @@index([ownerId, state])
   @@index([state, startAt, endAt])
   @@map("space_surveys")
@@ -2809,4 +2811,16 @@ model SpaceSurveyMail {
   @@index([state, availableAt])
   @@index([userId])
   @@map("space_survey_mail")
+}
+
+// SPACE_SURVEYS_V3 — owner-managed edit rights for templates only.
+model SpaceSurveyTemplateEditor {
+  surveyId  Int
+  userId    Int
+  createdAt DateTime @default(now())
+  survey    SpaceSurvey @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  user      User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([surveyId, userId])
+  @@index([userId, surveyId])
+  @@map("space_survey_template_editors")
 }

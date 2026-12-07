@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {portalSurvey,blankDraft,parseDraft,parseAnswers,validateLaunch,aggregateAnswers,parseMoscowInput,moscowInput,questionVisible,positiveId} from '../../shared/utils/space-surveys.ts';
+import {portalSurvey,blankDraft,parseDraft,parseAnswers,validateLaunch,aggregateAnswers,parseMoscowInput,moscowInput,questionVisible,positiveSurveyId} from '../../shared/utils/space-surveys.ts';
 const q={id:'q1',title:'Вопрос',type:'single',required:true,options:['Да','Нет'],condition:null};
 const multi={id:'q2',title:'Несколько',type:'multi',required:true,options:['А','Б'],condition:null};
 const text={id:'q3',title:'Свободный ответ',type:'text',required:true,options:[],condition:{questionId:'q1',equals:'Да'}};
@@ -8,7 +8,7 @@ test('готовая анкета: 12 вопросов, без рассылки 
 test('разрешён пустой черновик, но нельзя запустить',()=>{assert.equal(parseDraft(blankDraft()).questions.length,0);assert.throws(()=>validateLaunch(blankDraft()),/вопрос/);});
 test('запуск проверяет срок и аудиторию',()=>{const now=new Date('2026-12-07T07:00:00Z');const d={...portalSurvey(),startAt:null,endAt:'2026-12-08T07:00:00Z',audience:'SPACE_GROUP',groupIds:[1,2]};assert.equal(validateLaunch(d,now).start.toISOString(),now.toISOString());assert.throws(()=>validateLaunch({...d,groupIds:[]},now),/аудиторию/);assert.throws(()=>validateLaunch({...d,endAt:'2026-12-07T07:30:00Z'},now),/Срок/);});
 test('аудитория дедуплицируется',()=>{const d=parseDraft({...portalSurvey(),audience:'SPACE_GROUP',groupIds:[2,2,4],departmentIds:[8]});assert.deepEqual(d.groupIds,[2,4]);assert.deepEqual(d.departmentIds,[]);});
-test('некорректные идентификаторы и повторные вопросы отклонены',()=>{assert.throws(()=>positiveId('-1'));assert.throws(()=>parseDraft({...blankDraft(),questions:[q,q]}));assert.throws(()=>parseDraft({...blankDraft(),questions:[{...q,id:'__proto__'}]}));});
+test('некорректные идентификаторы и повторные вопросы отклонены',()=>{assert.throws(()=>positiveSurveyId('-1'));assert.throws(()=>parseDraft({...blankDraft(),questions:[q,q]}));assert.throws(()=>parseDraft({...blankDraft(),questions:[{...q,id:'__proto__'}]}));});
 test('неизвестные и повторные варианты отклонены',()=>{assert.throws(()=>parseAnswers([q],{q1:'другое'}));assert.throws(()=>parseAnswers([multi],{q2:['А','А']}));assert.throws(()=>parseAnswers([q],{q1:'Да',forged:'x'}));});
 test('обязательные ответы проверяются на сервере',()=>{assert.throws(()=>parseAnswers([q],{}));assert.equal(parseAnswers([q],{q1:'Да'}).q1,'Да');});
 test('условный вопрос не требует и не хранит скрытый ответ',()=>{assert.equal(questionVisible(text,{q1:'Нет'}),false);assert.equal(parseAnswers([q,text],{q1:'Нет',q3:'скрытый'}).q3,undefined);assert.throws(()=>parseAnswers([q,text],{q1:'Да'}));assert.equal(parseAnswers([q,text],{q1:'Да',q3:'ответ'}).q3,'ответ');});

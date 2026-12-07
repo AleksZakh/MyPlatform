@@ -12,8 +12,8 @@ export const MIN_REPORT=5;
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const fail=(message:string):never=>{throw new Error(message)};
 const string=(v:unknown,max:number,min=0):string=>{if(typeof v!=='string')return fail('Ожидается текст.');const s=v.trim();if(s.length<min||s.length>max)return fail(`Недопустимая длина текста (до ${max} символов).`);return s;};
-export function positiveId(v:unknown):number{const n=typeof v==='string'&&/^\d+$/.test(v)?Number(v):v;if(typeof n!=='number'||!Number.isSafeInteger(n)||n<1||n>2147483647)return fail('Некорректный идентификатор.');return n;}
-const ids=(v:unknown):number[]=>{if(!Array.isArray(v)||v.length>100)return fail('Некорректная аудитория.');return [...new Set(v.map(positiveId))]};
+export function positiveSurveyId(v:unknown):number{const n=typeof v==='string'&&/^\d+$/.test(v)?Number(v):v;if(typeof n!=='number'||!Number.isSafeInteger(n)||n<1||n>2147483647)return fail('Некорректный идентификатор.');return n;}
+const ids=(v:unknown):number[]=>{if(!Array.isArray(v)||v.length>100)return fail('Некорректная аудитория.');return [...new Set(v.map(positiveSurveyId))]};
 const bool=(v:unknown):boolean=>{if(typeof v!=='boolean')return fail('Некорректный параметр.');return v;};
 const date=(v:unknown):string|null=>{if(v===null||v==='')return null;if(typeof v!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(v)||!Number.isFinite(Date.parse(v)))return fail('Некорректная дата.');const d=new Date(v).toISOString();if(d.slice(0,19)!==v.slice(0,19))return fail('Некорректная дата.');return d;};
 export function parseDraft(v:unknown):SurveyDraft{
@@ -107,6 +107,6 @@ export function portalSurvey():SurveyDraft{return {...blankDraft(),title:'Опр
  q('workflow','Какие повседневные операции можно упростить или автоматизировать? Опишите задачу и ожидаемый результат.','text',[],false),
  q('feedback','Дополнительные пожелания.','text',[],false),
 ]};}
-export type SurveyCard={id:number;title:string;description:string;state:string;startAt:string|null;endAt:string|null;audience:Audience;audienceCount:number;completed?:number;submitted?:boolean;resultsShared?:boolean;canManage:boolean};
+export type SurveyCard={id:number;title:string;description:string;state:string;startAt:string|null;endAt:string|null;audience:Audience;audienceCount:number;completed?:number;submitted?:boolean;resultsShared?:boolean;canManage:boolean;canEditTemplate?:boolean};
 export type SurveyDetail=SurveyCard&{draft:SurveyDraft;revision:number;receipt?:SurveyReceipt|null};
 export type SurveyReport={audienceCount:number;completed:number;answerCount:number|null;coverage:number;closed:boolean;detailsAvailable:boolean;questions:QuestionReport[];mail?:Record<string,number>};

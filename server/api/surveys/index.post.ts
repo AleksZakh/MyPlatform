@@ -1,8 +1,8 @@
 import { defineEventHandler,readBody } from 'h3';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../utils/prisma';
-import { surveyEndpoint,surveyActor,requireSurveyWrite,error,manageable,cardOf,draftOf,audienceSnapshot,auditSurvey,surveyPhase } from '../../services/space-surveys';
-import { parseDraft,positiveId,validateLaunch, type SurveyDraft } from '../../../shared/utils/space-surveys';
+import { surveyEndpoint,surveyActor,requireSurveyWrite,error,manageable,canEditSurveyTemplate,cardOf,draftOf,audienceSnapshot,auditSurvey,surveyPhase } from '../../services/space-surveys';
+import { parseDraft,positiveSurveyId,validateLaunch, type SurveyDraft } from '../../../shared/utils/space-surveys';
 export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',async event=>{
  const actor=await surveyActor(event);requireSurveyWrite(event);
  const raw=await readBody(event);
@@ -10,10 +10,11 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
  const action=raw.action;
  if(!['save','template','launch','close'].includes(action))throw error(400,'Неизвестная операция.');
  let id:number|null=null,revision:number|null=null;
- try{if(raw.id!==undefined&&raw.id!==null){id=positiveId(raw.id);revision=positiveId(raw.revision);}}catch{throw error(400,'Некорректная версия.');}
+ try{if(raw.id!==undefined&&raw.id!==null){id=positiveSurveyId(raw.id);revision=positiveSurveyId(raw.revision);}}catch{throw error(400,'Некорректная версия.');}
  const existing=id?await prisma.spaceSurvey.findUnique({where:{id}}):null;
  if(id&&!existing)throw error(404,'Опрос не найден.');
- if(existing&&!manageable(actor,existing))throw error(404,'Опрос не найден.');
+ const shared=!!existing&&!manageable(actor,existing)&&action==='save'&&await canEditSurveyTemplate(actor,existing);
+ if(existing&&!manageable(actor,existing)&&!shared)throw error(404,'Опрос не найден.');
  if(existing&&existing.revision!==revision)throw error(409,'Опрос изменился. Обновите страницу.');
  if(action==='close'){
   if(!existing||existing.state!=='PUBLISHED'||surveyPhase(existing)==='CLOSED')throw error(409,'Опрос не запущен или завершён.');
@@ -30,7 +31,9 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
  if(existing&&!['DRAFT','TEMPLATE'].includes(existing.state))throw error(409,'Опубликованные вопросы и аудитория неизменяемы. Создайте копию.');
  let d:SurveyDraft;let start:Date|null=null,end:Date|null=null;
  try{d=parseDraft(raw.draft);start=d.startAt?new Date(d.startAt):null;end=d.endAt?new Date(d.endAt):null;if(action==='launch'){const times=validateLaunch(d);start=times.start;end=times.end;}}catch(e){throw error(400,e instanceof Error?e.message:'Некорректный опрос.');}
- if(!actor.isSystemAdmin&&(d.notifyLaunch||d.notifyReminder||d.notifyResults))throw error(403,'Автоматические почтовые рассылки требуют прав системного администратора.');
+ // Editors may change only questionnaire content, never the owner's audience or mailing settings.
+ if(shared&&existing){const original=draftOf(existing);d={...original,title:d.title,description:d.description,questions:d.questions};start=existing.startAt;end=existing.endAt;}
+ if(!shared&&!actor.isSystemAdmin&&(d.notifyLaunch||d.notifyReminder||d.notifyResults))throw error(403,'Автоматические почтовые рассылки требуют прав системного администратора.');
  if(action==='launch'&&raw.confirm!==true)throw error(400,'Подтвердите запуск.');
  if(action==='launch'&&existing?.state==='TEMPLATE')throw error(400,'Создайте черновик из шаблона.');
  const members=action==='launch'?await audienceSnapshot(event,d):[];
@@ -39,6 +42,13 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
  // Freeze questions and audience before the first response. Optimistic revision guards multiple editors.
  const definition={...d,startAt:start?.toISOString()??null,endAt:end?.toISOString()??null} as unknown as Prisma.InputJsonValue;
  try{return await prisma.$transaction(async tx=>{
+  if(shared&&existing){
+   // Grant changes and edits serialize on the parent row. Re-read permission inside the write transaction.
+   await tx.$queryRaw`SELECT id FROM space_surveys WHERE id=${existing.id} FOR UPDATE`;
+   const current=await tx.spaceSurvey.findUnique({where:{id:existing.id}});
+   if(!current||!await canEditSurveyTemplate(actor,current,tx))throw error(404,'Доступ к шаблону отозван.');
+   if(current.revision!==revision)throw error(409,'Шаблон изменился. Обновите страницу.');
+  }
   if(action==='launch'){
    const count=await tx.spaceSurvey.count({where:{ownerId:actor.user.id,launchedAt:{gte:new Date(Date.now()-86400000)}}});
    if(count>=3&&!actor.isSystemAdmin)throw error(429,'Не более трёх запусков опросов в сутки.');
@@ -52,7 +62,7 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
    const schedule=[...(d.notifyLaunch?[{kind:'INVITE',availableAt:start}]:[]),...(d.notifyReminder?[{kind:'REMINDER',availableAt:new Date(start.getTime()+Math.floor((end.getTime()-start.getTime())/2))}]:[]),...(d.notifyResults?[{kind:'RESULT',availableAt:end}]:[])];
    if(schedule.length)await tx.spaceSurveyMail.createMany({data:members.flatMap(userId=>schedule.map(item=>({surveyId,userId,...item})))});
   }
-  await auditSurvey(tx,actor,surveyId,action==='launch'?'LAUNCH':action==='template'?'TEMPLATE':existing?'UPDATE':'CREATE',{title:d.title,state,audience:d.audience,audienceCount:members.length,departmentIds:d.departmentIds,groupIds:d.groupIds});
-  const row=await tx.spaceSurvey.findUniqueOrThrow({where:{id:surveyId}});return {...cardOf(row,actor),draft:draftOf(row),revision:row.revision};
+  await auditSurvey(tx,actor,surveyId,shared?'TEMPLATE_EDIT':action==='launch'?'LAUNCH':action==='template'?'TEMPLATE':existing?'UPDATE':'CREATE',{title:d.title,state,audience:d.audience,audienceCount:members.length,departmentIds:d.departmentIds,groupIds:d.groupIds});
+  const row=await tx.spaceSurvey.findUniqueOrThrow({where:{id:surveyId}});return {...cardOf(row,actor),canEditTemplate:shared,draft:draftOf(row),revision:row.revision};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:30000});}catch(e){if((e as {code?:string})?.code==='P2034')throw error(409,'Конкурирующее изменение. Обновите данные.');throw e;}
 }));

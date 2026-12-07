@@ -17,6 +17,11 @@ export type SurveyActor=Awaited<ReturnType<typeof surveyActor>>;
 export const requireSurveyWrite=(event:H3Event)=>{if(getHeader(event,'x-space-survey')!=='1')throw error(403,'Недопустимый запрос.');};
 export const employeeWhere={authType:'DOMAIN',status:{in:['ACTIVE','PENDING_ACTIVATION']},deletedAt:null} satisfies Prisma.UserWhereInput;
 export const manageable=(actor:SurveyActor,row:{ownerId:number|null})=>actor.user.id===row.ownerId;
+/** Collaboration never grants ownership or access to a published run. */
+export async function canEditSurveyTemplate(actor:SurveyActor,row:{id:number;ownerId:number|null;state:string},db:Prisma.TransactionClient=prisma):Promise<boolean>{
+ if(row.state!=='TEMPLATE'||row.ownerId===null||manageable(actor,row))return false;
+ return !!await db.spaceSurveyTemplateEditor.findUnique({where:{surveyId_userId:{surveyId:row.id,userId:actor.user.id}},select:{userId:true}});
+}
 export function surveyPhase(row:{state:string;startAt:Date|null;endAt:Date|null},now=new Date()):string{
  if(row.state!=='PUBLISHED')return row.state;
  if(row.endAt&&row.endAt<=now)return 'CLOSED';
@@ -58,7 +63,7 @@ export async function audienceSnapshot(event:H3Event,d:SurveyDraft):Promise<numb
  if(rows.length>5000)throw error(400,'Аудитория больше 5000 сотрудников. Разделите опрос на несколько запусков.');
  return rows.map(r=>r.id);
 }
-const auditLabels:Record<string,string>={CREATE:'Создание опроса',UPDATE:'Изменение опроса',TEMPLATE:'Сохранение шаблона',LAUNCH:'Запуск опроса',CLOSE:'Завершение опроса',LIST:'Открытие списка опросов',VIEW:'Открытие опроса',SUBMIT:'Приём ответа',RECEIPT:'Просмотр личных ответов',REPORT:'Просмотр отчёта',EXPORT:'Экспорт отчёта',LINK:'Запрос ссылки на опрос',PREVIEW:'Предпросмотр сохранённого опроса',MAIL:'Обработка почтового уведомления'};
+const auditLabels:Record<string,string>={CREATE:'Создание опроса',UPDATE:'Изменение опроса',TEMPLATE:'Сохранение шаблона',LAUNCH:'Запуск опроса',CLOSE:'Завершение опроса',LIST:'Открытие списка опросов',VIEW:'Открытие опроса',SUBMIT:'Приём ответа',RECEIPT:'Просмотр личных ответов',REPORT:'Просмотр отчёта',EXPORT:'Экспорт отчёта',LINK:'Запрос ссылки на опрос',PREVIEW:'Предпросмотр сохранённого опроса',MAIL:'Обработка почтового уведомления',TEMPLATE_SHARE:'Изменение доступа к шаблону',TEMPLATE_EDIT:'Редактирование общего шаблона',TEMPLATE_OPEN:'Открытие общего шаблона',TEMPLATE_ACCESS:'Просмотр редакторов шаблона'};
 /** Never put submitted answers, comments, receipts or respondent identifiers into survey audit entries. */
 export async function auditSurvey(tx:Prisma.TransactionClient,actor:SurveyActor|null,id:number|null,action:string,meta:Prisma.InputJsonObject,method='POST',route='/api/surveys'){
  await tx.auditLog.create({data:{entityType:'SpaceSurvey',entityId:id,category:'SYSTEM',result:'SUCCESS',resourceKey:'surveys',action,actorUserId:actor?.user.id??null,actorLogin:actor?.user.login??null,actorAuthType:actor?.user.authType??null,actorEmail:actor?(actor.user.email||actor.user.login||`user:${actor.user.id}`):'Space Surveys',route,method,note:'Space Surveys: '+(auditLabels[action]||action),afterData:meta}});

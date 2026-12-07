@@ -1,9 +1,9 @@
 import { defineEventHandler,getRouterParam,getQuery } from 'h3';
 import { prisma } from '../../../utils/prisma';
 import { surveyEndpoint,surveyActor,error,manageable,draftOf,surveyPhase,auditSurvey } from '../../../services/space-surveys';
-import { aggregateAnswers,positiveId,MIN_REPORT,type Answers,type Comments,type SurveyReport } from '../../../../shared/utils/space-surveys';
+import { aggregateAnswers,positiveSurveyId,MIN_REPORT,type Answers,type Comments,type SurveyReport } from '../../../../shared/utils/space-surveys';
 export default defineEventHandler(surveyEndpoint('REPORT','GET','/api/surveys/:id/report',async event=>{
- const actor=await surveyActor(event);let id:number;try{id=positiveId(getRouterParam(event,'id'));}catch{throw error(400,'Некорректный ID.');}
+ const actor=await surveyActor(event);let id:number;try{id=positiveSurveyId(getRouterParam(event,'id'));}catch{throw error(400,'Некорректный ID.');}
  const row=await prisma.spaceSurvey.findUnique({where:{id}});if(!row)throw error(404,'Опрос не найден.');
  const owner=manageable(actor,row);if(!owner||!['PUBLISHED','CLOSED'].includes(row.state))throw error(404,'Отчёт недоступен.');
  const closed=surveyPhase(row)==='CLOSED',draft=draftOf(row);

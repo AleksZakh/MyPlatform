@@ -2,10 +2,10 @@ import { defineEventHandler,getRouterParam,readBody } from 'h3';
 import { randomUUID } from 'node:crypto';
 import { prisma } from '../../../utils/prisma';
 import { surveyEndpoint,surveyActor,requireSurveyWrite,error,draftOf,surveyPhase,auditSurvey } from '../../../services/space-surveys';
-import { parseAnswers,parseComments,positiveId } from '../../../../shared/utils/space-surveys';
+import { parseAnswers,parseComments,positiveSurveyId } from '../../../../shared/utils/space-surveys';
 export default defineEventHandler(surveyEndpoint('SUBMIT','POST','/api/surveys/:id/answer',async event=>{
  const actor=await surveyActor(event);requireSurveyWrite(event);
- let id:number;try{id=positiveId(getRouterParam(event,'id'));}catch{throw error(400,'Некорректный ID.');}
+ let id:number;try{id=positiveSurveyId(getRouterParam(event,'id'));}catch{throw error(400,'Некорректный ID.');}
  const raw=await readBody(event);
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||JSON.stringify(raw).length>110000||Object.keys(raw).some(k=>k!=='answers'&&k!=='comments'))throw error(400,'Слишком большой ответ.');
  // The reporting row has no user identifier or timestamp. A private receipt lives
