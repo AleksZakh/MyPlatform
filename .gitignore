@@ -6,6 +6,8 @@
 .cache
 .env
 .space-updates
+.space-install-backups
+.space-update-backups
 dist
 
 # Node dependencies
