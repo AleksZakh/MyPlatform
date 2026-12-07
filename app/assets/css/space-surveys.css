@@ -21,3 +21,14 @@ html[data-space-contrast="high"] .sv-workspace{--sv-bg:#f0f0f0;--sv-panel:#fff;-
 
 /* SPACE_SURVEYS_V3 — template sharing. */
 .sv-template-share{max-height:100%;min-height:0}.sv-share-body{padding:12px;display:grid;gap:10px;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;min-height:0}.sv-share-body .sv-search{flex:1;width:auto;min-width:120px}.sv-share-results,.sv-share-selected{display:grid;gap:6px;border:1px solid var(--sv-line);border-radius:6px;padding:8px;max-height:15rem;overflow:auto;scrollbar-width:thin}.sv-share-person{padding:5px;display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}.sv-share-person span{flex:1;min-width:0}.sv-share-person strong,.sv-share-person small{display:block}.sv-share-person small{color:var(--sv-muted);font-size:.73rem}.sv-share-editor{border-top:1px solid var(--sv-line)}.sv-share-editor .sv-icon{flex:none}.sv-template-share .sv-editor-actions{position:static}.sv-right:has(.sv-template-share){grid-template-rows:minmax(0,1fr)}
+
+/* SPACE_SURVEYS_V4 — independent runs and Moscow calendar controls. */
+.sv-template-prepare{min-height:0;align-self:start;max-height:100%;overflow:auto;scrollbar-width:thin;}
+.sv-prepare-body{display:grid;gap:10px;padding:12px;overflow-wrap:anywhere;}
+.sv-right:has(.sv-template-prepare){grid-template-rows:auto;}
+.sv-start-now{align-self:flex-start;font-size:.75rem;}
+.sv-manual-dates{font-size:.76rem;color:var(--sv-muted);}
+.sv-manual-dates summary{cursor:pointer;}
+.sv-manual-dates .sv-field{margin-top:6px;color:var(--sv-text);}
+.sv-workspace input[type=datetime-local]{min-width:0;width:100%;font-variant-numeric:tabular-nums;color-scheme:light;}
+html:is(.dark,.dark-mode):not([data-space-contrast="high"]) .sv-workspace input[type=datetime-local]{color-scheme:dark;}

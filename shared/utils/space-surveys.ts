@@ -90,6 +90,17 @@ export function aggregateAnswers(questions:Question[],rows:Answers[],commentRows
 }
 export function moscowInput(iso:string|null){if(!iso)return '';const d=new Date(Date.parse(iso)+3*3600000).toISOString();return `${d.slice(8,10)}.${d.slice(5,7)}.${d.slice(0,4)} ${d.slice(11,16)}`;}
 export function parseMoscowInput(v:string):string|null{if(!v.trim())return null;const m=/^(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2})$/.exec(v.trim());if(!m)return fail('Дата: дд.мм.гггг чч:мм (МСК).');const iso=new Date(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00+03:00`);if(!Number.isFinite(+iso)||moscowInput(iso.toISOString())!==v.trim())return fail('Некорректная дата.');return iso.toISOString();}
+/** Convert Moscow wall-clock text to/from native datetime-local, without the browser timezone. */
+export function surveyMoscowPickerValue(value:string):string {
+ try{const iso=parseMoscowInput(value);return iso?new Date(Date.parse(iso)+3*3600000).toISOString().slice(0,16):'';}catch{return '';}
+}
+export function surveyMoscowPickerText(value:string):string {
+ if(!value)return '';
+ const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+ if(!m)return fail('Некорректная дата календаря.');
+ const text=`${m[3]}.${m[2]}.${m[1]} ${m[4]}:${m[5]}`;
+ parseMoscowInput(text);return text;
+}
 export const blankDraft=():SurveyDraft=>({title:'Новый опрос',description:'',questions:[],audience:'ALL',departmentIds:[],groupIds:[],startAt:null,endAt:null,notifyLaunch:false,notifyReminder:false,notifyResults:false});
 const services=['Телефонный справочник и сотрудники','Документы, приказы и регламенты','Заявки и техническая поддержка','База знаний и библиотека','Календарь и планирование','Отчёты, реестры и рабочие данные','Согласования и поручения','Корпоративные новости','Обмен сообщениями и файлами','Другие сервисы'];
 const q=(id:string,title:string,type:QuestionType,options:string[]=[],required=true,condition:Question['condition']=null):Question=>({id,title,type,options,required,condition,allowComment:true});

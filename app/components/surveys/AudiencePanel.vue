@@ -1,9 +1,17 @@
 <script setup lang="ts">
-import type { SurveyDraft } from '~~/shared/utils/space-surveys';
+import { surveyMoscowPickerValue,surveyMoscowPickerText,type SurveyDraft } from '~~/shared/utils/space-surveys';
 const props=defineProps<{draft:SurveyDraft;departments:{id:number;name:string}[];groups:{id:number;name:string}[];canNotify:boolean;readonly:boolean;audienceCount?:number}>();
 const start=defineModel<string>('start',{required:true});
 const end=defineModel<string>('end',{required:true});
 const search=ref('');
+const dateError=ref('');
+function setCalendar(which:'start'|'end',event:Event){
+ if(props.readonly)return;
+ const input=event.target as HTMLInputElement;
+ try{if(input.validity.badInput||!input.validity.valid)throw Error('Invalid calendar value');const text=surveyMoscowPickerText(input.value);if(which==='start')start.value=text;else end.value=text;dateError.value='';}
+ catch{dateError.value='Некорректная дата. Введите её вручную.';input.value=surveyMoscowPickerValue(which==='start'?start.value:end.value);}
+}
+watch([start,end],()=>{dateError.value='';});
 const choices=[{key:'ALL',label:'Все сотрудники'},{key:'USERS',label:'Пользователи Space'},{key:'NON_USERS',label:'Пока не пользуются Space'},{key:'DEPARTMENT',label:'Отделы'},{key:'SPACE_GROUP',label:'Группы Space'}] as const;
 const selected=computed(()=>props.draft.audience==='DEPARTMENT'?props.draft.departmentIds:props.draft.groupIds);
 const catalog=computed(()=>props.draft.audience==='DEPARTMENT'?props.departments:props.groups);
@@ -25,9 +33,15 @@ function toggle(id:number,checked:boolean){const items=selected.value;if(checked
         <p class="sv-small sv-muted">{{readonly?`Аудитория запуска: ${audienceCount||0} чел.`:'Состав фиксируется при запуске. Только сотрудники с доменной учётной записью в Space.'}}</p>
       </fieldset>
       <fieldset :disabled="readonly" class="sv-fields"><legend>Параметры запуска</legend>
-        <label class="sv-field">Дата начала (МСК)<input v-model="start" placeholder="дд.мм.гггг чч:мм" maxlength="16"/></label>
-        <label class="sv-field">Дата окончания (МСК)<input v-model="end" placeholder="дд.мм.гггг чч:мм" maxlength="16"/></label>
-        <small class="sv-muted">Пустое начало — запуск сразу.</small>
+        <label class="sv-field">Дата начала (МСК)<input type="datetime-local" step="60" :value="surveyMoscowPickerValue(start)" @change="setCalendar('start',$event)"/><small>{{start||'Сразу после запуска'}}</small></label>
+        <button v-if="start&&!readonly" class="sv-button sv-start-now" type="button" @click="start=''"><Icon name="lucide:clock"/> Начать сразу</button>
+        <label class="sv-field"><span>Дата окончания (МСК) <span class="sv-required">*</span></span><input type="datetime-local" step="60" :value="surveyMoscowPickerValue(end)" @change="setCalendar('end',$event)"/><small>{{end||'Укажите окончание опроса'}}</small></label>
+        <details v-if="!readonly" class="sv-manual-dates"><summary>Ввести даты вручную</summary>
+          <label class="sv-field">Начало (МСК)<input v-model="start" placeholder="дд.мм.гггг чч:мм" maxlength="16"/></label>
+          <label class="sv-field">Окончание (МСК)<input v-model="end" placeholder="дд.мм.гггг чч:мм" maxlength="16"/></label>
+        </details>
+        <small v-if="dateError" class="sv-error" role="alert">{{dateError}}</small>
+        <small class="sv-muted">Срок от 1 часа до 180 дней. Все даты — московское время, независимо от часового пояса устройства.</small>
         <label class="sv-check"><input v-model="draft.notifyLaunch" type="checkbox" :disabled="!canNotify"/>Уведомить о запуске опроса</label>
         <label class="sv-check"><input v-model="draft.notifyReminder" type="checkbox" :disabled="!canNotify"/>Напомнить о прохождении</label>
         <label class="sv-check"><input v-model="draft.notifyResults" type="checkbox" :disabled="!canNotify"/>Уведомить о завершении (личные ответы)</label>
