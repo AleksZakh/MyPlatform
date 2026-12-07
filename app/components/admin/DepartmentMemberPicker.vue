@@ -2,13 +2,14 @@
 import { toRef } from 'vue'
 import type { StructureMember } from '~~/shared/types/structure-member'
 import { useDepartmentMemberPicker, memberKey } from '~/composables/useDepartmentMemberPicker'
-const props = defineProps<{ members: StructureMember[]; busy: boolean; progress: string }>()
+import { formatStructureMemberName } from '~/utils/format-structure-member-name'
+const props = defineProps<{ members: StructureMember[]; busy: boolean; progress: string; compact?: boolean }>()
 const emit = defineEmits<{ add: [items: StructureMember[]] }>()
 const { rows, selected, department, departmentSearch, search, loading, error, warning, visibleDepartments,
   departmentRows, visibleRows, included, checked, state, toggle, chosen, load } = useDepartmentMemberPicker(toRef(props, 'members'), toRef(props, 'busy'))
 </script>
 <template>
-  <div class="member-picker">
+  <div class="member-picker" :class="{ 'member-picker--compact': compact }">
     <div class="picker-bar"><strong>Подбор сотрудников</strong><span>В каталоге: {{ rows.length }}</span><button :disabled="busy || loading" @click="load">Обновить список</button></div>
     <p>Отметьте сотрудников или весь отдел. Выбор отдела добавляет его текущих сотрудников; будущие сотрудники автоматически не включаются.</p>
     <p v-if="loading" role="status">Загрузка сотрудников…</p><p v-if="error" role="alert">{{ error }}</p><p v-if="warning" role="status">{{ warning }}</p>
@@ -19,9 +20,9 @@ const { rows, selected, department, departmentSearch, search, loading, error, wa
           <button :disabled="busy" :aria-pressed="department === d" @click="department = d">{{ d }} <small>{{ departmentRows(d).length }}</small></button>
         </div><p v-if="!visibleDepartments.length && !loading">Отделы не найдены.</p></div>
       </section>
-      <section aria-label="Сотрудники отдела"><label>Сотрудники — {{ department || 'выберите отдел' }}<input v-model="search" placeholder="Фамилия или логин в выбранном отделе" :disabled="busy" /></label>
-        <div class="employee-list"><table><thead><tr><th><input type="checkbox" aria-label="Выбрать всех найденных сотрудников отдела" :checked="state(visibleRows).all" :indeterminate="state(visibleRows).some" :disabled="busy || loading || !visibleRows.length" @change="toggle(visibleRows, ($event.target as HTMLInputElement).checked)" /></th><th>Сотрудник / логин</th><th>Состояние</th></tr></thead><tbody>
-          <tr v-for="m in visibleRows" :key="memberKey(m)"><td><input type="checkbox" :aria-label="`Выбрать ${m.name}`" :checked="checked(m)" :disabled="busy || loading || included(m)" @change="toggle([m], ($event.target as HTMLInputElement).checked)" /></td><td>{{ m.name }}<small>{{ m.detail }}</small></td><td>{{ included(m) ? 'Уже в составе' : m.cachedOnly ? 'Только кэш AD' : m.status === 'ACTIVE' ? 'Активен' : 'Вход не разрешён' }}</td></tr>
+      <section aria-label="Сотрудники отдела"><label><span :title="`Сотрудники — ${department || 'выберите отдел'}`">Сотрудники — {{ department || 'выберите отдел' }}</span><input v-model="search" placeholder="Фамилия или логин в выбранном отделе" :disabled="busy" /></label>
+        <div class="employee-list"><table><colgroup v-if="compact"><col class="picker-checkbox-col" /><col /><col class="picker-state-col" /></colgroup><thead><tr><th><input type="checkbox" aria-label="Выбрать всех найденных сотрудников отдела" :checked="state(visibleRows).all" :indeterminate="state(visibleRows).some" :disabled="busy || loading || !visibleRows.length" @change="toggle(visibleRows, ($event.target as HTMLInputElement).checked)" /></th><th>{{ compact ? 'Сотрудник' : 'Сотрудник / логин' }}</th><th>Состояние</th></tr></thead><tbody>
+          <tr v-for="m in visibleRows" :key="memberKey(m)"><td><input type="checkbox" :aria-label="`Выбрать ${m.name}`" :checked="checked(m)" :disabled="busy || loading || included(m)" @change="toggle([m], ($event.target as HTMLInputElement).checked)" /></td><td :title="compact ? [m.name, m.detail].filter(Boolean).join(' · ') : undefined">{{ compact ? formatStructureMemberName(m.name) : m.name }}<small v-if="!compact">{{ m.detail }}</small></td><td :title="compact ? (included(m) ? 'Уже в составе' : m.cachedOnly ? 'Только кэш AD' : m.status === 'ACTIVE' ? 'Активен' : 'Вход не разрешён') : undefined">{{ included(m) ? 'Уже в составе' : m.cachedOnly ? 'Только кэш AD' : m.status === 'ACTIVE' ? 'Активен' : 'Вход не разрешён' }}</td></tr>
         </tbody></table><p v-if="!visibleRows.length && !loading">Сотрудники не найдены.</p></div>
       </section>
     </div>
@@ -39,4 +40,71 @@ label { display:flex; flex-direction:column; gap:6px; margin:8px 0; } input:not(
 button { font:inherit; padding:6px 9px; border:1px solid var(--space-line, #bdcada); border-radius:5px; color:var(--space-accent, #25486d); background:var(--space-panel, white); cursor:pointer; }button:disabled { opacity:.5; cursor:default; }.primary { background:#2563b8; color:white; }
 table { width:100%; border-collapse:collapse; text-align:left; }th,td { padding:7px; border-bottom:1px solid var(--space-line, #e4eaf1); }thead { position:sticky; top:0; background:var(--space-bg, #f3f6fb); }small { display:block; color:var(--space-muted, #64748b); font-size:12px; overflow-wrap:anywhere; }
 @media(max-width:650px) { .picker-columns { grid-template-columns:1fr; }.department-list { height:170px; }.employee-list { height:280px; } }
+
+/* Opt-in: only the Groups workspace changes; other picker consumers stay intact. */
+.member-picker--compact {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--space-text, #172b4d);
+}
+.member-picker--compact > :not(.picker-columns) { flex-shrink: 0; }
+.member-picker--compact > p { margin: 0; }
+.member-picker--compact > .picker-bar { gap: 5px 8px; }
+.member-picker--compact > .picker-bar > strong { display: none; }
+.member-picker--compact .picker-bar button { padding: 5px 8px; }
+.member-picker--compact .picker-columns {
+  flex: 1 1 0;
+  min-height: 120px;
+  grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 8px;
+}
+.member-picker--compact .picker-columns > section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.member-picker--compact label { flex: 0 0 auto; min-width: 0; margin: 0 0 5px; gap: 4px; }
+.member-picker--compact label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.member-picker--compact input:not([type=checkbox]) {
+  box-sizing: border-box;
+  padding: 5px 6px;
+  background: var(--space-panel, #fff);
+  color: var(--space-text, #172b4d);
+}
+.member-picker--compact .department-list,
+.member-picker--compact .employee-list { flex: 1 1 0; height: auto; min-height: 0; width: 100%; }
+.member-picker--compact .department-row { gap: 5px; padding: 3px 5px; }
+.member-picker--compact .department-row button { min-width: 0; padding: 4px 2px; }
+.member-picker--compact .employee-list table { table-layout: fixed; }
+.member-picker--compact .picker-checkbox-col { width: 28px; }
+.member-picker--compact .picker-state-col { width: 40%; }
+.member-picker--compact .employee-list :is(th, td) {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 2px 6px;
+  line-height: 1.25;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.member-picker--compact .employee-list :is(th, td):first-child { text-align: center; padding-inline: 3px; }
+.member-picker--compact .employee-list input[type=checkbox] { vertical-align: middle; margin: 0; }
+.member-picker--compact .employee-list thead { z-index: 1; }
+.member-picker--compact .employee-list thead th { background: var(--space-bg, #f3f6fb); }
+@container group-picker (max-width: 450px) {
+  .member-picker--compact .picker-columns {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(105px, .8fr) minmax(110px, 1.2fr);
+    min-height: 230px;
+  }
+}
 </style>

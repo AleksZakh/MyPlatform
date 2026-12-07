@@ -3,6 +3,7 @@ import AccessStructureNav from '~/components/admin/AccessStructureNav.vue'
 import { computed } from 'vue'
 import DepartmentMemberPicker from '~/components/admin/DepartmentMemberPicker.vue'
 import { useStructureAdmin } from '~/composables/useStructureAdmin'
+import { formatStructureMemberName } from '~/utils/format-structure-member-name'
 
 useSeoMeta({ title: 'Space — отделы и внутренние группы' })
 
@@ -54,7 +55,7 @@ const {
 </script>
 
 <template>
-  <div class="structure-wrapper">
+  <div class="structure-wrapper" :class="{ 'structure-wrapper--groups': tab === 'groups' }">
     <AccessStructureNav />
 
     <div class="structure-page">
@@ -189,6 +190,26 @@ const {
             <p v-if="groupsMore" class="footer-note">Уточните поиск: показаны первые 50 групп.</p>
           </aside>
 
+          <div v-if="hasGroup" class="workspace-card picker-panel-card">
+            <div class="card-header sticky-head">
+              <div>
+                <h2>Подбор сотрудников</h2>
+                <p>Подберите новых участников группы из каталога Space и кэша AD.</p>
+              </div>
+            </div>
+
+            <div class="picker-host">
+              <DepartmentMemberPicker
+                :key="`${groupId ?? 'new'}:${groupDraftVersion}`"
+                :members="members"
+                :busy="busy"
+                :progress="batchProgress"
+                compact
+                @add="addMany"
+              />
+            </div>
+          </div>
+
           <div v-if="hasGroup" class="workspace-card group-editor-card">
             <div class="card-header sticky-head">
               <div>
@@ -224,7 +245,8 @@ const {
               </div>
 
               <div class="table-scroll thin-scrollbar">
-                <table aria-label="Состав группы">
+                <table class="group-members-table" aria-label="Состав группы">
+                  <colgroup><col /><col class="member-state-col" /><col class="member-actions-col" /></colgroup>
                   <thead>
                     <tr>
                       <th>Сотрудник</th>
@@ -234,26 +256,38 @@ const {
                   </thead>
                   <tbody>
                     <tr v-for="m in members" :key="m.id">
-                      <td>
-                        {{ m.name }}
-                        <small>{{ m.detail }}</small>
+                      <td :title="[m.name, m.detail].filter(Boolean).join(' · ')">
+                        {{ formatStructureMemberName(m.name) }}
                       </td>
-                      <td>{{ m.status === 'ACTIVE' ? 'Активен в Space' : m.status === 'BLOCKED' ? 'Заблокирован' : 'Вход не разрешён' }}</td>
+                      <td :title="m.status === 'ACTIVE' ? 'Активен в Space' : m.status === 'BLOCKED' ? 'Заблокирован' : 'Вход не разрешён'">{{ m.status === 'ACTIVE' ? 'Активен в Space' : m.status === 'BLOCKED' ? 'Заблокирован' : 'Вход не разрешён' }}</td>
                       <td class="actions-cell">
-                        <button
-                          v-if="m.authType === 'DOMAIN' && ['PENDING_ACTIVATION', 'DISABLED'].includes(m.status || '')"
-                          :disabled="busy || dirty || !groupId"
-                          @click="activate(m)"
-                        >
-                          Активировать
-                        </button>
-                        <button
-                          :disabled="busy"
-                          :aria-label="`Удалить ${m.name}`"
-                          @click="members = members.filter(x => x.id !== m.id)"
-                        >
-                          Удалить
-                        </button>
+                        <div class="member-actions">
+                          <button
+                            v-if="m.authType === 'DOMAIN' && ['PENDING_ACTIVATION', 'DISABLED'].includes(m.status || '')"
+                            class="member-action member-action--activate"
+                            :disabled="busy || dirty || !groupId"
+                            :aria-label="`Активировать ${m.name}`"
+                            :title="`Активировать ${m.name}`"
+                            @click="activate(m)"
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                              <circle cx="9" cy="7" r="4" />
+                              <path d="m16 11 2 2 4-4" />
+                            </svg>
+                          </button>
+                          <button
+                            class="member-action member-action--remove"
+                            :disabled="busy"
+                            :aria-label="`Удалить ${m.name} из группы`"
+                            :title="`Удалить ${m.name} из группы`"
+                            @click="members = members.filter(x => x.id !== m.id)"
+                          >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                              <path d="M3 6h18M19 6l-1 14H6L5 6M9 6V3h6v3M10 10v6M14 10v6" />
+                            </svg>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                     <tr v-if="!members.length">
@@ -301,25 +335,6 @@ const {
                 <p v-if="candidateWarning" class="footer-note">{{ candidateWarning }}</p>
                 <p v-if="memberKind === 'domainGroup' && membersMore" class="footer-note">Уточните поиск: показаны первые 50 результатов.</p>
               </details>
-            </div>
-          </div>
-
-          <div v-if="hasGroup" class="workspace-card picker-panel-card">
-            <div class="card-header sticky-head">
-              <div>
-                <h2>Подбор сотрудников</h2>
-                <p>Подберите новых участников группы из каталога Space и кэша AD.</p>
-              </div>
-            </div>
-
-            <div class="picker-host">
-              <DepartmentMemberPicker
-                :key="`${groupId ?? 'new'}:${groupDraftVersion}`"
-                :members="members"
-                :busy="busy"
-                :progress="batchProgress"
-                @add="addMany"
-              />
             </div>
           </div>
 
@@ -421,9 +436,11 @@ p {
 }
 
 .groups-section {
-  flex: 1;
+  flex: 1 1 0;
   min-height: 0;
-  padding: 12px;
+  padding: 8px;
+  background: var(--group-divider, #e1e6eb);
+  overflow: hidden;
 }
 
 button,
@@ -504,8 +521,9 @@ select {
   height: 100%;
   min-height: 0;
   display: grid;
-  grid-template-columns: 260px minmax(420px, 1.05fr) minmax(540px, 1.2fr);
-  gap: 12px;
+  grid-template-columns: minmax(180px, .19fr) minmax(0, .46fr) minmax(0, .35fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 10px;
 }
 
 .workspace-card {
@@ -536,6 +554,7 @@ select {
 .group-editor-card,
 .picker-panel-card {
   height: 100%;
+  box-sizing: border-box;
 }
 
 .group-list-card {
@@ -620,11 +639,14 @@ button[aria-pressed=true] small {
 
 .editor-members-block {
   flex: 1;
-  min-height: 0;
+  min-height: 140px;
   border-top: 1px solid var(--space-line, #eef3f8);
 }
 
 .editor-domains-block {
+  flex: 0 0 auto;
+  max-height: max(104px, 34%);
+  overflow: auto;
   border-top: 1px solid var(--space-line, #eef3f8);
 }
 
@@ -708,36 +730,9 @@ button[aria-pressed=true] small {
 .picker-host {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
-  padding: 12px 14px 14px;
-}
-
-.picker-host :deep(.member-picker) {
-  height: 100%;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.picker-host :deep(.picker-columns) {
-  flex: 1;
-  min-height: 0;
-}
-
-.picker-host :deep(section) {
-  min-height: 0;
-}
-
-.picker-host :deep(.department-list),
-.picker-host :deep(.employee-list) {
-  height: auto;
-  min-height: 0;
-  flex: 1;
-}
-
-.picker-host :deep(.employee-list table),
-.picker-host :deep(.department-list) {
-  width: 100%;
+  overflow: auto;
+  padding: 8px;
+  container: group-picker / inline-size;
 }
 
 .empty-state-card {
@@ -803,9 +798,7 @@ thead {
 }
 
 .actions-cell {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  text-align: right;
 }
 
 .thin-scrollbar {
@@ -827,34 +820,9 @@ thead {
   border-radius: 999px;
 }
 
-@media (max-width: 1500px) {
-  .group-workspace {
-    grid-template-columns: 240px minmax(360px, 1fr) minmax(420px, 1.1fr);
-  }
-}
-
 @media (max-width: 1200px) {
   .structure-page {
     overflow: auto;
-  }
-
-  .groups-section {
-    min-height: auto;
-  }
-
-  .group-workspace {
-    height: auto;
-    grid-template-columns: 1fr;
-  }
-
-  .workspace-card {
-    min-height: auto;
-  }
-
-  .table-scroll,
-  .group-list-scroll,
-  .picker-host {
-    max-height: none;
   }
 }
 
@@ -879,5 +847,131 @@ thead {
   .department-meta {
     white-space: normal;
   }
+}
+
+/* The authenticated shell already reserves space for the actual header and footer.
+   Scope the definite-height chain to the Groups tab, even if the route is not
+   registered in usesContainedPage. Other tabs and pages retain their layout. */
+:global(.space-page-frame:has(> .structure-wrapper--groups)) {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+:global(.main-content:has(> .space-page-frame > .structure-wrapper--groups)) {
+  overflow: hidden;
+}
+
+.structure-wrapper--groups {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  --group-divider: color-mix(in srgb, var(--space-panel, #fff) 90%, #000);
+}
+
+:global(html:is(.dark, .dark-mode):not([data-space-contrast="high"]) .structure-wrapper--groups) {
+  --group-divider: color-mix(in srgb, var(--space-panel, #344757) 88%, #fff);
+}
+
+:global(html[data-space-contrast="high"] .structure-wrapper--groups) {
+  --group-divider: #cbd5e1;
+  --space-panel: #fff;
+  --space-line: #475569;
+  --space-text: #111827;
+  --space-muted: #334155;
+  --space-bg: #f1f5f9;
+  --space-selection: #dbeafe;
+  --space-accent: #1e40af;
+  --space-success: #166534;
+  --space-danger: #991b1b;
+}
+
+.structure-wrapper--groups > :first-child { flex: 0 0 auto; }
+.structure-wrapper--groups .structure-page {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  container: groups-page / inline-size;
+}
+.structure-wrapper--groups .structure-page > :not(.groups-section) { flex-shrink: 0; }
+.structure-wrapper--groups :is(.error, .notice) { max-height: 112px; overflow: auto; }
+.structure-wrapper--groups .notice { color: var(--space-success, #176047); }
+
+.group-workspace .card-header { flex-wrap: wrap; }
+.group-workspace .card-header > div { min-width: 0; }
+.group-workspace .card-header,
+.group-list-card > .compact-label,
+.group-list-card > .footer-note,
+.group-editor-card > .group-form-compact,
+.group-editor-card > .helper-text { flex-shrink: 0; }
+.group-editor-card { overflow: auto; }
+.group-workspace .card-header { padding: 8px 10px; gap: 6px; }
+.group-workspace .card-header button { padding: 5px 8px; }
+.group-workspace .card-header h2 { font-size: 16px; }
+.group-form-compact { padding: 8px 10px 6px; gap: 8px; }
+.group-form-compact input:not([type=checkbox]) { padding: 6px 8px; }
+.group-workspace .editor-block { padding: 8px 10px; gap: 6px; }
+.editor-domains-block .helper-text, .editor-members-block .footer-note { padding: 0; }
+.search-inline { min-width: min(100%, 240px); }
+.group-workspace .subheader-row { gap: 4px 8px; }
+.group-workspace .subheader-row > a { overflow-wrap: anywhere; }
+.empty-state-card { grid-column: 2 / -1; }
+
+.group-members-table { table-layout: fixed; }
+.member-state-col { width: 37%; }
+.member-actions-col { width: 84px; }
+.group-members-table :is(th, td) {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 2px 6px;
+  line-height: 1.25;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  overflow-wrap: normal;
+}
+.group-members-table thead th { background: var(--space-bg, #f3f6fb); }
+.group-members-table th:last-child { text-align: right; }
+.group-members-table .actions-cell { overflow: visible; }
+.member-actions { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+.member-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 4px;
+  background: transparent;
+  box-sizing: border-box;
+}
+.member-action svg { display: block; width: 16px; height: 16px; flex: none; }
+.member-action--activate { color: var(--space-success, #166534); }
+.member-action--remove { color: var(--space-danger, #b42318); }
+.member-action:hover:not(:disabled) { background: var(--space-selection, #eaf2ff); }
+.member-action:focus-visible { outline: 2px solid currentColor; outline-offset: 0; }
+
+/* Respond to workspace width, not just the window (sidebar may be expanded).
+   Narrow windows stack cards inside the Groups section; large tables stay bounded. */
+@container groups-page (max-width: 1120px) {
+  .groups-section { overflow: auto; }
+  .group-workspace { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .workspace-card { height: auto; }
+  .group-list-card { max-height: 260px; }
+  .group-editor-card { overflow: visible; }
+  .editor-members-block { flex: 0 0 auto; min-height: 0; }
+  .table-scroll { flex: 0 0 auto; max-height: 45dvh; }
+  .editor-domains-block { max-height: 36dvh; }
+  .picker-host { flex: 0 0 auto; height: clamp(390px, 57dvh, 620px); }
+  .empty-state-card { grid-column: auto; }
+}
+
+/* Compact mode retains all controls even on unusually short displays. */
+@media (max-height: 700px) {
+  .structure-wrapper--groups .structure-page { overflow: auto; }
+  .groups-section { flex-basis: 320px; flex-shrink: 0; }
 }
 </style>
