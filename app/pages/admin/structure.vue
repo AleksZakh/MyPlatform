@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AccessStructureNav from '~/components/admin/AccessStructureNav.vue'
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DepartmentMemberPicker from '~/components/admin/DepartmentMemberPicker.vue'
 import { useStructureAdmin } from '~/composables/useStructureAdmin'
 import { formatStructureMemberName } from '~/utils/format-structure-member-name'
@@ -13,6 +13,49 @@ const router = useRouter()
 const tab = computed<'departments' | 'groups'>({
   get: () => (route.query.tab === 'groups' ? 'groups' : 'departments'),
   set: value => { void router.replace({ query: { ...route.query, tab: value } }) },
+})
+
+// Use the actual workspace between the global header and footer. A percentage
+// height can collapse when the Nuxt page frame has only a minimum height.
+// Until the real height is available, the CSS keeps the page in normal flow.
+const structureRoot = ref<HTMLElement | null>(null)
+const groupsHeight = ref<number | null>(null)
+let workspace: HTMLElement | null = null
+let workspaceObserver: ResizeObserver | undefined
+
+function measureGroupsHeight() {
+  const root = structureRoot.value
+  if (!root || !workspace || tab.value !== 'groups') return
+  const mainBox = workspace.getBoundingClientRect()
+  const rootBox = root.getBoundingClientRect()
+  const top = Math.max(0, rootBox.top - mainBox.top + workspace.scrollTop - workspace.clientTop)
+  const bottomPadding = Number.parseFloat(window.getComputedStyle(workspace).paddingBottom) || 0
+  const available = Math.floor(workspace.clientHeight - top - bottomPadding)
+  groupsHeight.value = available > 0 ? available : null
+}
+
+onMounted(() => {
+  workspace = structureRoot.value?.closest<HTMLElement>('.main-content') ?? null
+  if (workspace && typeof ResizeObserver !== 'undefined') {
+    workspaceObserver = new ResizeObserver(measureGroupsHeight)
+    workspaceObserver.observe(workspace)
+  }
+  window.addEventListener('resize', measureGroupsHeight)
+  measureGroupsHeight()
+})
+
+watch(tab, value => {
+  if (value === 'groups') {
+    if (workspace) workspace.scrollTop = 0
+    measureGroupsHeight()
+  } else {
+    groupsHeight.value = null
+  }
+}, { flush: 'post' })
+
+onBeforeUnmount(() => {
+  workspaceObserver?.disconnect()
+  window.removeEventListener('resize', measureGroupsHeight)
 })
 
 const {
@@ -55,7 +98,15 @@ const {
 </script>
 
 <template>
-  <div class="structure-wrapper" :class="{ 'structure-wrapper--groups': tab === 'groups' }">
+  <div
+    ref="structureRoot"
+    class="structure-wrapper"
+    :class="{
+      'structure-wrapper--groups': tab === 'groups',
+      'structure-wrapper--bounded': tab === 'groups' && groupsHeight !== null,
+    }"
+    :style="tab === 'groups' && groupsHeight !== null ? { '--space-groups-height': `${groupsHeight}px` } : undefined"
+  >
     <AccessStructureNav />
 
     <div class="structure-page">
@@ -849,25 +900,21 @@ thead {
   }
 }
 
-/* The authenticated shell already reserves space for the actual header and footer.
-   Scope the definite-height chain to the Groups tab, even if the route is not
-   registered in usesContainedPage. Other tabs and pages retain their layout. */
-:global(.space-page-frame:has(> .structure-wrapper--groups)) {
-  height: 100%;
-  min-height: 0;
-  overflow: hidden;
-}
-
-:global(.main-content:has(> .space-page-frame > .structure-wrapper--groups)) {
-  overflow: hidden;
-}
-
+/* A missing/indefinite parent height must never collapse the page. The default
+   Groups layout is visible in normal flow (SSR, slow hydration, no observer).
+   The measured variant below is independent of intermediary Nuxt wrappers. */
 .structure-wrapper--groups {
-  height: 100%;
+  box-sizing: border-box;
+  height: auto;
   min-height: 0;
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   --group-divider: color-mix(in srgb, var(--space-panel, #fff) 90%, #000);
+}
+
+.structure-wrapper--groups.structure-wrapper--bounded {
+  height: var(--space-groups-height);
+  overflow: auto;
 }
 
 :global(html:is(.dark, .dark-mode):not([data-space-contrast="high"]) .structure-wrapper--groups) {
@@ -889,12 +936,30 @@ thead {
 
 .structure-wrapper--groups > :first-child { flex: 0 0 auto; }
 .structure-wrapper--groups .structure-page {
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
   container: groups-page / inline-size;
 }
 .structure-wrapper--groups .structure-page > :not(.groups-section) { flex-shrink: 0; }
+.structure-wrapper--groups .groups-section { flex: 1 0 auto; }
+.structure-wrapper--groups .group-workspace { height: auto; grid-template-rows: auto; }
+.structure-wrapper--groups .workspace-card { height: auto; }
+.structure-wrapper--groups .group-list-scroll { max-height: 55dvh; }
+.structure-wrapper--groups .table-scroll { max-height: 55dvh; }
+.structure-wrapper--groups .picker-host { flex: 0 0 auto; height: clamp(360px, 55dvh, 620px); }
+
+.structure-wrapper--bounded .structure-page {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow: auto;
+}
+.structure-wrapper--bounded .groups-section { flex: 1 1 0%; min-height: 320px; }
+.structure-wrapper--bounded .group-workspace { height: 100%; grid-template-rows: minmax(0, 1fr); }
+.structure-wrapper--bounded .workspace-card { height: 100%; }
+.structure-wrapper--bounded .group-list-scroll,
+.structure-wrapper--bounded .table-scroll { max-height: none; }
+.structure-wrapper--bounded .picker-host { flex: 1 1 0%; height: auto; }
 .structure-wrapper--groups :is(.error, .notice) { max-height: 112px; overflow: auto; }
 .structure-wrapper--groups .notice { color: var(--space-success, #176047); }
 
@@ -957,21 +1022,30 @@ thead {
 /* Respond to workspace width, not just the window (sidebar may be expanded).
    Narrow windows stack cards inside the Groups section; large tables stay bounded. */
 @container groups-page (max-width: 1120px) {
-  .groups-section { overflow: auto; }
-  .group-workspace { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-  .workspace-card { height: auto; }
-  .group-list-card { max-height: 260px; }
+  .structure-wrapper--groups .groups-section { overflow: auto; }
+  .structure-wrapper--groups .group-workspace { height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .structure-wrapper--groups .workspace-card { height: auto; }
+  .structure-wrapper--groups .group-list-card { max-height: 260px; }
   .group-editor-card { overflow: visible; }
   .editor-members-block { flex: 0 0 auto; min-height: 0; }
-  .table-scroll { flex: 0 0 auto; max-height: 45dvh; }
+  .structure-wrapper--groups .table-scroll { flex: 0 0 auto; max-height: 45dvh; }
   .editor-domains-block { max-height: 36dvh; }
-  .picker-host { flex: 0 0 auto; height: clamp(390px, 57dvh, 620px); }
+  .structure-wrapper--groups .picker-host { flex: 0 0 auto; height: clamp(390px, 57dvh, 620px); }
   .empty-state-card { grid-column: auto; }
 }
 
-/* Compact mode retains all controls even on unusually short displays. */
-@media (max-height: 700px) {
-  .structure-wrapper--groups .structure-page { overflow: auto; }
-  .groups-section { flex-basis: 320px; flex-shrink: 0; }
+</style>
+
+<style>
+/* Keep a scrolling escape route when Nuxt marks this page as contained or
+   inserts intermediary wrappers. No global height lock is needed; the actual
+   Groups page uses the measured height of main. Only this tab matches. */
+html[data-space-shell="app"] .main-content:has(.structure-wrapper--groups) {
+  overflow-y: auto;
+}
+html[data-space-shell="app"] .space-page-frame:has(.structure-wrapper--groups) {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
 }
 </style>

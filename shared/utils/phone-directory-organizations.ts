@@ -5,6 +5,7 @@ export const ROAD_ORGANIZATIONS = [
  {id:'procurement',label:'Автодор-Закупки',domain:'avtodor-zakupki'},
  {id:'project-management',label:'Автодор-Управление проектами',domain:'avtodor-pm'},
  {id:'construction',label:'СК Автодор',domain:'skavtodor'},
+ {id:'invest',label:'Автодор-Инвест',domain:'avtodor-invest'},
  {id:'other',label:'Другие общества / без домена',domain:null},
 ] as const;
 export type RoadOrganization=(typeof ROAD_ORGANIZATIONS)[number]['id'];
