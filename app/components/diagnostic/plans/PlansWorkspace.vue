@@ -9,7 +9,6 @@ import ProgressPanel from './ProgressPanel.vue';
 import ReportsPanel from './ReportsPanel.vue';
 import WorkStatusIcon from '../contracts/WorkStatusIcon.vue';
 import WorkStatusLegend from '../contracts/WorkStatusLegend.vue';
-import {diagnosticWorkStatus} from '~~/shared/utils/diagnostic-contract-table';
 import {regionalCenterCode} from '~~/shared/utils/diagnostic-regional-center';
 import type {EmployeePlansResult,PlanWorkRow} from '~~/shared/types/diagnostic-plans';
 import {calendarShortName} from '~~/shared/utils/diagnostic-calendar';
@@ -69,18 +68,20 @@ const completionBlock = computed(() => {
     return 'Выберите работы одного сотрудника.';
   if (selectedRows.value.some(r => r.kind === 'trip' || r.tripManaged))
     return 'Командировки и связанные с ними работы завершаются в разделе «Командировки».';
-  const blocked = selectedRows.value.find(r => r.status !== 'in_progress');
-  if (blocked) {
-    const status = diagnosticWorkStatus(blocked.status);
-    return `Работа «${blocked.name}» имеет статус «${status.key === 'unknown' ? status.label : status.title}». Для завершения требуется статус «Выполняется».`;
-  }
+  const blocked = selectedRows.value.find(r => r.completionBlock !== null);
+  if (blocked) return `«${blocked.name}». ${blocked.completionBlock ?? 'Обновите список работ.'}`;
   return '';
 });
 const eligible = computed(() => completionBlock.value === '');
 const manual=computed(()=>!!(factStart.value||factFinish.value||totalHours.value));
 const completionHint=computed(()=>{
   if (completionBlock.value) return completionBlock.value;
-  if (!manual.value) return 'Будут использованы плановые даты и часы каждой работы.';
+  if (!manual.value) {
+    const today = tripToday();
+    if (selectedRows.value.some(r => !r.planStart || !r.planFinish || r.planFinish < r.planStart || r.planFinish > today || r.planHours == null))
+      return 'Укажите фактические даты и общее время для выбранных работ.';
+    return 'Будут использованы плановые даты и часы каждой работы.';
+  }
   return 'Общее время будет разделено поровну между выбранными работами.';
 });
 function resetSelection(){
