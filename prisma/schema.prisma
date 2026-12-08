@@ -2647,6 +2647,8 @@ model OintoAsset {
 }
 
 model OintoAssetAssignment {
+  orgDepartmentId Int?
+  orgDepartment OintoOrgDepartment? @relation(fields: [orgDepartmentId], references: [id], onDelete: Restrict)
   id Int @id @default(autoincrement())
   assetId Int
   molId Int?
@@ -2671,6 +2673,7 @@ model OintoAssetAssignment {
   @@index([territoryId])
   @@index([locationId])
   @@index([statusId])
+  @@index([orgDepartmentId])
   @@map("ointo_asset_assignments")
 }
 
@@ -2823,4 +2826,17 @@ model SpaceSurveyTemplateEditor {
   @@id([surveyId, userId])
   @@index([userId, surveyId])
   @@map("space_survey_template_editors")
+}
+
+model OintoOrgDepartment {
+  id Int @id @default(autoincrement())
+  code String @unique @db.VarChar(80)
+  name String @db.VarChar(512)
+  isActive Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  assignments OintoAssetAssignment[]
+  @@index([isActive, name])
+  @@map("ointo_org_departments")
 }

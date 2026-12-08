@@ -13,6 +13,7 @@ const config = {
   units: { table: 'ointo_units', entity: 'OintoUnit', fields: ['symbol','decimalPlaces'] },
   statuses: { table: 'ointo_asset_statuses', entity: 'OintoAssetStatus', fields: [] },
   territories: { table: 'ointo_territories', entity: 'OintoTerritory', fields: [] },
+  orgDepartments: { table: 'ointo_org_departments', entity: 'OintoOrgDepartment', fields: [] },
   locations: { table: 'ointo_locations', entity: 'OintoLocation', fields: ['kind','parentId'] },
   maintenance: { table: 'ointo_maintenance_types', entity: 'OintoMaintenanceType', fields: [] },
 } as const;

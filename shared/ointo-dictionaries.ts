@@ -5,6 +5,7 @@ export const OINTO_DICTIONARY_TABS = [
   { key: 'units', label: 'Единицы измерения', icon: 'lucide:ruler' },
   { key: 'statuses', label: 'Статусы', icon: 'lucide:list-checks' },
   { key: 'territories', label: 'Территории', icon: 'lucide:map-pin' },
+  { key: 'orgDepartments', label: 'Подразделения учёта имущества', icon: 'lucide:network' },
   { key: 'locations', label: 'Места хранения', icon: 'lucide:warehouse' },
   { key: 'maintenance', label: 'Виды обслуживания', icon: 'lucide:gauge' },
 ] as const;
