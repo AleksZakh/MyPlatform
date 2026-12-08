@@ -103,6 +103,21 @@
   align-items: center;
   gap: 7px;
 }
+.odp-contract-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-width: 0;
+}
+.odp-contract-field > label {
+  flex: none;
+}
+.odp-contract-field input[role="combobox"] {
+  width: 100%;
+  padding-inline-end: 2rem;
+}
+.odp-contract-field > [data-slot="root"],
 .odp-line select {
   width: clamp(185px, 24vw, 400px);
 }
@@ -265,6 +280,7 @@ html.dark .odp tr.travel {
   .odp main {
     padding: 6px;
   }
+  .odp-contract-field > [data-slot="root"],
   .odp-line select {
     width: 200px;
   }

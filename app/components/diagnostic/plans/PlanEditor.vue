@@ -121,10 +121,17 @@ async function loadLinks() {
     if (g === linkGeneration) loadingLinks.value = false;
   }
 }
-async function chooseContract(e: Event) {
-  const select = e.target as HTMLSelectElement,
-    c = options.value?.contracts.find((c) => c.id === Number(select.value));
-  select.value = String(contract.value?.id || 0);
+type ContractMenuItem = { label: string; value: string } | { type: 'label'; label: string; value?: never };
+const contractGroups = computed<ContractMenuItem[][]>(() =>
+  Object.entries(contractLabels).flatMap(([status, label]) => {
+    const items = (options.value?.contracts ?? [])
+      .filter(c => c.status === status)
+      .map(c => ({ label: c.number, value: String(c.id) }));
+    return items.length ? [[{ type: 'label' as const, label }, ...items]] : [];
+  }),
+);
+async function chooseContract(value: string | undefined) {
+  const c = options.value?.contracts.find(item => String(item.id) === value);
   if (!c || contract.value?.id === c.id) return;
   if (
     c.status !== 'ACTIVE' &&
@@ -139,7 +146,6 @@ async function chooseContract(e: Event) {
   )
     return;
   contract.value = c;
-  select.value = String(c.id);
   selection.value = [];
   anchor.value = 0;
   links.value = [];
@@ -426,21 +432,24 @@ async function save() {
       <p v-if="loadError" role="alert">{{ loadError }} <button @click="loadOptions">Повторить</button></p>
       <fieldset :disabled="pending" class="odp-controls">
         <div class="odp-line">
-          <label
-            >Договор *
-            <select :value="contract?.id || 0" @change="chooseContract">
-              <option disabled :value="0">Выберите договор</option>
-              <optgroup v-for="(label, status) in contractLabels" :key="status" :label="label">
-                <option
-                  v-for="c in options?.contracts.filter((c) => c.status === status)"
-                  :key="c.id"
-                  :value="c.id"
-                >
-                  {{ c.number }}
-                </option>
-              </optgroup>
-            </select></label
-          >
+          <div class="odp-contract-field">
+            <label for="odp-contract">Договор *</label>
+            <UInputMenu
+              id="odp-contract"
+              :model-value="contract ? String(contract.id) : ''"
+              :items="contractGroups"
+              value-key="value"
+              placeholder="Введите название или номер договора"
+              trailing-icon="i-lucide-chevron-down"
+              :portal="false"
+              :open-on-click="true"
+              :reset-model-value-on-clear="false"
+              :disabled="pending || loadingOptions || !options"
+              @update:model-value="chooseContract"
+            >
+              <template #empty>Договоры не найдены</template>
+            </UInputMenu>
+          </div>
           <div class="odp-dates">
             <label
               >Начало *

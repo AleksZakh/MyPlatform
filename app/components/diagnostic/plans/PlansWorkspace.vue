@@ -9,6 +9,7 @@ import ProgressPanel from './ProgressPanel.vue';
 import ReportsPanel from './ReportsPanel.vue';
 import WorkStatusIcon from '../contracts/WorkStatusIcon.vue';
 import WorkStatusLegend from '../contracts/WorkStatusLegend.vue';
+import {diagnosticWorkStatus} from '~~/shared/utils/diagnostic-contract-table';
 import {regionalCenterCode} from '~~/shared/utils/diagnostic-regional-center';
 import type {EmployeePlansResult,PlanWorkRow} from '~~/shared/types/diagnostic-plans';
 import {calendarShortName} from '~~/shared/utils/diagnostic-calendar';
@@ -18,7 +19,18 @@ import DiagnosticModuleTabs from '../DiagnosticModuleTabs.vue';
 const section=ref<'plans'|'reports'|'progress'>('plans');
 const auditing=ref(false);
 const openedWork=ref<PlanWorkRow|null>(null),canEditWork=ref(false);
-onMounted(async()=>{try{canEditWork.value=(await $fetch<{allowed:boolean}>('/api/access/check',{query:{resource:'diagnostic.contracts',action:'UPDATE'}})).allowed;}catch{canEditWork.value=false;}});
+const editAccessCheck = ref<'loading' | 'done' | 'error'>('loading');
+onMounted(async () => {
+  try {
+    const check = await $fetch<{allowed:boolean}>('/api/access/check', {
+      query: {resource: 'diagnostic.contracts', action: 'UPDATE'},
+    });
+    canEditWork.value = check.allowed;
+    editAccessCheck.value = 'done';
+  } catch {
+    editAccessCheck.value = 'error';
+  }
+});
 const planning=ref(false),canPlan=ref(false),planNotice=ref('');
 onMounted(async()=>{try{canPlan.value=(await $fetch<{allowed:boolean}>('/api/access/check',{query:{resource:'diagnostic.contracts',action:'CREATE'}})).allowed;}catch{canPlan.value=false;}});
 function planSaved(person:number){
@@ -44,14 +56,30 @@ const selected=ref(new Set<string>()), anchor=ref('');
 const factStart=ref(''), factFinish=ref(''), totalHours=ref('');
 const selectedRows=computed(()=>(data.value?.rows??[]).filter(r=>selected.value.has(r.key)));
 const selectedEmployee=computed(()=>employee.value==='me'?data.value?.currentUser.id:employee.value==='all'?undefined:Number(employee.value));
-const eligible=computed(()=>tab.value==='staff' && !busy.value && !mutating.value && !error.value &&
-  canEditWork.value && !!selectedEmployee.value && selectedRows.value.length>0 &&
-  selectedRows.value.every(r=>r.employeeId===selectedEmployee.value && r.status==='in_progress' && r.kind!=='trip' && !r.tripManaged));
+const completionBlock = computed(() => {
+  if (tab.value !== 'staff') return 'Откройте список работ сотрудников.';
+  if (busy.value || mutating.value) return 'Дождитесь окончания операции.';
+  if (error.value) return 'Обновите список работ.';
+  if (!selectedEmployee.value) return 'Для завершения выберите «Мои работы» или одного сотрудника над таблицей.';
+  if (!selectedRows.value.length) return 'Выберите работу на текущей странице.';
+  if (editAccessCheck.value === 'loading') return 'Проверяются права на изменение работ.';
+  if (editAccessCheck.value === 'error') return 'Не удалось проверить права. Обновите страницу.';
+  if (!canEditWork.value) return 'Для завершения требуется право «Изменение» на ресурс «Договоры» ОДИС.';
+  if (selectedRows.value.some(r => r.employeeId !== selectedEmployee.value))
+    return 'Выберите работы одного сотрудника.';
+  if (selectedRows.value.some(r => r.kind === 'trip' || r.tripManaged))
+    return 'Командировки и связанные с ними работы завершаются в разделе «Командировки».';
+  const blocked = selectedRows.value.find(r => r.status !== 'in_progress');
+  if (blocked) {
+    const status = diagnosticWorkStatus(blocked.status);
+    return `Работа «${blocked.name}» имеет статус «${status.key === 'unknown' ? status.label : status.title}». Для завершения требуется статус «Выполняется».`;
+  }
+  return '';
+});
+const eligible = computed(() => completionBlock.value === '');
 const manual=computed(()=>!!(factStart.value||factFinish.value||totalHours.value));
 const completionHint=computed(()=>{
-  if (!selected.value.size) return '';
-  if (!selectedEmployee.value) return 'Для завершения выберите сотрудника над таблицей.';
-  if (!eligible.value) return 'Завершить можно работы выбранного сотрудника со статусом «Выполняется».';
+  if (completionBlock.value) return completionBlock.value;
   if (!manual.value) return 'Будут использованы плановые даты и часы каждой работы.';
   return 'Общее время будет разделено поровну между выбранными работами.';
 });
@@ -167,10 +195,10 @@ function moveTab(event:KeyboardEvent){tab.value=tab.value==='staff'?'external':'
        <TripDateInput v-model="factStart" label="Фактическая дата начала" :disabled="!eligible"/>
        <TripDateInput v-model="factFinish" label="Фактическая дата окончания" :disabled="!eligible"/>
        <label class="opr-hours">Затр. время, чел·ч<input v-model="totalHours" type="text" inputmode="decimal" aria-label="Общее фактическое время" :disabled="!eligible"/></label>
-       <button class="opr-button" type="button" :disabled="!eligible" @click="complete"><Icon name="lucide:clipboard-check" aria-hidden="true"/>Завершить</button>
+       <button class="opr-button" type="button" :disabled="!eligible" :title="completionHint" @click="complete"><Icon name="lucide:clipboard-check" aria-hidden="true"/>Завершить</button>
       </div>
      </div>
-     <p v-if="selected.size" class="opr-selection-info" role="status">Выбрано: {{selected.size}}. {{completionHint}}</p>
+     <p v-if="tab==='staff' && (selected.size || (summaryReady && data?.rows.length))" class="opr-selection-info" role="status"><template v-if="selected.size">Выбрано: {{selected.size}}. </template>{{completionHint}}</p>
      <p v-if="actionError" class="opr-error" role="alert">{{actionError}}</p>
      <form v-if="tab==='staff'&&filtersOpen" id="odis-plans-date-filters" class="opr-date-filters" @submit.prevent="applyPeriod">
       <label>Период<select v-model="draftMode" aria-label="Режим периода"><option value="worklist">Текущая неделя, будущие и незакрытые</option><option value="period">Выбранный период</option><option value="all">Все даты</option></select></label>
