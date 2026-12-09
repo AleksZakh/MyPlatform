@@ -124,8 +124,8 @@ export function useUptsWorkspace() {
   );
   const contractRows = computed(() => {
     const rows=projects.value.flatMap(p=>p.upts.contracts.map(c=>({...c,project:p})));
-    const order=new Map(data.value.registry?.ids?.map((id,i)=>[id,i])||[]);
-    return data.value.registry?rows.sort((a,b)=>(order.get(a.id)||0)-(order.get(b.id)||0)):rows;
+    const order=new Map((data.value.registry?.ids??data.value.screen?.objectIds)?.map((id,i)=>[id,i])||[]);
+    return (data.value.registry||data.value.screen?.objectIds)?rows.sort((a,b)=>(order.get(a.id)||0)-(order.get(b.id)||0)):rows;
   });
   const contractPage=ref(1),contractPageSize=ref(15);
   const contractTotal=computed(()=>data.value.registry?.total??data.value.screen?.objectTotal??contractRows.value.length);
@@ -135,6 +135,7 @@ export function useUptsWorkspace() {
   const nav = [
     { key: 'overview', label: 'Обзор', icon: 'lucide:layout-dashboard' },
     { key: 'contracts', label: 'Объекты', icon: 'lucide:files' },
+    { key: 'references', label: 'Справочники', icon: 'lucide:book-open' },
     { key: 'library', label: 'Библиотека работ', icon: 'lucide:library' },
     { key: 'tasks', label: 'Задачи', icon: 'lucide:columns-3' },
     { key: 'objects', label: 'Участки и сооружения', icon: 'lucide:map-pinned' },
@@ -166,7 +167,7 @@ export function useUptsWorkspace() {
   let requestController:AbortController|undefined;
   let applyingPage=false;
   async function load() {
-    if(section.value==='library')return;
+    if(['library','references'].includes(section.value))return;
     clearTimeout(reloadTimer);
     requestController?.abort();
     const controller=new AbortController();requestController=controller;
@@ -229,7 +230,7 @@ export function useUptsWorkspace() {
     if(applyingPage)return;
     // Invalidate old responses immediately, before the debounce fires.
     serial++;requestController?.abort();clearTimeout(reloadTimer);
-    if(section.value==='library'){loading.value=false;return;}
+    if(['library','references'].includes(section.value)){loading.value=false;return;}
     reloadTimer=setTimeout(()=>{void load();},250);
   },{flush:'sync'});
   function openContract(c: UptsContractDTO) { selectedContractId.value=c.id; section.value='overview'; }

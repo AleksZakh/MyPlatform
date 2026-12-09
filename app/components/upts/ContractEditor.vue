@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import ReferenceFields from './ReferenceFields.vue';
+import ReferenceLibrary from './ReferenceLibrary.vue';
+const referenceEditor=ref(false),referenceRevision=ref(0);
 import StageBatches from './StageBatches.vue';
 import StageAccordion from './StageAccordion.vue';
 import {objectStages,lastStage,objectMeasureLabel,usedWorkKinds} from '~~/shared/utils/upts-object-stages';
@@ -83,7 +86,7 @@ function revealInvalid(event:Event){
 
 }
 const kinds = computed(()=>workKindsFor(form.contractType));
-const roads = computed(()=>[...new Set(props.projects.flatMap(p=>p.upts.contracts.map(c=>c.objectDetails?.road).filter((v):v is string=>!!v)))]);
+
 const library = ref<UptsLibrary | null>(null),
   loading = ref(false),
   libraryError = ref("");
@@ -217,8 +220,7 @@ async function save() {
           <label v-if="form.contractType!=='OTHER'">Вид работ<div class="upts-kind-picker"><select v-model="selectedKind" :disabled="saving || loading || !!libraryError"><option value="">Выберите вид работ</option><option v-for="kind in kinds" :key="kind.key" :value="kind.key" :disabled="usedKinds.has(kind.key)">{{ kind.name }}</option></select><button type="button" aria-label="Добавить вид работ" title="Добавить вид работ" :disabled="saving||loading||worksLoading||!!worksError||!selectedKind||usedKinds.has(selectedKind)" @click="addKind">+</button></div></label>
           <label>Условный номер (название)<input v-model="form.number" required maxlength="100" /></label>
           <label>Кадастровый номер<input v-model="details.sourceCadastralNumber" maxlength="100" /></label>
-          <label>Объект<input v-model="details.road" list="upts-object-roads" maxlength="500" placeholder="Автомобильная дорога" /><datalist id="upts-object-roads"><option v-for="road in roads" :key="road" :value="road" /></datalist></label>
-          <label>Местоположение (область, район)<input v-model="details.address" maxlength="500" /></label>
+          <ReferenceFields :key="referenceRevision" v-model:road="details.road" v-model:address="details.address" />
           <label>Тип<select v-model="objectType" required ><option value="" disabled>Не выбрано</option><template v-for="(label,key) in UPTS_CONTRACT_TYPES" :key="key"><option :value="key">{{ key==='OKS'?'Объект капитального строительства (площ.)':label }}</option><option v-if="key==='OKS'" value="OKS_LINEAR">Объект капитального строительства (лин.)</option><option v-if="key==='OKS'" value="OKS_UNKNOWN">Объект капитального строительства (подвид не уточнён)</option></template></select></label>
           <label>{{ objectMeasureLabel(form.contractType,details) }}<input v-model="measurement" :disabled="form.contractType==='OKS'&&details.oksKind==='UNKNOWN'" inputmode="decimal" maxlength="30" pattern="[0-9]+([.,][0-9]+)?" /></label>
           <label>Номер заявки<input v-model="details.requestNumber" maxlength="100" /></label>
@@ -267,10 +269,10 @@ async function save() {
         <p v-if="staffLoading" class="work-muted" role="status">Загружаем сотрудников УПТС…</p>
         <p v-if="staffError" class="work-error" role="alert">{{ staffError }} <button type="button" @click="loadStaff">Повторить</button></p>
       </fieldset>
-      <div class="work-actions upts-object-form-actions"><button class="work-primary" :disabled="saving || defaultsLoading || loading || worksLoading || !!worksError || !!libraryError">{{ saving?'Сохранение…':'Сохранить' }}</button><button type="button" @click="emit('close')">{{ returnToOverview ? 'Назад к карточке' : 'Отмена' }}</button></div>
+      <div class="work-actions upts-object-form-actions"><button type="button" @click="referenceEditor=true">Справочники</button><button class="work-primary" :disabled="saving || defaultsLoading || loading || worksLoading || !!worksError || !!libraryError">{{ saving?'Сохранение…':'Сохранить' }}</button><button type="button" @click="emit('close')">{{ returnToOverview ? 'Назад к карточке' : 'Отмена' }}</button></div>
     </form>
   </Modal>
-</template>
+<Modal v-if="referenceEditor" title="Справочники УПТС" @close="referenceEditor=false;referenceRevision++"><ReferenceLibrary/></Modal></template>
 <style scoped>
 .upts-kind-picker{display:flex;gap:6px;align-items:center}.upts-kind-picker select{flex:1;width:0;min-width:0}.upts-kind-picker button{flex:none;width:32px;height:32px;padding:0;font-size:20px;line-height:1}
 .upts-existing-stage-dates{display:flex;gap:12px;margin-bottom:8px}.upts-existing-stage-dates label{max-width:200px}

@@ -1,3 +1,4 @@
+import {validateReferences} from './upts-references';
 import {objectSummaries} from './upts-object-status';
 import {parseObjectStatus} from '../../shared/utils/upts-object-status';
 import {taskStagesSchema,saveTaskStages} from './upts-work-stages';
@@ -279,6 +280,7 @@ export async function saveContract(
         return { id: old.id, value: old, changed: false };
       }
       if (old) version(old.version, v.version);
+      await validateReferences(tx,v.objectDetails,old?.objectDetails as UptsObjectDetails|null);
       if(v.stageBatches && !old)fail(400,'Добавление этапов доступно только сохранённому объекту.');
       checkObjectSchedule(v.objectDetails ?? old?.objectDetails as UptsObjectDetails,v.dueDate);
       checkObjectKind(v.contractType === undefined ? old?.contractType || null : v.contractType,v.objectDetails ?? old?.objectDetails as UptsObjectDetails);

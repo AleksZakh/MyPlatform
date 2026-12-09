@@ -20,6 +20,7 @@ export function uptsObjectRights(event:H3Event){
 }
 export function uptsRequestRule(path:string,method:string):{key:string;action:UptsAction}{
  if(!path.startsWith('/api/upts/')&&!path.startsWith('/api/work/'))return {key:'upts.objects',action:'VIEW'};
+ if(/^\/api\/upts\/references(?:\/|$)/.test(path))return {key:'upts.objects',action:'VIEW'};
  const read=['GET','HEAD','OPTIONS'].includes(method);
  const key=path.startsWith('/api/upts/library')?'upts.library':/^\/api\/upts\/(reports|exports|export)(?:\/|$)/.test(path)?'upts.reports':path==='/api/upts/events'?'upts.event-journal':'upts.objects';
  if(read)return {key,action:'VIEW'};

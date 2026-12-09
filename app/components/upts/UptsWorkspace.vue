@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReferenceLibrary from './ReferenceLibrary.vue';
 import {OBJECT_STATUSES} from '~~/shared/utils/upts-object-status';
 import {useUptsAssignments} from '~/composables/useUptsAssignments';
 import { positiveShareId } from '~~/shared/utils/chat-share';
@@ -182,7 +183,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
     <main class="upts-main">
       <header class="upts-heading">
         <div class="upts-heading-row"><h1>Учёт земельно-кадастровых работ</h1>
-        <div v-if="!loading && !error && context && section!=='library'" class="upts-header-metrics" aria-label="Статистика по фильтру">
+        <div v-if="!loading && !error && context && !['library','references'].includes(section)" class="upts-header-metrics" aria-label="Статистика по фильтру">
           <article title="Количество объектов в текущей выборке"><span>{{ section==='objects' ? 'Участков и сооружений' : 'Объектов' }}</span><strong>{{ section==='objects' ? (data.screen?.page.total ?? objectRows.length) : contractTotal }}</strong></article>
           <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" :title="summary.unassigned+' задач без исполнителя'"><span>Открытых задач</span><strong>{{ summary.active }}</strong></article>
           <article v-if="!data.registry && (!data.screen || ['overview','tasks','employees','projects'].includes(section))" class="upts-metric-danger" title="По сроку задачи"><span>Просрочено</span><strong>{{ summary.overdue }}</strong></article>
@@ -192,7 +193,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
         <button class="upts-events-button" @click="eventJournal=true"><Icon name="lucide:list" /> Журнал событий</button></div>
         <p class="upts-department-name">Управление подготовки территории строительства</p>
       </header>
-      <div v-if="section!=='library'" class="upts-filters"><div class="upts-filter-heading"><strong>Фильтр</strong><button type="button" :disabled="!(selectedContractId || selectedId || employeeId || search || documentType || objectStatus || archived)" title="Очистить все параметры фильтра" @click="clearFilters"><Icon name="lucide:filter-x" /> Очистить</button></div>
+      <div v-if="!['library','references'].includes(section)" class="upts-filters"><div class="upts-filter-heading"><strong>Фильтр</strong><button type="button" :disabled="!(selectedContractId || selectedId || employeeId || search || documentType || objectStatus || archived)" title="Очистить все параметры фильтра" @click="clearFilters"><Icon name="lucide:filter-x" /> Очистить</button></div>
         <div class="upts-picker-field"><span>Объект</span><ObjectPicker v-model="selectedContractId" :items="allContracts" remote :archived="archived" label="Объект" /></div>
         <label>Статус<select v-model="objectStatus"><option value="">Все статусы</option><option v-for="(label,key) in OBJECT_STATUSES" :key="key" :value="key">{{ label }}</option></select></label>
         <label>Документы<select v-model="documentType" @focus="loadDocumentTypes"><option value="">Все документы</option><option v-for="t in documentTypes" :key="t" :value="t">{{ t }}</option></select></label>
@@ -222,13 +223,13 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
       <p v-if="loading" role="status" class="upts-notice">
         Загружаем объекты и задачи…
       </p>
-      <p v-if="(employeeId || search) && section!=='library'" class="upts-notice">
+      <p v-if="(employeeId || search) && !['library','references'].includes(section)" class="upts-notice">
         Задачи и показатели отфильтрованы{{
           employeeId ? ' по основному исполнителю' : ''
         }}{{ search ? ' по поисковому запросу' : '' }}. Объекты отбираются по связанным задачам и реквизитам; участки и сооружения показываются на уровне рабочей области.
       </p>
       <template v-if="!loading && !error && context">
-        <div v-if="project && section!=='library'" class="upts-project-strip">
+        <div v-if="project && !['library','references'].includes(section)" class="upts-project-strip">
           <strong v-if="contract" class="upts-contract-heading" :style="{'--contract-color':contract.color || uptsContractColor(contract.id)}">Объект {{ contract.number }} · {{ contract.name }}</strong>
           <span v-if="project.upts.isDemo" class="upts-badge amber"
             >Демонстрационные данные</span
@@ -252,14 +253,14 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           </div>
         </div>
         <nav
-          v-if="project && section!=='library'"
+          v-if="project && !['library','references'].includes(section)"
           class="upts-project-tabs"
           aria-label="Рабочая область объекта"
         >
           <button
             v-for="n in [
               ...nav.filter(
-                (n) => n.key !== 'projects' && n.key !== 'employees' && n.key !== 'library',
+                (n) => n.key !== 'projects' && n.key !== 'employees' && n.key !== 'library' && n.key !== 'references',
               ),
               { key: 'files', label: 'Документы' },
               { key: 'team', label: 'Команда' },
@@ -487,6 +488,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
           </div>
         </section>
         <WorkLibrary v-else-if="section === 'library'" />
+        <ReferenceLibrary v-else-if="section === 'references'" />
         <section v-else-if="section === 'tasks'" class="upts-panel">
           <div class="upts-section-head">
             <div class="work-view-switch">
@@ -754,7 +756,7 @@ async function removeObject(){if(!deletingObject.value)return;deleteBusy.value=t
         <div v-else class="work-empty">
           Выберите проект для открытия этого раздела.
         </div>
-        <div v-if="!data.projects.length && !archived && section!=='library'" class="upts-onboarding">
+        <div v-if="!data.projects.length && !archived && !['library','references'].includes(section)" class="upts-onboarding">
           <Icon name="lucide:folder-plus" />
           <div>
             <h2>Первый объект УПТС</h2>

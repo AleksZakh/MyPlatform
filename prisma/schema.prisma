@@ -2840,3 +2840,20 @@ model OintoOrgDepartment {
   @@index([isActive, name])
   @@map("ointo_org_departments")
 }
+
+
+model UptsReferenceEntry {
+  id Int @id @default(autoincrement())
+  kind String @db.VarChar(50)
+  name String @db.VarChar(500)
+  normalized String @db.VarChar(500)
+  parentId Int?
+  parent UptsReferenceEntry? @relation("UptsReferenceTree",fields:[parentId],references:[id],onDelete:Restrict)
+  children UptsReferenceEntry[] @relation("UptsReferenceTree")
+  active Boolean @default(true)
+  version Int @default(1)
+  createdAt DateTime @default(now()) @db.Timestamp(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamp(3)
+  @@index([kind,parentId,active])
+  @@map("upts_reference_entries")
+}

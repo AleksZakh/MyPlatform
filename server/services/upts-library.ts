@@ -1,3 +1,4 @@
+import {validateReferences} from './upts-references';
 import {uptsRoleAssignee} from '../../shared/utils/upts-assignment';
 import {completionPolicySchema} from './upts-completion-input';
 import type {CompletionPolicy} from '../../shared/types/upts-completion';
@@ -576,6 +577,7 @@ export async function createContract(event: H3Event, raw: unknown) {
       return old;
     }
     const batchPlan=v.stageBatches?await resolveBatches(tx,v.contractType,v.stageBatches,0):null;
+    await validateReferences(tx,v.objectDetails);
     const titles = batchPlan?.titles || await titlesFor(tx, v.contractType, {...v,...(v.selectedWorks!==undefined?{workKindKeys:v.objectDetails?.workKindKeys || []}:{})});
     checkNewWorkStages(v.workStages,titles.length,v.objectDetails);
     if(v.objectDetails?.workKindKey && v.templateId && titles.some(w=>w.workKindKey!==v.objectDetails!.workKindKey)) fail(400,"Шаблон не соответствует выбранному виду работ.");
