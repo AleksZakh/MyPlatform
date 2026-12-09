@@ -1,3 +1,4 @@
+import {uptsRoleAssignee} from '../../shared/utils/upts-assignment';
 import {evaluateWorkResult,effectiveCompletionPolicy} from '../../shared/utils/upts-work-results';
 import {uptsDay} from './upts-input';
 import {randomUUID} from 'node:crypto';
@@ -111,7 +112,7 @@ export async function completeUptsWork(tx:DB,event:H3Event,a:Actor,t:Prisma.Work
  const next=ordered.slice(ordered.findIndex(x=>x.id===t.id)+1).find(x=>!['DONE','CANCELLED'].includes(x.status));
  if(next&&next.status==='TODO'){
   let assigneeId=next.assigneeId;
-  if(!assigneeId){const fallback=(c.objectDetails as UptsObjectDetails)?.engineerId;if(fallback&&staff.some(p=>p.id===fallback)){await addObjectMember(tx,p,fallback);assigneeId=fallback;}}
+  if(!assigneeId){const fallback=uptsRoleAssignee(c.objectDetails as UptsObjectDetails,meta(next.uptsWorkMeta).responsibleRole);if(fallback&&staff.some(p=>p.id===fallback)){await addObjectMember(tx,p,fallback);assigneeId=fallback;}}
   const nm=meta(next.uptsWorkMeta);
   const started=await tx.workTask.update({where:{id:next.id},data:{assigneeId,status:'IN_PROGRESS',version:{increment:1},uptsWorkMeta:{...nm,startedAt:nm.startedAt||now}}});
   await audit(tx,event,a,'WorkTask',next.id,'START',started);
@@ -120,7 +121,7 @@ export async function completeUptsWork(tx:DB,event:H3Event,a:Actor,t:Prisma.Work
  return after;
 }
 export async function saveUptsWork(event:H3Event,taskId:number,raw:unknown){
- const a=await uptsActor(event),v=parse(z.object({version:id,title:z.string().trim().min(1).max(250),assigneeId:id.nullable(),status:z.enum(['TODO','IN_PROGRESS','REVIEW','DONE']),resultText:z.string().trim().max(5000),textValues:z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),z.string().trim().max(5000)).refine(v=>Object.keys(v).length<=20).optional(),kuvdEntries:z.array(z.object({number:z.string().trim().min(1).max(100),date:uptsDay.refine(v=>!!v,'Укажите дату КУВД')}).strict()).max(30).optional()}).strict(),raw);
+ const a=await uptsActor(event),v=parse(z.object({version:id,title:z.string().trim().min(1).max(250),assigneeId:id.nullable(),status:z.enum(['TODO','IN_PROGRESS','REVIEW','DONE']),resultText:z.string().trim().max(5000),startDate:uptsDay.optional(),dueDate:uptsDay.optional(),textValues:z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),z.string().trim().max(5000)).refine(v=>Object.keys(v).length<=20).optional(),kuvdEntries:z.array(z.object({number:z.string().trim().min(1).max(100),date:uptsDay.refine(v=>!!v,'Укажите дату КУВД')}).strict()).max(30).optional()}).strict(),raw);
  const staff=await uptsPeople(event);
  return prisma.$transaction(async tx=>{await tx.$executeRaw`SELECT pg_advisory_xact_lock(20261019)`;
  const t=await tx.workTask.findFirst({where:{id:taskId,deletedAt:null}});if(!t?.uptsContractId)fail(404,'Работа не найдена.');
@@ -128,6 +129,9 @@ export async function saveUptsWork(event:H3Event,taskId:number,raw:unknown){
  if(!canEditWork)fail(403,'Нет права изменять работу.');version(t.version,v.version);
  if(t.assigneeId!==v.assigneeId){if(!canAssign)fail(403,'Исполнителей распределяет руководитель работ объекта.');if(v.assigneeId){if(!staff.some(p=>p.id===v.assigneeId))fail(400,'Исполнитель недоступен.');await addObjectMember(tx,p,v.assigneeId);}}
  if(t.title!==v.title&&!canEditWork)fail(403,'Нет права менять название.');
+ const startDate=v.startDate===undefined?t.startDate:v.startDate?new Date(v.startDate+'T00:00:00Z'):null;
+ const dueDate=v.dueDate===undefined?t.dueDate:v.dueDate?new Date(v.dueDate+'T00:00:00Z'):null;
+ if(startDate&&dueDate&&startDate>dueDate)fail(400,'Дата окончания не может быть раньше даты начала.');
  const before=meta(t.uptsWorkMeta),entries=v.kuvdEntries??before.kuvdEntries??[];
  if(t.status==='REVIEW'&&before.completionPolicy?.targetStatus==='REVIEW')fail(409,'Работа на проверке. Для исправления верните её в работу.');
  const allowed=new Set(effectiveCompletionPolicy(before).requirements.filter(r=>r.field==='textValues').map(r=>r.key));
@@ -137,7 +141,7 @@ export async function saveUptsWork(event:H3Event,taskId:number,raw:unknown){
  const result=await checkWorkResult(tx,t.id,nextMeta);
  if(v.status==='DONE'&&!result.complete&&!before.completedAt)fail(400,'Результат работы не достигнут: '+result.checks.filter(r=>!r.done).map(r=>r.label).join('; '));
  // User input never starts/completes/reopens a work. Saved results drive the transition.
- const saved=await tx.workTask.update({where:{id:t.id},data:{title:v.title,assigneeId:v.assigneeId,version:{increment:1},uptsWorkMeta:nextMeta}});
+ const saved=await tx.workTask.update({where:{id:t.id},data:{title:v.title,assigneeId:v.assigneeId,startDate,dueDate,version:{increment:1},uptsWorkMeta:nextMeta}});
  await audit(tx,event,a,'WorkTask',t.id,'UPDATE',saved);
  const after=await completeUptsWork(tx,event,a,saved,staff);
  if(t.assigneeId!==v.assigneeId)await queueUptsNotice(tx,`assign:${t.id}:${after.version}`,a.id,v.assigneeId,t.id,`Вам назначена работа «${t.title}» по объекту «${c.number}».`);

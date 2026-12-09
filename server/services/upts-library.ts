@@ -1,3 +1,4 @@
+import {uptsRoleAssignee} from '../../shared/utils/upts-assignment';
 import {completionPolicySchema} from './upts-completion-input';
 import type {CompletionPolicy} from '../../shared/types/upts-completion';
 import {effectiveCompletionPolicy} from '../../shared/utils/upts-work-results';
@@ -467,12 +468,19 @@ async function addWorks(
   workStages?: number[],
 ) {
   const details=c.objectDetails as UptsObjectDetails|null;
-  const assigneeId=details?.engineerId || null;
-  if(assigneeId){const p=await visibleProject(tx,c.projectId,a);await addObjectMember(tx,p,assigneeId);}
-  const emailBatchId=assigneeId&&titles.length>1?randomUUID():null;
-  if(emailBatchId&&assigneeId)await tx.uptsNotificationEmailBatch.create({data:{id:emailBatchId,recipientId:assigneeId}});
+  const batches=new Map<number,string>();
+  for(const work of titles){
+    const recipientId=uptsRoleAssignee(details,work.responsibleRole);
+    if(!recipientId||batches.has(recipientId))continue;
+    await addObjectMember(tx,await visibleProject(tx,c.projectId,a),recipientId);
+    const batchId=randomUUID();
+    await tx.uptsNotificationEmailBatch.create({data:{id:batchId,recipientId}});
+    batches.set(recipientId,batchId);
+  }
   const taskIds: number[] = [];
   for (let i = 0; i < titles.length; i++) {
+    const assigneeId=uptsRoleAssignee(details,titles[i]!.responsibleRole);
+    const emailBatchId=assigneeId?batches.get(assigneeId)!:null;
     const reviewerId=titles[i]!.completionPolicy?.targetStatus==='REVIEW'?titles[i]!.completionPolicy?.reviewerId:null;
     if(reviewerId)await addObjectMember(tx,await visibleProject(tx,c.projectId,a),reviewerId);
     const task = await tx.workTask.create({
@@ -496,7 +504,7 @@ async function addWorks(
       assigneeId:task.assigneeId,
       uptsWorkMeta:task.uptsWorkMeta,
     });
-    await queueUptsNotice(tx,`created:${task.id}`,a.id,assigneeId,task.id,`Вам назначена работа «${task.title}» по объекту «${c.number}». Распределите работы между кадастровыми инженерами.`,emailBatchId);
+    await queueUptsNotice(tx,`created:${task.id}`,a.id,assigneeId,task.id,`Вам назначена работа «${task.title}» по объекту «${c.number}».`,emailBatchId);
     taskIds.push(task.id);
   }
   return taskIds;

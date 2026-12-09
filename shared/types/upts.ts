@@ -45,7 +45,7 @@ export type UptsObjectLink = {
 } & Record<keyof typeof UPTS_AXES, Readiness>;
 export type UptsContractDTO = {
   author?: import('./work').WorkUser|null;
-  upcomingWorks?: {id:number;title:string;dueDate:string|null}[];
+  upcomingWorks?: {id:number;title:string;status?:'TODO'|'IN_PROGRESS';dueDate:string|null}[];
   workProgress?: import('../utils/upts-object-status').ObjectProgress;
   objectStatus?: import('../utils/upts-object-status').ObjectStatus;
   documentTypes?:string[];

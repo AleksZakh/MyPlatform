@@ -7,9 +7,10 @@ import type {UptsFileWorkState} from '~~/shared/types/project-files';
 import { useProjectFiles } from '~/composables/useProjectFiles';
 import type { WorkProjectDTO } from '~~/shared/types/work';
 import { workUserName } from '~~/shared/types/work';
-const props = defineProps<{ project: WorkProjectDTO; contractId?:number; defaultScope?:'SHARED'|'PRIVATE';taskId?:number }>();
+const props = defineProps<{ project: WorkProjectDTO; contractId?:number; defaultScope?:'SHARED'|'PRIVATE';taskId?:number;defaultDocumentType?:string }>();
 const emit=defineEmits<{pending:[value:boolean];workState:[value:UptsFileWorkState]}>();
 const { workState,documentType,documentDate,documentComment,scope, trash, data, error, loading, busy, selected, queue, base, load, choose, upload, changeState, cancel } = useProjectFiles(props.project.id,props.contractId,props.defaultScope,props.taskId);
+if(props.defaultDocumentType && (UPTS_DOCUMENT_TYPES as readonly string[]).includes(props.defaultDocumentType))documentType.value=props.defaultDocumentType;
 watch(workState,value=>{if(value)emit('workState',value)});
 const picker = ref<HTMLInputElement | null>(null), dragging = ref(false);
 const groups=computed(()=>{

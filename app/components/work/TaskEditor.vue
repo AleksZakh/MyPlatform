@@ -56,7 +56,7 @@ watch(()=>form.projectId,async (id,old)=>{const serial=++objectRequest;if(old!==
 let contractRequest=0;
 watch(()=>form.projectId,async (id,old)=>{const serial=++contractRequest;if(old!==undefined&&id!==old)form.uptsContractId=null;contractOptions.value=[];if(!id)return;try{const rows=await $fetch<typeof contractOptions.value>(`/api/upts/projects/${id}/contracts`);if(serial===contractRequest)contractOptions.value=rows;}catch{}},{immediate:true});
 async function save(){if(filesPending.value||workConflict.value)return;
- if(task?.uptsContractId){const r=await send('/api/upts/tasks/'+task.id,'PUT',{version:workVersion.value,title:form.title,assigneeId:form.assigneeId,status:form.status,resultText:resultText.value,textValues:{...textValues},kuvdEntries:kuvdEntries.value.filter(e=>e.number.trim()||e.date)});if(r)emit('saved');return;}
+ if(task?.uptsContractId){const r=await send('/api/upts/tasks/'+task.id,'PUT',{version:workVersion.value,title:form.title,assigneeId:form.assigneeId,status:form.status,startDate:form.startDate||null,dueDate:form.dueDate||null,resultText:resultText.value,textValues:{...textValues},kuvdEntries:kuvdEntries.value.filter(e=>e.number.trim()||e.date)});if(r)emit('saved');return;}
  if(canProgress.value){const r=await send('/api/work/tasks/'+task!.id,'PATCH',{version:task!.version,status:form.status,plannedDate:form.plannedDate||null});if(r)emit('saved');return;}
  const body={...form,plannedDate:form.plannedDate||null,startDate:form.startDate||null,dueDate:form.dueDate||null};
  const r=await send(task?'/api/work/tasks/'+task.id:'/api/work/tasks',task?'PUT':'POST',body);if(r)emit('saved');}
@@ -93,7 +93,7 @@ defineExpose({useProject:(p:WorkProjectDTO)=>{relationship.value='PROJECT';form.
     <p v-if="form.assigneeId && form.assigneeId!==selectedProject.ownerId && !selectedProject.members.some(m=>m.userId===form.assigneeId)" class="work-muted">Новый исполнитель будет добавлен в команду и получит доступ к объекту и его работам. Для объекта «Только мне» сначала измените видимость в настройках доступа.</p>
    </template>
    <div v-if="!isUpts && form.visibility==='PARTICIPANTS'"><PersonPicker v-model="participant" label="Добавить участника" /><button type="button" :disabled="!participant" @click="participant&&!form.participantIds.includes(participant)&&form.participantIds.push(participant);participant=null">Добавить</button><div class="work-badges"><button v-for="id in form.participantIds" :key="id" type="button" @click="form.participantIds=form.participantIds.filter(x=>x!==id)">Участник #{{ id }} ×</button></div></div>
-   <div v-if="!isUpts" class="work-two"><label>Начало работы<input v-model="form.startDate" type="date" /></label><label>Крайний срок<input v-model="form.dueDate" type="date" /></label></div>
+   <div class="work-two"><label>Начало работы<input v-model="form.startDate" type="date" /></label><label>{{isUpts?'Окончание работы':'Крайний срок'}}<input v-model="form.dueDate" type="date" :min="form.startDate||undefined" /></label></div>
    <label v-if="!isUpts">Что мешает выполнению?<input v-model="form.blockedReason" maxlength="1000" placeholder="Например, ожидаем выгрузку от заказчика" /></label>
   </fieldset>
   <template v-if="task?.uptsContractId">
@@ -106,7 +106,7 @@ defineExpose({useProject:(p:WorkProjectDTO)=>{relationship.value='PROJECT';form.
   </template>
  </div>
  <section v-if="task?.uptsContractId" class="upts-task-files" aria-label="Документы работы">
-   <ProjectFiles v-if="selectedProject" :project="selectedProject" :contract-id="task.uptsContractId" :task-id="task.id" default-scope="SHARED" @pending="filesPending=$event" @work-state="fileWorkState" />
+   <ProjectFiles v-if="selectedProject" :project="selectedProject" :contract-id="task.uptsContractId" :task-id="task.id" :default-document-type="policy.requirements.flatMap(r=>r.documents||[])[0]" default-scope="SHARED" @pending="filesPending=$event" @work-state="fileWorkState" />
    <p class="work-muted">{{ workResultInstructions(task?.uptsWorkMeta||{}) }}</p>
    <p v-if="filesPending" class="work-muted">Завершите загрузку или очистите очередь файлов перед сохранением.</p>
  </section>
