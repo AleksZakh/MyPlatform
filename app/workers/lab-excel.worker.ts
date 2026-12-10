@@ -45,7 +45,7 @@ scope.onmessage=async({data})=>{
     if(result.length>LIMITS.results||changes>100000)throw Error('Отчёт слишком велик (60 000 строк / 100 000 изменений). Сравните меньший пакет.')
    }
    for(const b of books.values())for(const s of b.sheets){const key=JSON.stringify([b.id,s.name]);if(!seenOld.has(key)&&!seenNew.has(key))nextWarnings.push(`Исключён из сравнения: ${b.path} / ${s.name}.`)}
-   settings=[`Порог похожести: ${data.threshold}. Сопоставление строк по выбранному полю и разделу. Похожие названия требуют проверки.`]
+   settings=[`Порог похожести: ${data.threshold}. Сопоставление по содержанию, номеру пункта и контексту независимо от положения строки. Марка, характеристики и объём сравниваются по полным значениям. Неоднозначные пары требуют проверки.`]
    for(const p of plans){
     settings.push(`${books.get(p.oldId)?.path||'—'} / ${p.oldSheet||'—'} → ${books.get(p.newId)?.path||'—'} / ${p.newSheet||'—'}; строки заголовков: ${p.oldHeader} → ${p.newHeader}; ключевые столбцы: ${p.oldKey+1} → ${p.newKey+1}`)
     for(const f of p.fields.filter(v=>v.enabled))settings.push(`Поле «${f.label}»: старый столбец ${f.old<0?'нет':f.old+1}, новый ${f.next<0?'нет':f.next+1}; ${f.kind==='number'?'число':'текст / дата / реквизит'}.`)

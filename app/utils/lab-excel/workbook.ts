@@ -61,10 +61,25 @@ export function bookInfo(book:BookData):BookInfo {
 }
 export async function report(rows:Difference[],warnings:string[],settings:string|string[]):Promise<ArrayBuffer> {
  const book=new ExcelJS.Workbook();book.creator='Space';book.created=new Date()
+ const colors={same:'FFFFFFFF',changed:'FFFFF0B3',added:'FFD9EAFE',removed:'FFE2E8F0',review:'FFF0DEFF'}
+ const positions=book.addWorksheet('Сверка позиций')
+ const positionHeaders=['Пункт новой ведомости','Пункт старой ведомости','Статус','Наименование старое','Наименование новое','Ед. изм. старые','Ед. изм. новые','Объём старый','Объём новый','Разница объёма','Раздел новой ведомости / удалённой позиции','Старый файл','Новый файл','Старый лист','Новый лист','Строка Excel старая','Строка Excel новая','Способ сопоставления']
+ positions.addRow(positionHeaders);positions.views=[{state:'frozen',xSplit:3,ySplit:1}]
+ for(const row of rows){
+  const r=positions.addRow([row.newItem,row.oldItem,STATUS[row.status],row.oldName,row.newName,row.oldUnit??'',row.newUnit??'',row.oldQuantity??'',row.newQuantity??'',row.quantityDelta??'',row.section,row.oldFile,row.newFile,row.oldSheet,row.newSheet,row.oldRow,row.newRow,row.method])
+  r.eachCell({includeEmpty:true},cell=>{cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:colors[row.status]}};cell.font={color:{argb:'FF172338'}};cell.alignment={vertical:'top',wrapText:true}})
+  const mark=(col:number,color:string)=>{r.getCell(col).fill={type:'pattern',pattern:'solid',fgColor:{argb:color}};r.getCell(col).font={bold:true,color:{argb:'FF172338'}}}
+  if(row.nameChanged)mark(5,'FFFFE392')
+  if(row.unitChanged)mark(7,'FFFFE392')
+  if(row.quantityChanged){const color=row.quantityDelta===null?'FFFFE392':row.quantityDelta>0?'FFC8F1D2':row.quantityDelta<0?'FFFFCBCB':'FFFFE392';mark(9,color);mark(10,color)}
+ }
+ positions.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};positions.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF344B5E'}};positions.getRow(1).alignment={wrapText:true,vertical:'top'}
+ positions.autoFilter={from:{row:1,column:1},to:{row:Math.max(1,positions.rowCount),column:positionHeaders.length}}
+ positions.columns.forEach((c,i)=>{c.width=[3,4].includes(i)?65:[10,11,12,17].includes(i)?40:19})
  const headers=['Старый файл','Новый файл','Старый лист','Новый лист','Строка старая','Строка новая','Раздел','Статус','Сопоставление','Схожесть, %','Наименование старое','Наименование новое','Поле','Было','Стало','Изменение числа']
  const sheet=book.addWorksheet('Результат сверки');sheet.addRow(headers)
  sheet.views=[{state:'frozen',ySplit:1}]
- const colors={same:'FFFFFFFF',changed:'FFFFF0B3',added:'FFD9EAFE',removed:'FFE2E8F0',review:'FFF0DEFF'}
+
  for(const row of rows)for(const change of row.changes.length?row.changes:[null]){
   const r=sheet.addRow([row.oldFile,row.newFile,row.oldSheet,row.newSheet,row.oldRow,row.newRow,row.section,STATUS[row.status],row.method,row.score===null?'':Math.round(row.score*100),row.oldName,row.newName,change?.field||'',change?.before??'',change?.after??'',change?.delta??''])
   r.eachCell({includeEmpty:true},cell=>{cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:colors[row.status]}};cell.font={color:{argb:'FF172338'}};cell.alignment={vertical:'top',wrapText:true}})
@@ -74,7 +89,9 @@ export async function report(rows:Difference[],warnings:string[],settings:string
  sheet.autoFilter={from:{row:1,column:1},to:{row:Math.max(1,sheet.rowCount),column:headers.length}}
  sheet.columns.forEach((c,i)=>{c.width=[0,1,10,11,12,13,14].includes(i)?38:18})
  const note=book.addWorksheet('Параметры и замечания');note.columns=[{width:110}]
- note.addRow(['Сверка таблиц Excel — Space']);for(const setting of (Array.isArray(settings)?settings:[settings]))note.addRow([setting]);note.addRow(['Отчёт включает все результаты, независимо от фильтра на экране.'])
+ note.addRow(['Сверка таблиц Excel — Space']);for(const setting of (Array.isArray(settings)?settings:[settings]))note.addRow([setting]);note.addRow(['Отчёт включает все результаты, независимо от фильтра на экране. «Сверка позиций»: порядок и номера пунктов новой ведомости, затем удалённые/несопоставленные старые позиции. «Результат сверки»: подробные изменения всех выбранных полей.'])
+ note.addRow(['Номера пунктов взяты из исходных ведомостей, а не из номеров строк Excel. Перенумерация сама по себе не является изменением. Пустой номер означает отсутствие пункта или нераспознанный столбец.'])
+ note.addRow(['При изменении единицы измерения разница объёма не вычисляется. Фиолетовые позиции требуют проверки соответствия; выделение ячеек показывает отличия значений, но не подтверждает спорную пару.'])
  note.addRow(['Жёлтый — изменено; синий — добавлено; серый — удалено; фиолетовый — требуется проверка. Зелёное/красное новое число — увеличение/уменьшение.'])
  for(const warning of warnings)note.addRow([warning])
  note.eachRow(r=>{r.alignment={wrapText:true,vertical:'top'}})

@@ -1,16 +1,17 @@
+import { matchRows, materialProfile } from './matching'
 /** Content comparison only. Never evaluates formulas or removes specifications from equality. */
 export type Cell = string | number | null
 export interface SheetData { name: string; rows: Cell[][]; warnings: string[] }
 export interface BookData { id: string; name: string; path: string; sheets: SheetData[] }
-export interface SheetInfo { name: string; header: number; headers: string[]; preview: Cell[][]; count: number; identity: number; section: number; warnings: string[] }
+export interface SheetInfo { name: string; header: number; headers: string[]; preview: Cell[][]; count: number; identity: number; section: number; warnings: string[]; samples?:string[]; object?:string }
 export interface BookInfo { id: string; name: string; path: string; sheets: SheetInfo[] }
 export interface Mapping { old: number; next: number; label: string; enabled: boolean; kind: 'text' | 'number' }
 export interface Plan { oldId: string; newId: string; oldSheet: string; newSheet: string; oldHeader: number; newHeader: number; oldKey: number; newKey: number; fields: Mapping[] }
 export type Status = 'same' | 'changed' | 'added' | 'removed' | 'review'
 export interface Change { field: string; before: Cell; after: Cell; delta: number | null }
-export interface Difference { oldFile: string; newFile: string; oldSheet: string; newSheet: string; oldRow: number | null; newRow: number | null; section: string; oldName: string; newName: string; status: Status; method: string; score: number | null; changes: Change[] }
+export interface Difference { oldFile: string; newFile: string; oldSheet: string; newSheet: string; oldRow: number | null; newRow: number | null; section: string; oldName: string; newName: string; status: Status; method: string; score: number | null; changes: Change[]; oldItem:string; newItem:string; oldQuantity:Cell; newQuantity:Cell; oldUnit:Cell; newUnit:Cell; quantityDelta:number|null; nameChanged:boolean; quantityChanged:boolean; unitChanged:boolean }
 export const STATUS: Record<Status,string> = {same:'Без изменений',changed:'Изменено',added:'Добавлено',removed:'Удалено',review:'Требует проверки'}
-export const LIMITS = { files: 40, fileBytes: 10*1024*1024, totalBytes: 50*1024*1024, expandedBytes: 80*1024*1024, sheets: 30, rows: 15000, columns: 150, cells: 400000, results: 60000, fuzzyPairs: 1000000 }
+export const LIMITS = { files: 40, fileBytes: 10*1024*1024, totalBytes: 50*1024*1024, expandedBytes: 80*1024*1024, sheets: 30, rows: 15000, columns: 150, cells: 400000, results: 60000 }
 export function norm(value: Cell | undefined): string {
   return String(value ?? '').normalize('NFKC').toLowerCase().replace(/ё/g,'е')
     .replace(/куб\.?\s*м(?=\s|$|[.,;])/gu,'м3').replace(/\s+/g,' ').trim().replace(/[.,;]+$/g,'').trim()
@@ -32,7 +33,7 @@ function headerRole(s:string):string {
  if(/наименование|название|описание/.test(n))return 'name'
  if(/объем|количество|кол-во/.test(n))return 'quantity'
  if(/ед.*изм|единиц/.test(n))return 'unit'
- if(/^(№|no|n|номер)?\s*(п\/п|пп)$/.test(n))return 'ordinal'
+ if(/^(?:(?:№|no|n|номер)\s*(?:п\s*[/.]\s*п\.?|пп|пункта|позиции)?|п\s*[/.]\s*п\.?|пп|пункт|позиция)$/.test(n))return 'ordinal'
  return n
 }
 export function describe(sheet:SheetData,header?:number):SheetInfo {
@@ -53,7 +54,10 @@ export function describe(sheet:SheetData,header?:number):SheetInfo {
  const headers=Array.from({length:width},(_,c)=>String(sheet.rows[index]?.[c]??'').trim()||`Столбец ${c+1}`)
  const identity=headers.findIndex(h=>headerRole(h)==='name')
  const section=headers.findIndex(h=>/^раздел(?:\s|$)/.test(norm(h)))
- return {name:sheet.name,header:index+1,headers,preview:sheet.rows.slice(index+1,index+6),count:sheet.rows.length-index-1,identity:identity<0?0:identity,section,warnings:sheet.warnings}
+ const samples=[...new Set(sheet.rows.slice(index+1,index+501).map(r=>materialProfile(String(r[identity<0?0:identity]??'')).signature).filter(Boolean))]
+ let object=''
+ for(const row of sheet.rows.slice(0,index)){const at=row.findIndex(v=>/наименование объекта/.test(norm(v)));if(at>=0){object=String(row.slice(at+1).find(v=>norm(v))||'');if(object)break}}
+ return {name:sheet.name,header:index+1,headers,preview:sheet.rows.slice(index+1,index+6),count:sheet.rows.length-index-1,identity:identity<0?0:identity,section,warnings:sheet.warnings,samples,object}
 }
 export function mappings(old:SheetInfo,next:SheetInfo):Mapping[] {
  const used=new Set<number>();const result:Mapping[]=[]
@@ -84,6 +88,16 @@ export function sheetPlans(old:BookInfo|undefined,next:BookInfo|undefined):Plan[
  const make=(o?:SheetInfo,n?:SheetInfo):Plan=>({oldId:old?.id||'',newId:next?.id||'',oldSheet:o?.name||'',newSheet:n?.name||'',oldHeader:o?.header||1,newHeader:n?.header||1,oldKey:o?.identity||0,newKey:n?.identity||0,fields:o&&n?mappings(o,n):(o||n)!.headers.map((label,i)=>({old:o?i:-1,next:n?i:-1,label,enabled:headerRole(label)!=='ordinal',kind:headerRole(label)==='quantity'?'number':'text'}))})
  for(const o of old?.sheets||[]){
   let candidates=(next?.sheets||[]).filter(n=>!used.has(n.name)&&norm(n.name)===norm(o.name))
+  if(!candidates.length&&o.object){const same=(next?.sheets||[]).filter(n=>!used.has(n.name)&&!old?.sheets.some(v=>v!==o&&norm(v.name)===norm(n.name))&&norm(n.object)===norm(o.object));if(same.length===1&&(old?.sheets||[]).filter(v=>norm(v.object)===norm(o.object)).length===1)candidates=same}
+  if(!candidates.length){
+   const similarity=(a:SheetInfo,b:SheetInfo)=>{const x=new Set(a.samples||[]),y=new Set(b.samples||[]);return [...x].filter(v=>y.has(v)).length/Math.max(1,x.size,y.size)}
+   const ranked=(next?.sheets||[]).filter(n=>!used.has(n.name)&&!old?.sheets.some(v=>v!==o&&norm(v.name)===norm(n.name))).map(n=>({n,score:similarity(o,n)})).sort((a,b)=>b.score-a.score)
+   const best=ranked[0]
+   if(best&&best.score>=.6&&(ranked.length===1||best.score-ranked[1]!.score>=.1)){
+    const reverse=(old?.sheets||[]).map(v=>({v,score:similarity(v,best.n)})).sort((a,b)=>b.score-a.score)
+    if(reverse[0]?.v===o&&(reverse.length===1||best.score-reverse[1]!.score>=.1))candidates=[best.n]
+   }
+  }
   // A single sheet on each side can be renamed; user sees/edits this pair before comparison.
   if(!candidates.length&&old?.sheets.length===1&&next?.sheets.length===1)candidates=[next.sheets[0]!]
   const n=candidates.length===1?candidates[0]:undefined;if(n)used.add(n.name);plans.push(make(o,n))
@@ -103,13 +117,6 @@ function rows(sheet:SheetData,info:SheetInfo,key:number):Row[] {
  }
  return result
 }
-function base(s:string){return norm(s).replace(/гост\s*[рp]?\s*[\d.\-]+/giu,' ').replace(/\b[bfwвф]\d+[\p{L}\d]*/giu,' ').replace(/\d+/g,' ').replace(/[^\p{L}\s]/gu,' ').replace(/\s+/g,' ').trim()}
-function similarity(a:string,b:string):number {
- if(!a||!b)return 0;if(a===b)return 1
- const grams=(s:string)=>{const m=new Map<string,number>();for(let i=0;i<s.length-1;i++){const k=s.slice(i,i+2);m.set(k,(m.get(k)||0)+1)}return m}
- const x=grams(a),y=grams(b);let hit=0;for(const [k,v] of x)hit+=Math.min(v,y.get(k)||0)
- return 2*hit/Math.max(1,a.length+b.length-2)
-}
 export function compareSheet(old:SheetData|undefined,next:SheetData|undefined,plan:Plan,threshold=.8):{rows:Difference[];warnings:string[]} {
  const oi=old?describe(old,plan.oldHeader):undefined,ni=next?describe(next,plan.newHeader):undefined
  if(old&&(!Number.isInteger(plan.oldKey)||plan.oldKey<0||plan.oldKey>=oi!.headers.length))throw Error('Не выбрано поле сопоставления старых строк.')
@@ -123,33 +130,11 @@ export function compareSheet(old:SheetData|undefined,next:SheetData|undefined,pl
   if(f.old>=0)oldCols.add(f.old);if(f.next>=0)newCols.add(f.next)
  }
  const os=old?rows(old,oi!,plan.oldKey):[],ns=next?rows(next,ni!,plan.newKey):[]
- const used=new Set<number>();const matches=new Map<number,{i:number;method:string;score:number|null;review:boolean}>();const uncertainOld=new Set<number>(),uncertainNew=new Set<number>();const warnings:string[]=[]
  const cell=(r:Row,col:number)=>col<0?null:r.cells[col]??null
- const key=(r:Row)=>JSON.stringify([norm(r.section),norm(r.name)])
- const groups=new Map<string,number[]>();os.forEach((r,i)=>{{const k=key(r);if(!groups.has(k))groups.set(k,[]);groups.get(k)!.push(i)}})
- // Resolve identical duplicates by their entire selected content before considering edited names.
- ns.forEach((r,j)=>{const candidates=(groups.get(key(r))||[]).filter(i=>!used.has(i));const exact=candidates.find(i=>fields.every(f=>equal(cell(os[i]!,f.old),cell(r,f.next),f.kind)));if(exact!==undefined){used.add(exact);matches.set(j,{i:exact,method:'Совпадение содержания',score:1,review:false})}})
- const newCounts=new Map<string,number>();ns.forEach((r,j)=>{if(!matches.has(j))newCounts.set(key(r),(newCounts.get(key(r))||0)+1)})
- ns.forEach((r,j)=>{if(matches.has(j))return;const candidates=(groups.get(key(r))||[]).filter(i=>!used.has(i));if(norm(r.name)&&candidates.length===1&&newCounts.get(key(r))===1){used.add(candidates[0]!);matches.set(j,{i:candidates[0]!,method:'Наименование и раздел',score:1,review:false})}else if(candidates.length){candidates.forEach(i=>uncertainOld.add(i));uncertainNew.add(j)}})
- const remainingOld=os.map((_,i)=>i).filter(i=>!used.has(i)),remainingNew=ns.map((_,j)=>j).filter(j=>!matches.has(j))
- if(remainingOld.length*remainingNew.length>LIMITS.fuzzyPairs){
-  warnings.push('Слишком много вариантов нечёткого сопоставления. Несопоставленные строки помечены для проверки; выберите более точное ключевое поле.')
-  remainingOld.forEach(i=>uncertainOld.add(i));remainingNew.forEach(j=>uncertainNew.add(j))
- }else if(old&&next){
-  const byOld=new Map<number,Array<{j:number;score:number}>>(),byNew=new Map<number,Array<{i:number;score:number}>>()
-  const ob=os.map(r=>base(r.name)),nb=ns.map(r=>base(r.name))
-  for(const i of remainingOld)for(const j of remainingNew){
-   if(norm(os[i]!.section)!==norm(ns[j]!.section))continue
-   const score=Math.max(similarity(norm(os[i]!.name),norm(ns[j]!.name)),similarity(ob[i]!,nb[j]!)*.96)
-   if(score<threshold)continue
-   if(!byOld.has(i))byOld.set(i,[]);byOld.get(i)!.push({j,score});if(!byNew.has(j))byNew.set(j,[]);byNew.get(j)!.push({i,score})
-  }
-  for(const [i,c] of byOld){c.sort((a,b)=>b.score-a.score);const best=c[0]!;const reverse=byNew.get(best.j)!;reverse.sort((a,b)=>b.score-a.score)
-   if(!used.has(i)&&!matches.has(best.j)&&reverse[0]!.i===i&&(c.length===1||best.score-c[1]!.score>=.08)&&(reverse.length===1||best.score-reverse[1]!.score>=.08)){
-    used.add(i);matches.set(best.j,{i,method:'Предполагаемое соответствие — проверьте',score:best.score,review:true})
-   }else {uncertainOld.add(i);c.forEach(x=>uncertainNew.add(x.j))}
-  }
- }
+ const oldOrdinal=oi?.headers.findIndex(h=>headerRole(h)==='ordinal')??-1,newOrdinal=ni?.headers.findIndex(h=>headerRole(h)==='ordinal')??-1
+ const input=(data:Row[],isOld:boolean)=>data.map(r=>({name:r.name,section:r.section,item:String(cell(r,isOld?oldOrdinal:newOrdinal)??''),fingerprint:JSON.stringify(fields.map(f=>{const v=cell(r,isOld?f.old:f.next),n=number(v);return f.kind==='number'&&n!==null?n:norm(v)}))}))
+ const {matches,used,uncertainOld,uncertainNew,warnings}=matchRows(input(os,true),input(ns,false),threshold)
+ if(os.length&&oldOrdinal<0||ns.length&&newOrdinal<0)warnings.push('Не распознан столбец номера пункта в одной из ведомостей. Номера строк Excel не подставляются вместо пунктов. Проверьте строку заголовков.')
  const result:Difference[]=[]
  const emit=(o:Row|undefined,n:Row|undefined,review=false,method='',score:number|null=null)=>{
   const changes:Change[]=[]
@@ -161,9 +146,18 @@ export function compareSheet(old:SheetData|undefined,next:SheetData|undefined,pl
     const x=number(a),y=number(b);changes.push({field:f.label,before:a,after:b,delta:f.kind==='number'&&compatibleUnits&&o&&n&&f.old>=0&&f.next>=0&&x!==null&&y!==null?y-x:null})
    }
   }
-  result.push({oldFile:'',newFile:'',oldSheet:old?.name||'',newSheet:next?.name||'',oldRow:o?.index??null,newRow:n?.index??null,section:n?.section||o?.section||'',oldName:o?.name||'',newName:n?.name||'',status:review?'review':!o?'added':!n?'removed':changes.length?'changed':'same',method:method||(review?'Неоднозначное соответствие':!o?'Нет старой строки':!n?'Нет новой строки':''),score,changes})
+  const oldQuantityCol=oi?.headers.findIndex(h=>headerRole(h)==='quantity')??-1,newQuantityCol=ni?.headers.findIndex(h=>headerRole(h)==='quantity')??-1
+  const oldQuantity=o?cell(o,oldQuantityCol):null,newQuantity=n?cell(n,newQuantityCol):null
+  const oldU=o?cell(o,oldUnit):null,newU=n?cell(n,newUnit):null
+  const x=number(oldQuantity),y=number(newQuantity)
+  const fieldChanged=(oldCol:number,newCol:number)=>!!o&&!!n&&fields.some(f=>f.old===oldCol&&f.next===newCol&&!equal(cell(o,f.old),cell(n,f.next),f.kind))
+  result.push({oldFile:'',newFile:'',oldSheet:old?.name||'',newSheet:next?.name||'',oldRow:o?.index??null,newRow:n?.index??null,section:n?.section||o?.section||'',oldName:o?.name||'',newName:n?.name||'',status:review?'review':!o?'added':!n?'removed':changes.length?'changed':'same',method:method||(review?'Неоднозначное соответствие':!o?'Нет старой строки':!n?'Нет новой строки':''),score,changes,
+   oldItem:o?String(cell(o,oldOrdinal)??''):'',newItem:n?String(cell(n,newOrdinal)??''):'',oldQuantity,newQuantity,oldUnit:oldU,newUnit:newU,
+   quantityDelta:o&&n&&compatibleUnits&&x!==null&&y!==null?y-x:null,nameChanged:fieldChanged(plan.oldKey,plan.newKey),quantityChanged:fieldChanged(oldQuantityCol,newQuantityCol),unitChanged:fieldChanged(oldUnit,newUnit)})
  }
  ns.forEach((n,j)=>{const m=matches.get(j);emit(m?os[m.i]:undefined,n,m?.review||uncertainNew.has(j),m?.method,m?.score)})
  os.forEach((o,i)=>{if(!used.has(i))emit(o,undefined,uncertainOld.has(i))})
+ const paired=result.filter(r=>r.oldRow!==null&&r.newRow!==null).length
+ if(os.length>=20&&ns.length>=20&&paired<Math.min(os.length,ns.length)*.2)warnings.push('Сопоставлено меньше 20% строк. Проверьте пары листов, строку заголовков и столбцы наименования; не считайте все несопоставленные позиции подтверждёнными добавлениями/удалениями.')
  return {rows:result,warnings}
 }
