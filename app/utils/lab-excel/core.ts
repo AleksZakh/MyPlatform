@@ -1,15 +1,15 @@
 import { matchRows, materialProfile } from './matching'
 /** Content comparison only. Never evaluates formulas or removes specifications from equality. */
 export type Cell = string | number | null
-export interface SheetData { name: string; rows: Cell[][]; warnings: string[] }
+export interface SheetData { name: string; rows: Cell[][]; warnings: string[]; formulas?:Record<string,string> }
 export interface BookData { id: string; name: string; path: string; sheets: SheetData[] }
 export interface SheetInfo { name: string; header: number; headers: string[]; preview: Cell[][]; count: number; identity: number; section: number; warnings: string[]; samples?:string[]; object?:string }
 export interface BookInfo { id: string; name: string; path: string; sheets: SheetInfo[] }
 export interface Mapping { old: number; next: number; label: string; enabled: boolean; kind: 'text' | 'number' }
 export interface Plan { oldId: string; newId: string; oldSheet: string; newSheet: string; oldHeader: number; newHeader: number; oldKey: number; newKey: number; fields: Mapping[] }
 export type Status = 'same' | 'changed' | 'added' | 'removed' | 'review'
-export interface Change { field: string; before: Cell; after: Cell; delta: number | null }
-export interface Difference { oldFile: string; newFile: string; oldSheet: string; newSheet: string; oldRow: number | null; newRow: number | null; section: string; oldName: string; newName: string; status: Status; method: string; score: number | null; changes: Change[]; oldItem:string; newItem:string; oldQuantity:Cell; newQuantity:Cell; oldUnit:Cell; newUnit:Cell; quantityDelta:number|null; nameChanged:boolean; quantityChanged:boolean; unitChanged:boolean }
+export interface Change { field: string; before: Cell; after: Cell; delta: number | null; column?:number }
+export interface Difference { oldFile: string; newFile: string; oldSheet: string; newSheet: string; oldRow: number | null; newRow: number | null; section: string; oldName: string; newName: string; status: Status; method: string; score: number | null; changes: Change[]; oldItem:string; newItem:string; oldQuantity:Cell; newQuantity:Cell; oldUnit:Cell; newUnit:Cell; quantityDelta:number|null; nameChanged:boolean; quantityChanged:boolean; unitChanged:boolean; matchState?:'automatic'|'confirmed'|'pending'; groupId?:string; groupNote?:string; newHeaders?:string[]; newValues?:Cell[]; changedColumns?:number[]; oldDescription?:string; newDescription?:string; planIndex?:number; oldRefs?:string[]; newRefs?:string[] }
 export const STATUS: Record<Status,string> = {same:'Без изменений',changed:'Изменено',added:'Добавлено',removed:'Удалено',review:'Требует проверки'}
 export const LIMITS = { files: 40, fileBytes: 10*1024*1024, totalBytes: 50*1024*1024, expandedBytes: 80*1024*1024, sheets: 30, rows: 15000, columns: 150, cells: 400000, results: 60000 }
 export function norm(value: Cell | undefined): string {
@@ -23,13 +23,18 @@ export function number(value: Cell): number | null {
   if(!/^[+-]?(?:\d{1,3}(?: \d{3})+|\d+)(?:[.,]\d+)?(?:[eE][+-]?\d+)?$/.test(text))return null
   const n=Number(text.replace(/ /g,'').replace(',','.'));return Number.isFinite(n)?n:null
 }
-function equal(a:Cell,b:Cell,kind:Mapping['kind']) {
+export function equal(a:Cell,b:Cell,kind:Mapping['kind']) {
   const x=number(a),y=number(b)
   if(kind==='number'&&x!==null&&y!==null)return Math.abs(x-y)<=Number.EPSILON*4*Math.max(1,Math.abs(x),Math.abs(y))
   return norm(a)===norm(b)
 }
-function headerRole(s:string):string {
+export function headerRole(s:string):string {
  const n=norm(s)
+ if(/формула/.test(n))return 'calculation'
+ if(/^идентификатор|дополнительное описание/.test(n))return 'description'
+ if(/тип позиции/.test(n))return 'kind'
+ if(/ссылка.*чертеж|чертеж|спецификац/.test(n))return 'drawing'
+ if(/наименование файла/.test(n))return 'file'
  if(/наименование|название|описание/.test(n))return 'name'
  if(/объем|количество|кол-во/.test(n))return 'quantity'
  if(/ед.*изм|единиц/.test(n))return 'unit'
@@ -66,9 +71,9 @@ export function mappings(old:SheetInfo,next:SheetInfo):Mapping[] {
   if(found.length!==1){const role=headerRole(label);found=next.headers.map((h,j)=>({h,j})).filter(v=>!used.has(v.j)&&headerRole(v.h)===role)}
   const j=found.length===1?found[0]!.j:-1
   if(j>=0)used.add(j)
-  result.push({old:i,next:j,label,enabled:headerRole(label)!=='ordinal',kind:headerRole(label)==='quantity'?'number':'text'})
+  result.push({old:i,next:j,label,enabled:j>=0&&headerRole(label)!=='ordinal',kind:headerRole(label)==='quantity'?'number':'text'})
  })
- next.headers.forEach((label,j)=>{if(!used.has(j))result.push({old:-1,next:j,label,enabled:headerRole(label)!=='ordinal',kind:headerRole(label)==='quantity'?'number':'text'})})
+ next.headers.forEach((label,j)=>{if(!used.has(j))result.push({old:-1,next:j,label,enabled:false,kind:headerRole(label)==='quantity'?'number':'text'})})
  return result
 }
 export function filePairs(old:BookInfo[],next:BookInfo[]):Array<{oldId:string;newId:string}> {
