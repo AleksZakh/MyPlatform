@@ -1,18 +1,7 @@
 <template>
-    <div>
-        <div class="file_sistem_header">
-            <h3>Файловая система</h3>
-            <ResizableTable />
-        </div>
-        
-    </div>
+  <ResourceGate resource="lab.sampling-tests"><LabExcelCompare /></ResourceGate>
 </template>
-
 <script setup lang="ts">
-
+import ResourceGate from '~/components/access/ResourceGate.vue'
+import LabExcelCompare from './ExcelCompare.vue'
 </script>
-
-
-<style lang="css" scoped>
-
-</style>

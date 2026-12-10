@@ -47,7 +47,7 @@ const items = [
 
   {
     label:
-      'Файловая система',
+      'Сверка таблиц Excel',
 
     icon:
       'streamline-freehand-color:organization-files',

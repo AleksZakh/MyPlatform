@@ -97,7 +97,7 @@ const tabs = computed(() => {
       value: 'handbook',
     },
     {
-      label: 'Журнал событий',
+      label: 'Дополнительные функции',
       icon: 'tabler:logs',
       slot: 'eventsLog',
       value: 'eventsLog',
