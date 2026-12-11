@@ -84,8 +84,8 @@
       </form>
 
       <!-- Поиск и таблица -->
-      <div class="flex flex-col justify-start relative h-full">
-        <div class="mb-1 absolute top-0 left-0 right-0">
+      <div class="flex flex-col justify-start flex-1 min-h-0 gap-2">
+        <div class="shrink-0">
           <div class="relative">
             <input
               v-model="search"
@@ -111,7 +111,7 @@
         </div>
 
         <!-- Таблица -->
-        <div class="overflow-x-auto shadow-md rounded-lg border border-gray-200 overflow-y-auto absolute top-11 bottom-17 left-0 right-0">
+        <div class="overflow-auto shadow-md rounded-lg border border-gray-200 flex-1 min-h-0">
           <!-- Индикатор загрузки -->
           <div v-if="isLoading" class="flex justify-center items-center py-8">
             <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
@@ -206,13 +206,19 @@
         </div>
 
         <!-- Пагинация -->
-        <div class="mt-2 flex justify-between gap-3 items-center absolute bottom-0 left-0 right-0">
+        <div class="flex flex-wrap justify-between gap-3 items-center shrink-0">
           <div class="text-sm text-gray-700">
-            Показано с {{ (currentPage - 1) * pageSize + 1 }} по
+            Показано с {{ totalCount ? (currentPage - 1) * pageSize + 1 : 0 }} по
             {{ Math.min(currentPage * pageSize, totalCount) }}
             из {{ totalCount }} записей
           </div>
-          <div class="flex gap-2 items-center">
+          <div class="flex flex-wrap gap-2 items-center">
+            <label class="flex items-center gap-2 text-sm text-gray-700">
+              На странице:
+              <select v-model.number="pageSize" class="rounded-md border border-gray-300 bg-white px-2 py-1" aria-label="Количество материалов на странице">
+                <option v-for="size in [10, 25, 50]" :key="size" :value="size">{{ size }}</option>
+              </select>
+            </label>
             <button
               @click="previousPage"
               :disabled="currentPage === 1 || isLoading"
@@ -301,7 +307,7 @@ const currentMaterial = reactive({
 // ============================================
 
 const totalPages = computed(() => {
-  return Math.ceil(totalCount.value / pageSize.value);
+  return Math.max(1, Math.ceil(totalCount.value / pageSize.value));
 });
 
 // ============================================
@@ -334,7 +340,9 @@ async function loadManufacturers() {
 }
 
 // Загрузка материалов с сервера с пагинацией
+let materialsRequest = 0;
 async function loadMaterials() {
+  const request = ++materialsRequest;
   isLoading.value = true;
   try {
     const response = await $fetch('/api/lab/material', {
@@ -347,11 +355,17 @@ async function loadMaterials() {
       },
     });
     
+    if (request !== materialsRequest) return;
     if (response?.success) {
-      materials.value = response.data;
       totalCount.value = response.total;
+      if (currentPage.value > totalPages.value) {
+        currentPage.value = totalPages.value;
+        return await loadMaterials();
+      }
+      materials.value = response.data;
     }
   } catch (error) {
+    if (request !== materialsRequest) return;
     console.error('Ошибка загрузки материалов:', error);
     showTost(
       'Ошибка!',
@@ -361,7 +375,7 @@ async function loadMaterials() {
       5000
     );
   } finally {
-    isLoading.value = false;
+    if (request === materialsRequest) isLoading.value = false;
   }
 }
 

@@ -7,9 +7,9 @@
     color="info"
     variant="link"
     :ui="{
-      list: 'flex items-center justify-center ',
+      list: 'flex items-center justify-start overflow-y-auto min-h-0',
       label: 'text-balance font-normal text-base',
-      trigger: 'flex items-center px-4 py-8 max-w-27 flex-col',
+      trigger: 'flex items-center px-3 py-4 max-w-27 flex-col',
       content: 'relative p-2 bg-white rounded-xl border border-gray-200 shadow-sm h-full',
       indicator: 'absolute transition-all duration-300',
       leadingIcon: 'w-5 h-5 size-10',                  // иконка внутри триггера
@@ -34,10 +34,14 @@
     <template #objects>
       <ResourceGate resource="lab.test-objects"><LabObjectsForm /></ResourceGate>
     </template>
+    <template #rrdDictionaries>
+      <ResourceGate resource="lab.reviewed-documents.dictionaries"><RrdDictionaries /></ResourceGate>
+    </template>
   </UTabs>
 </template>
 
 <script setup lang="ts">
+import RrdDictionaries from "~/components/lab/reviewed-documents/Dictionaries.vue";
 import ResourceGate from "~/components/access/ResourceGate.vue";
 const items = [
   {
@@ -59,7 +63,8 @@ const items = [
     label: 'Объекты',
     icon: 'streamline-freehand-color:worldwide-web-location-pin',
     slot: 'objects'  // ← имя слота
-  }
+  },
+  { label: 'Справочники РРД', icon: 'lucide:book-open', slot: 'rrdDictionaries' }
 ];
 </script>
 

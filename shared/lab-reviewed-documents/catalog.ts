@@ -25,3 +25,5 @@ export const REVIEWED_DOCUMENT_STATUSES = [
   { key: 'RECOMMENDED', label: 'Рекомендовано' },
   { key: 'NOT_RECOMMENDED', label: 'Не рекомендовано' },
 ] as const;
+
+export const REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE = "lab.reviewed-documents.dictionaries";
