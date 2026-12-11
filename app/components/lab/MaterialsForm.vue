@@ -2,16 +2,20 @@
   <div class="p-0 absolute right-0 left-0 bottom-0 top-0">
     <!-- Основная карточка -->
     <div class="mx-auto bg-white rounded-xl shadow-lg px-4 py-2 absolute top-0 bottom-0 left-0 right-0 flex flex-col justify-start">
-      <h1 class="text-3xl font-bold text-gray-800 mb-2">
+      <header class="flex flex-wrap items-center justify-between gap-2 mb-1 shrink-0">
+      <h1 class="text-2xl font-bold text-gray-800">
         Материалы
       </h1>
+      <UButton v-if="!formOpen" type="button" color="success" size="sm" icon="lucide:plus" :disabled="isLoading" :aria-expanded="formOpen" @click="formOpen = true">Добавить</UButton>
+      </header>
 
       <!-- Форма добавления/редактирования -->
+      <HandbookSlidePanel :open="formOpen">
       <form
         @submit.prevent="saveMaterial"
-        class="bg-gray-50 rounded-lg shadow px-4 py-2 mb-2"
+        class="bg-gray-50 rounded-lg shadow px-3 py-2 mb-1"
       >
-        <div class="flex w-full gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 w-full">
           <div class="w-full">
             <label class="block text-sm font-medium text-gray-700 mb-1">
               Название материала <span class="text-red-500">*</span>
@@ -47,7 +51,7 @@
           -->
 
 
-          <div class="md:col-span-2 w-full">
+          <div class="min-w-0 w-full">
             <label class="block text-sm font-medium text-gray-700 mb-1">
               Примечание
             </label>
@@ -63,6 +67,7 @@
         <div class="mt-2 flex gap-3">
           <button
             type="submit"
+            :disabled="isLoading"
             :class="[
               'px-4 py-1 rounded-md text-white font-medium transition-colors',
               isEditing
@@ -73,7 +78,7 @@
             {{ isEditing ? 'Обновить' : 'Добавить' }}
           </button>
           <button
-            v-if="isEditing"
+            :disabled="isLoading"
             @click="cancelEdit"
             type="button"
             class="px-4 py-1 bg-gray-400 hover:bg-gray-500 text-white rounded-md font-medium transition-colors"
@@ -82,6 +87,7 @@
           </button>
         </div>
       </form>
+      </HandbookSlidePanel>
 
       <!-- Поиск и таблица -->
       <div class="flex flex-col justify-start flex-1 min-h-0 gap-2">
@@ -254,6 +260,7 @@
 </template>
 
 <script setup>
+import HandbookSlidePanel from './HandbookSlidePanel.vue';
 import { useDeletePermission } from '~/composables/useDeletePermission';
 import { requestDeletionReason, deletionErrorMessage } from '~/composables/useDeletionReason';
 const { canDelete, refreshDeletePermission } = useDeletePermission('lab.materials');
@@ -270,6 +277,7 @@ const { showTost } = useAppToasts();
 
 const search = ref('');
 const isEditing = ref(false);
+const formOpen = ref(false);
 const isLoading = ref(false);
 
 // Заголовки таблицы
@@ -470,6 +478,7 @@ const editMaterial = (material) => {
     note: material.note || '',
   });
   isEditing.value = true;
+  formOpen.value = true;
 };
 
 // Удаление материала
@@ -530,6 +539,7 @@ const resetForm = () => {
     note: '',
   });
   isEditing.value = false;
+  formOpen.value = false;
 };
 
 const cancelEdit = resetForm;
