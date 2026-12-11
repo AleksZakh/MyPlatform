@@ -8,7 +8,7 @@ export interface DirectorySecurityGroup {
 }
 const guidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const securityGroup = '(objectCategory=group)(groupType:1.2.840.113556.1.4.803:=2147483648)'
-import { configuredLabGroups, isLabGroupName, labGroupSearchTerms } from '../utils/lab-department-directory'
+import { configuredLabGroups, isLabGroupName, labGroupSearchTerms, labAdditionalDepartment, isLabAdditionalDepartment } from '../utils/lab-department-directory'
 const attributes = ['objectGUID', 'cn', 'sAMAccountName', 'distinguishedName', 'dn', 'groupType']
 
 export function escapeLdapFilter(value: string): string {
@@ -19,13 +19,13 @@ export function guidLdapFilter(value: string): string {
   const bytes = value.replace(/-/g, '').match(/../g)!
   return [3,2,1,0,5,4,7,6,8,9,10,11,12,13,14,15].map(i => `\\${bytes[i]}`).join('')
 }
-function groupFromRaw(raw: Record<string, unknown>): DirectorySecurityGroup | null {
+function groupFromRaw(raw: Record<string, unknown>, allowNonSecurity = false): DirectorySecurityGroup | null {
   const id = normalizeDirectoryObjectId(raw.objectGUID)
   const dn = raw.distinguishedName || raw.dn
   const name = raw.cn || raw.sAMAccountName
   if (!id || !guidPattern.test(id) || typeof dn !== 'string' || typeof name !== 'string') return null
   // Do not trust a distribution group even if the server ignored our filter.
-  if ((Number(raw.groupType) & 0x80000000) === 0) return null
+  if (!allowNonSecurity && (Number(raw.groupType) & 0x80000000) === 0) return null
   return { directoryObjectId: id, name, distinguishedName: dn }
 }
 async function queryDirectory(event: H3Event, filter: string, fields: string[], userScope = false, baseOverride?: string) {
@@ -52,12 +52,12 @@ async function queryDirectory(event: H3Event, filter: string, fields: string[], 
 export async function searchDirectoryGroups(event: H3Event, search: string): Promise<DirectorySecurityGroup[]> {
   const q = escapeLdapFilter(search.trim())
   const result = await queryDirectory(event, `(&${securityGroup}(|(cn=*${q}*)(sAMAccountName=*${q}*)))`, attributes)
-  return (result.groups || []).map(groupFromRaw).filter((g): g is DirectorySecurityGroup => !!g)
+  return (result.groups || []).map(raw => groupFromRaw(raw)).filter((g): g is DirectorySecurityGroup => !!g)
     .sort((a, b) => a.name.localeCompare(b.name)).slice(0, 51)
 }
 export async function findDirectoryGroup(event: H3Event, id: string): Promise<DirectorySecurityGroup | null> {
   const result = await queryDirectory(event, `(&${securityGroup}(objectGUID=${guidLdapFilter(id)}))`, attributes)
-  return (result.groups || []).map(groupFromRaw).find(g => g?.directoryObjectId === id.toLowerCase()) || null
+  return (result.groups || []).map(raw => groupFromRaw(raw)).find(g => g?.directoryObjectId === id.toLowerCase()) || null
 }
 /** Resolve the DB-bound AD object, never a browser-supplied login or group list. */
 export async function resolveDomainGroupIds(event: H3Event, directoryObjectId: string, login: string): Promise<string[]> {
@@ -67,7 +67,7 @@ export async function resolveDomainGroupIds(event: H3Event, directoryObjectId: s
   const groups = await queryDirectory(event,
     `(&${securityGroup}(member:1.2.840.113556.1.4.1941:=${escapeLdapFilter(user.distinguishedName)}))`, attributes)
   // Includes nested member links. AD primaryGroupID is deliberately not interpreted as a role.
-  return [...new Set((groups.groups || []).map(groupFromRaw).filter((g): g is DirectorySecurityGroup => !!g)
+  return [...new Set((groups.groups || []).map(raw => groupFromRaw(raw)).filter((g): g is DirectorySecurityGroup => !!g)
     .map(g => g.directoryObjectId))].sort()
 }
 
@@ -94,13 +94,15 @@ export async function listLabDirectoryMembers(event: H3Event): Promise<Directory
     const q = escapeLdapFilter(term);
     return [`(cn=${explicit.length ? q : `*${q}*`})`, `(sAMAccountName=${explicit.length ? q : `*${q}*`})`];
   }).join('');
-  const result = await queryDirectory(event, `(&${securityGroup}(|${conditions}))`, [...attributes, 'objectCategory', 'objectClass'], false, domainDN);
+  // Card-only exception: also include the named department group, even if non-security.
+  const additional = escapeLdapFilter(labAdditionalDepartment);
+  const result = await queryDirectory(event, `(&(objectCategory=group)(|(&${securityGroup}(|${conditions}))(cn=${additional})(sAMAccountName=${additional})))`, [...attributes, 'objectCategory', 'objectClass'], false, domainDN);
   const groups = new Map<string, DirectorySecurityGroup>();
   const matchedNames = new Set<string>();
   for (const raw of result.groups || []) {
     const names = [raw.cn, raw.sAMAccountName].filter((name): name is string => typeof name === 'string');
     if (!names.some(name => isLabGroupName(name, explicit))) continue;
-    const group = groupFromRaw(raw);
+    const group = groupFromRaw(raw, names.some(isLabAdditionalDepartment));
     if (!group) throw new Error('ULK_AD_GROUP_IDENTITY_INVALID');
     groups.set(group.directoryObjectId, group);
     for (const name of names) for (const normalized of configuredLabGroups(name)) matchedNames.add(normalized);
@@ -118,6 +120,19 @@ export async function listLabDirectoryMembers(event: H3Event): Promise<Directory
       if (!user.accountDisabled) members.push(user);
     }
   }
+  // The phonebook displays AD department rather than group membership. Include the
+  // exact department as another card-only source; never use it to grant access.
+  const departmentResult = await queryDirectory(event,
+    `(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(department=${additional}))`,
+    [...DIRECTORY_USER_ATTRIBUTES, 'objectCategory', 'objectClass'], true, domainDN);
+  let departmentCount = 0;
+  for (const raw of departmentResult.users || []) {
+    const user = normalizeDirectoryUser(raw);
+    if (!user || !isLabAdditionalDepartment(user.department)) continue;
+    if (!user.directoryObjectId) throw new Error('ULK_AD_MEMBER_IDENTITY_INVALID');
+    if (!user.accountDisabled) { members.push(user); departmentCount++; }
+  }
+  console.info(`[ULK AD] Department match: ${labAdditionalDepartment}; active accounts: ${departmentCount}`);
   console.info(`[ULK AD] Groups: ${selected.map(group => group.name).join('; ')}`);
   return members;
 }

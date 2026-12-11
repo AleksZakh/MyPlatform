@@ -10,12 +10,17 @@ export type LabDirectorySummary = { employeeCount: number | null; manager: { nam
 export const unavailableLabDirectory = (): LabDirectorySummary => ({ employeeCount: null, manager: null });
 
 const normalize = (value: string | null | undefined) => (value ?? '').normalize('NFKC').toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').replace(/[‐‑‒–—−]/g, '-').replace(/\s+/g, ' ').trim();
+export const labAdditionalDepartment = 'Отдел лабораторного контроля';
+export function isLabAdditionalDepartment(name: string | null | undefined): boolean {
+  return normalize(name) === normalize(labAdditionalDepartment);
+}
 export const labGroupSearchTerms = ['УЛК', 'ОЛК', 'ГЛК', 'ULK', 'OLK', 'GLK', 'лаборатор'] as const;
 export function configuredLabGroups(value: string | undefined): string[] {
   return [...new Set((value ?? '').split(';').map(normalize).filter(Boolean))];
 }
 export function isLabGroupName(name: string, explicit: readonly string[] = []): boolean {
   const n = normalize(name);
+  if (isLabAdditionalDepartment(n)) return true;
   if (explicit.length) return explicit.includes(n);
   return /(?:^|[^\p{L}\p{N}])(?:улк|олк|глк|ulk|olk|glk)(?=$|[^\p{L}]|[0-9])/u.test(n)
     || /(?:управление|отдел|группа) лабораторного контроля/u.test(n);
