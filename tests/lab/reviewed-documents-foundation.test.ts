@@ -49,8 +49,8 @@ test('other departments keep existing route policies', () => {
   assert.deepEqual(pageAccess('/departments/lab/sampling'), { resources: ['lab.sampling-tests'] });
 });
 
-test('the workspace only offers explicit VIEW permission, excluded from role template grants', () => {
-  assert.deepEqual(assignableActions({ key: REVIEWED_DOCUMENTS_RESOURCE, type: 'FEATURE' }), ['VIEW']);
+test('the workspace offers explicit VIEW and CREATE permissions, excluded from role template grants', () => {
+  assert.deepEqual(assignableActions({ key: REVIEWED_DOCUMENTS_RESOURCE, type: 'FEATURE' }), ['VIEW','CREATE']);
   const row = { key: REVIEWED_DOCUMENTS_RESOURCE, type: 'FEATURE' } as AccessRow;
   for (const role of liveRoles) {
     for (const action of ['VIEW', 'CREATE', 'UPDATE', 'DELETE'] as const) {

@@ -28,7 +28,7 @@ const featureActions: Readonly<Record<string, readonly AccessActionName[]>> = {
   'lab.event-journal': ['VIEW'],
   [REVIEWED_DOCUMENTS_AUDIT_RESOURCE]: ['VIEW'], // Explicit grant; never inherit the laboratory observer role.
   [REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE]: ['VIEW', 'CREATE', 'UPDATE'],
-  [REVIEWED_DOCUMENTS_RESOURCE]: ['VIEW'], // Workspace only; independent RRD roles in a later release.
+  [REVIEWED_DOCUMENTS_RESOURCE]: ['VIEW', 'CREATE'], // Explicit RRD creation only; no automatic role grants.
   'lab.incoming-control.edit-lock-override': ['UPDATE'],
 }
 
