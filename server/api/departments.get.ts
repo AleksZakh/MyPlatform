@@ -1,10 +1,12 @@
-// Department metadata reads only the saved AD cache; no live LDAP request.
+// Other department metadata is unchanged; ULK has a dedicated short-lived AD group snapshot.
 import { defineEventHandler } from 'h3';
 import { adCache } from '../utils/adCache';
 import { resolveDepartmentManager, resolveOintoDirectory } from '../utils/department-manager';
+import { resolveLabDirectory } from '../services/lab-department-directory.service';
+import { REVIEWED_DOCUMENTS_TITLE, REVIEWED_DOCUMENTS_TAB } from '../../shared/lab-reviewed-documents/catalog';
 import { OINTO_TITLE, OINTO_PATH, OINTO_SECTIONS } from '../../shared/ointo';
-export default defineEventHandler(async () => {
-  const cachedUsers = await adCache.getUsers();
+export default defineEventHandler(async event => {
+  const [cachedUsers, lab] = await Promise.all([adCache.getUsers(), resolveLabDirectory(event)]);
   const uptsManager = resolveDepartmentManager(cachedUsers, 'Евгений Миронычев');
   const ointo = resolveOintoDirectory(cachedUsers);
   return [
@@ -46,15 +48,15 @@ export default defineEventHandler(async () => {
     },
     {
       id: 'labcontrol',
-      name: 'Лабораторный контроль',
+      name: 'Лабораторный контроль (УЛК)',
       slug: '/departments/lab',
       icon: 'streamline-freehand-color:amusement-park-strength-meter',
-      manager: { name: 'Кирилл Голюбин', avatar: '' },
-      employeeCount: 20,
+      manager: lab.manager,
+      employeeCount: lab.employeeCount,
       quickLinks: [
-        { label: 'Реестр вх.контроля', url: '/departments/lab/' },
-        { label: 'Протокол испытаний', url: '/departments/lab/testprotocol' },
-        { label: 'Отбор проб', url: '/departments/lab/sampling' },
+        { label: 'Реестр вх.контроля', url: '/departments/lab?module=incomingInspection' },
+        { label: REVIEWED_DOCUMENTS_TITLE, url: `/departments/lab?module=${REVIEWED_DOCUMENTS_TAB}` },
+        { label: 'Справочник УЛК', url: '/departments/lab?module=handbook' },
       ],
     },
     {

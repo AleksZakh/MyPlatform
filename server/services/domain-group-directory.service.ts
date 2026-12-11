@@ -1,5 +1,5 @@
 import { createError, type H3Event } from 'h3'
-import { createAdClient, findDomainUser, normalizeDirectoryObjectId } from './ad-directory.service'
+import { createAdClient, findDomainUser, normalizeDirectoryObjectId, normalizeDirectoryUser, DIRECTORY_USER_ATTRIBUTES, type DirectoryUser } from './ad-directory.service'
 
 export interface DirectorySecurityGroup {
   directoryObjectId: string
@@ -8,6 +8,7 @@ export interface DirectorySecurityGroup {
 }
 const guidPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const securityGroup = '(objectCategory=group)(groupType:1.2.840.113556.1.4.803:=2147483648)'
+import { configuredLabGroups, isLabGroupName, labGroupSearchTerms } from '../utils/lab-department-directory'
 const attributes = ['objectGUID', 'cn', 'sAMAccountName', 'distinguishedName', 'dn', 'groupType']
 
 export function escapeLdapFilter(value: string): string {
@@ -27,9 +28,9 @@ function groupFromRaw(raw: Record<string, unknown>): DirectorySecurityGroup | nu
   if ((Number(raw.groupType) & 0x80000000) === 0) return null
   return { directoryObjectId: id, name, distinguishedName: dn }
 }
-async function queryDirectory(event: H3Event, filter: string, fields: string[], userScope = false) {
+async function queryDirectory(event: H3Event, filter: string, fields: string[], userScope = false, baseOverride?: string) {
   const config = useRuntimeConfig(event).ad as { baseDN: string; groupsBaseDN?: string }
-  const baseDN = userScope ? config.baseDN : config.groupsBaseDN
+  const baseDN = baseOverride || (userScope ? config.baseDN : config.groupsBaseDN)
   if (!baseDN) throw createError({ statusCode: 503, statusMessage: 'AD_GROUPS_BASE_DN_REQUIRED',
     data: { code: 'AD_GROUPS_BASE_DN_REQUIRED', message: 'Задайте NUXT_AD_GROUPS_BASE_DN для поиска групп AD.' } })
   const client = createAdClient(event)
@@ -79,4 +80,44 @@ export async function directoryGroupUserIds(event: H3Event, id: string): Promise
     ['objectGUID', 'sAMAccountName', 'userAccountControl'], true)
   return [...new Set((result.users || []).filter(u => (Number(u.userAccountControl || 0) & 2) === 0)
     .map(u => normalizeDirectoryObjectId(u.objectGUID)?.toLowerCase()).filter((id): id is string => !!id))]
+}
+
+/** Complete ULK roster, not the admin search's 51-result preview. Only this card uses it. */
+export async function listLabDirectoryMembers(event: H3Event): Promise<DirectoryUser[]> {
+  const config = useRuntimeConfig(event).ad as { groupsBaseDN?: string };
+  // Search the configured AD domain, not just a single regional OU or the portal's user cache.
+  const domainDN = config.groupsBaseDN?.split(',').map(part => part.trim()).filter(part => /^DC=/i.test(part)).join(',');
+  if (!domainDN) throw new Error('ULK_AD_DOMAIN_SCOPE_MISSING');
+  const explicit = configuredLabGroups(process.env.SPACE_ULK_AD_GROUPS);
+  const terms = explicit.length ? (process.env.SPACE_ULK_AD_GROUPS ?? '').split(';').map(name => name.trim()).filter(Boolean) : labGroupSearchTerms;
+  const conditions = terms.flatMap(term => {
+    const q = escapeLdapFilter(term);
+    return [`(cn=${explicit.length ? q : `*${q}*`})`, `(sAMAccountName=${explicit.length ? q : `*${q}*`})`];
+  }).join('');
+  const result = await queryDirectory(event, `(&${securityGroup}(|${conditions}))`, [...attributes, 'objectCategory', 'objectClass'], false, domainDN);
+  const groups = new Map<string, DirectorySecurityGroup>();
+  const matchedNames = new Set<string>();
+  for (const raw of result.groups || []) {
+    const names = [raw.cn, raw.sAMAccountName].filter((name): name is string => typeof name === 'string');
+    if (!names.some(name => isLabGroupName(name, explicit))) continue;
+    const group = groupFromRaw(raw);
+    if (!group) throw new Error('ULK_AD_GROUP_IDENTITY_INVALID');
+    groups.set(group.directoryObjectId, group);
+    for (const name of names) for (const normalized of configuredLabGroups(name)) matchedNames.add(normalized);
+  }
+  if (!groups.size || explicit.some(name => !matchedNames.has(name))) throw new Error('ULK_AD_GROUPS_NOT_FOUND');
+  const selected = [...groups.values()];
+  const members: DirectoryUser[] = [];
+  // Bound the LDAP filter size; a failure in any batch invalidates the whole result.
+  for (let offset = 0; offset < selected.length; offset += 20) {
+    const membership = selected.slice(offset, offset + 20).map(group => `(memberOf:1.2.840.113556.1.4.1941:=${escapeLdapFilter(group.distinguishedName)})`).join('');
+    const batch = await queryDirectory(event, `(&(objectCategory=person)(objectClass=user)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(|${membership}))`, [...DIRECTORY_USER_ATTRIBUTES, 'objectCategory', 'objectClass'], true, domainDN);
+    for (const raw of batch.users || []) {
+      const user = normalizeDirectoryUser(raw);
+      if (!user?.directoryObjectId) throw new Error('ULK_AD_MEMBER_IDENTITY_INVALID');
+      if (!user.accountDisabled) members.push(user);
+    }
+  }
+  console.info(`[ULK AD] Groups: ${selected.map(group => group.name).join('; ')}`);
+  return members;
 }

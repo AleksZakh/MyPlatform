@@ -80,7 +80,7 @@ useHead({
 //     value: 'eventsLog',
 //   },
 //   {
-//     label: 'Справочник лаборатории',
+//     label: 'Справочник УЛК',
 //     icon: 'streamline-freehand-color:book-bookmark',
 //     slot: 'handbook', // этот слот будет отображаться для вкладки
 //     value: 'handbook', // значение для v-model
@@ -97,12 +97,12 @@ const tabs = computed(() => {
     },
     {
       label: REVIEWED_DOCUMENTS_TITLE,
-      icon: 'lucide:files',
+      icon: 'streamline-freehand-color:office-stamp-document',
       slot: REVIEWED_DOCUMENTS_TAB,
       value: REVIEWED_DOCUMENTS_TAB,
     },
     {
-      label: 'Справочник лаборатории',
+      label: 'Справочник УЛК',
       icon: 'streamline-freehand-color:book-bookmark',
       slot: 'handbook',
       value: 'handbook',
@@ -128,8 +128,17 @@ const tabs = computed(() => {
   return baseTabs;
 });
 
-// Активная вкладка (по умолчанию первая)
-const activeTab = ref('incomingInspection');
+// Deep links from the home card and tab switches use the same route state.
+const route = useRoute();
+const router = useRouter();
+const activeTab = computed<string>({
+  get: () => typeof route.query.module === 'string' && tabs.value.some(tab => tab.value === route.query.module)
+    ? route.query.module : 'incomingInspection',
+  set: (value) => {
+    if (!tabs.value.some(tab => tab.value === value) || value === activeTab.value) return;
+    void router.replace({ query: { ...route.query, module: value === 'incomingInspection' ? undefined : value } });
+  },
+});
 definePageMeta({
   breadcrumb: 'Блог'
 })
