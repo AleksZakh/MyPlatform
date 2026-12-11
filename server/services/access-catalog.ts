@@ -1,6 +1,7 @@
 import { ACCESS_ACTIONS, type AccessActionName } from '../../shared/types/access-management'
 
 import { OINTO_RESOURCE } from '../../shared/ointo';
+import { REVIEWED_DOCUMENTS_RESOURCE } from '../../shared/lab-reviewed-documents/catalog';
 
 /** Explicit operations for non-table resources. Extend here when adding a feature. */
 const featureActions: Readonly<Record<string, readonly AccessActionName[]>> = {
@@ -25,6 +26,7 @@ const featureActions: Readonly<Record<string, readonly AccessActionName[]>> = {
   // Reserved until scoped delegation is implemented; legacy grants can be revoked.
   'admin.department-permissions': [],
   'lab.event-journal': ['VIEW'],
+  [REVIEWED_DOCUMENTS_RESOURCE]: ['VIEW'], // Workspace only; independent RRD roles in a later release.
   'lab.incoming-control.edit-lock-override': ['UPDATE'],
 }
 

@@ -17,6 +17,9 @@
         <template #incomingInspection>
           <ResourceGate resource="lab.sampling-tests"><LabIncominginspection /></ResourceGate>
         </template>
+        <template #reviewedDocuments>
+          <ResourceGate :resource="REVIEWED_DOCUMENTS_RESOURCE"><ReviewWorkspace /></ResourceGate>
+        </template>
         <template #eventsLog>
           <LabResearch  />
           <!-- <LabResearch v-if="acceptUserList.includes(LoginUser?.username)" /> -->
@@ -34,6 +37,8 @@
 
 <script setup lang="ts">
 import ResourceGate from "~/components/access/ResourceGate.vue";
+import ReviewWorkspace from '~/components/lab/reviewed-documents/ReviewWorkspace.vue';
+import { REVIEWED_DOCUMENTS_RESOURCE, REVIEWED_DOCUMENTS_TITLE, REVIEWED_DOCUMENTS_TAB } from '~~/shared/lab-reviewed-documents/catalog';
 
 // const { user, clear } = useUserSession();
 const userStore = useUserStore();
@@ -89,6 +94,12 @@ const tabs = computed(() => {
       icon: 'streamline-freehand-color:disability-blind-read',
       slot: 'incomingInspection',
       value: 'incomingInspection',
+    },
+    {
+      label: REVIEWED_DOCUMENTS_TITLE,
+      icon: 'lucide:files',
+      slot: REVIEWED_DOCUMENTS_TAB,
+      value: REVIEWED_DOCUMENTS_TAB,
     },
     {
       label: 'Справочник лаборатории',

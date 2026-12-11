@@ -1,0 +1,26 @@
+/** RRD owns its domain; do not import diagnostic, UPTS or OINTO entities here. */
+export const REVIEWED_DOCUMENTS_RESOURCE = 'lab.reviewed-documents';
+export const REVIEWED_DOCUMENTS_TITLE = 'Реестр рассмотренной документации';
+export const REVIEWED_DOCUMENTS_TAB = 'reviewedDocuments';
+
+/** Initial list from Appendix 3. This is a seed specification, not a live dictionary. */
+export const REVIEWED_DOCUMENT_TYPES = [
+  { code: 'БСТ', name: 'Состав бетонной смеси' },
+  { code: 'РАСТВ', name: 'Состав растворной смеси' },
+  { code: 'ЦПС', name: 'Состав цементно-песчаной смеси' },
+  { code: 'АБС', name: 'Состав асфальтобетонной смеси' },
+  { code: 'ЩПС', name: 'Состав щебеночно-песчаной смеси' },
+  { code: 'ТК', name: 'Технологическая карта' },
+  { code: 'ТР', name: 'Технологический регламент' },
+  { code: 'ППР', name: 'Проект производства работ' },
+  { code: 'УГ', name: 'Состав укрепленного грунта' },
+  { code: 'ОМС', name: 'Органоминеральная смесь' },
+  { code: 'АГБС', name: 'Асфальтогранулобетонная смесь' },
+  { code: 'РРК', name: 'Руководство по контролю качества работ' },
+] as const;
+
+export const REVIEWED_DOCUMENT_STATUSES = [
+  { key: 'IN_REVIEW', label: 'На рассмотрении' },
+  { key: 'RECOMMENDED', label: 'Рекомендовано' },
+  { key: 'NOT_RECOMMENDED', label: 'Не рекомендовано' },
+] as const;
