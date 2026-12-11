@@ -26,7 +26,7 @@ const columns = [
   <section class="rrd-workspace" :aria-label="REVIEWED_DOCUMENTS_TITLE">
     <header class="rrd-header">
       <div class="rrd-heading">
-        <Icon name="lucide:files" size="22" aria-hidden="true" />
+        <Icon name="streamline-freehand-color:office-stamp-document" size="22" aria-hidden="true" />
         <h1>{{ REVIEWED_DOCUMENTS_TITLE }}</h1>
       </div>
       <div class="rrd-tools" aria-label="Функции реестра">

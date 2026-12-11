@@ -42,12 +42,12 @@ import ResourceGate from "~/components/access/ResourceGate.vue";
 const items = [
   {
     label: 'ПЛП',
-    icon: 'streamline:shipping-transfer-truck-time-truck-shipping-delivery-time-waiting-delay',
+    icon: 'lucide:truck',
     slot: 'plp'  // ← имя слота
   },
   {
     label: 'Материалы',
-    icon: 'game-icons:concrete-bag',
+    icon: 'streamline-freehand-color:module-building-blocks',
     slot: 'materials'  // ← имя слота
   },
   {

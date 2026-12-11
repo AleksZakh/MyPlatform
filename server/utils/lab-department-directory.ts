@@ -3,6 +3,7 @@ export interface LabDirectoryPerson {
   directoryObjectId: string | null;
   fullName: string;
   department: string | null;
+  email?: string | null;
   position: string | null;
   accountDisabled: boolean;
 }
@@ -28,7 +29,13 @@ export function isLabGroupName(name: string, explicit: readonly string[] = []): 
 const centralDepartments = new Set(['улк', 'управление лабораторного контроля', 'управление лабораторного контроля (улк)', 'улк (управление лабораторного контроля)', 'лабораторный контроль (улк)']);
 const explicitHeadTitles = new Set(['начальник улк', 'руководитель улк', 'начальник управления лабораторного контроля', 'руководитель управления лабораторного контроля', 'начальник управления лабораторного контроля (улк)', 'руководитель управления лабораторного контроля (улк)']);
 const genericHeadTitles = new Set(['начальник управления', 'руководитель управления']);
-export function summarizeLabDirectory(users: readonly LabDirectoryPerson[]): LabDirectorySummary {
+const centralOlKDepartments = new Set(['олк', 'отдел лабораторного контроля', 'отдел лабораторного контроля (олк)', 'олк (отдел лабораторного контроля)']);
+const explicitOlKHeadTitles = new Set(['начальник олк', 'руководитель олк', 'начальник отдела лабораторного контроля', 'руководитель отдела лабораторного контроля', 'начальник отдела лабораторного контроля (олк)', 'руководитель отдела лабораторного контроля (олк)']);
+const genericOlKHeadTitles = new Set(['начальник отдела', 'руководитель отдела']);
+// Previous card assignment, verified against AD rather than displayed as static text.
+// Only a unique, active member of the central department can satisfy the fallback.
+export const previousLabManagerEmail = 'k.golubin@avtodor-eng.ru';
+export function summarizeLabDirectory(users: readonly LabDirectoryPerson[], configuredManagerEmail = ''): LabDirectorySummary {
   const members = new Map<string, LabDirectoryPerson>();
   for (const user of users) {
     if (user.accountDisabled) continue;
@@ -37,10 +44,23 @@ export function summarizeLabDirectory(users: readonly LabDirectoryPerson[]): Lab
     if (!id) throw new Error('ULK_AD_MEMBER_GUID_MISSING');
     members.set(id, user);
   }
-  const heads = [...members.values()].filter(user => {
+  const active = [...members.values()];
+  const central = (user: LabDirectoryPerson) => centralDepartments.has(normalize(user.department)) || centralOlKDepartments.has(normalize(user.department));
+  const byEmail = (email: string) => active.filter(user => user.fullName.trim() && central(user) && normalize(user.email) === normalize(email));
+  const result = (heads: LabDirectoryPerson[]): LabDirectorySummary => ({ employeeCount: members.size, manager: heads.length === 1 ? { name: heads[0]!.fullName.trim().replace(/\s+/g, ' '), avatar: '' } : null });
+  // Explicit configured assignment is optional; never silently fall back if invalid.
+  if (configuredManagerEmail.trim()) return result(byEmail(configuredManagerEmail));
+  const heads = active.filter(user => {
     const position = normalize(user.position);
     return user.fullName.trim() && (explicitHeadTitles.has(position)
       || (centralDepartments.has(normalize(user.department)) && genericHeadTitles.has(position)));
   });
-  return { employeeCount: members.size, manager: heads.length === 1 ? { name: heads[0]!.fullName.trim().replace(/\s+/g, ' '), avatar: '' } : null };
+  if (heads.length) return result(heads);
+  const departmentHeads = active.filter(user => {
+    const position = normalize(user.position);
+    return user.fullName.trim() && centralOlKDepartments.has(normalize(user.department))
+      && (explicitOlKHeadTitles.has(position) || genericOlKHeadTitles.has(position));
+  });
+  if (departmentHeads.length) return result(departmentHeads);
+  return result(byEmail(previousLabManagerEmail));
 }

@@ -1,5 +1,6 @@
 <template>
   <UTabs
+    v-model="activeExtra"
     :items="items"
     orientation="vertical"
     class="vertical-tabs absolute inset-0"
@@ -24,6 +25,10 @@
       <ResourceGate resource="lab.event-journal"><LabEventJournal /></ResourceGate>
     </template>
 
+    <template #rrd_journal>
+      <ResourceGate v-if="activeExtra === 'rrd_journal'" resource="lab.reviewed-documents.audit" view-endpoint="/api/lab/reviewed-documents/journal-open"><ReviewedJournal /></ResourceGate>
+    </template>
+
     <template #file_system>
       <LabFileSystem />
     </template>
@@ -33,6 +38,8 @@
 
 <script setup lang="ts">
 import ResourceGate from "~/components/access/ResourceGate.vue";
+import ReviewedJournal from "~/components/lab/reviewed-documents/ReviewedJournal.vue";
+const activeExtra = ref('event_journal');
 const items = [
   {
     label:
@@ -43,6 +50,14 @@ const items = [
 
     slot:
       'event_journal',
+    value: 'event_journal',
+  },
+
+  {
+    label: 'Журнал событий РРД',
+    icon: 'lucide:scroll-text',
+    slot: 'rrd_journal',
+    value: 'rrd_journal',
   },
 
   {
@@ -54,6 +69,7 @@ const items = [
 
     slot:
       'file_system',
+    value: 'file_system',
   },
 ]
 </script>

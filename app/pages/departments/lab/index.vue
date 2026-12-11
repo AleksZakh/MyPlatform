@@ -18,7 +18,7 @@
           <ResourceGate resource="lab.sampling-tests"><LabIncominginspection /></ResourceGate>
         </template>
         <template #reviewedDocuments>
-          <ResourceGate :resource="REVIEWED_DOCUMENTS_RESOURCE"><ReviewWorkspace /></ResourceGate>
+          <ResourceGate v-if="activeTab === REVIEWED_DOCUMENTS_TAB" :resource="REVIEWED_DOCUMENTS_RESOURCE" view-endpoint="/api/lab/reviewed-documents/open"><ReviewWorkspace /></ResourceGate>
         </template>
         <template #eventsLog>
           <LabResearch  />

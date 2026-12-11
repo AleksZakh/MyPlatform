@@ -16,7 +16,12 @@ export default defineNuxtPlugin(() => {
     if(denied.value.actorId!==currentUser){denied.value=null;return;}
     const target=usagePage(denied.value.target);if(target)record('ACCESS_DENIED',target);denied.value=null;
   },{immediate:true});
-  const stopRouter=router.afterEach((_to,_from,failure)=>{if(!failure)page();});
+  const stopRouter=router.afterEach((to,from,failure)=>{
+    if(failure)return;
+    // RRD entry is recorded by its authenticated server endpoint, not a browser PAGE event.
+    if(to.path==='/departments/lab' && from.path===to.path && to.query.module==='reviewedDocuments')return;
+    page();
+  });
   const click=(event:Event)=>{const el=(event.target as Element)?.closest?.('[data-space-stat]');const key=el?.getAttribute('data-space-stat');if(key&&Object.hasOwn(USAGE_CLICKS,key))record('CLICK',key);};
   const play=(event:Event)=>{const id=(event.target as HTMLElement)?.dataset?.spaceVideo;if(id&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id))record('VIDEO_PLAY',id);};
   const visibility=()=>{if(document.hidden)void flush();};

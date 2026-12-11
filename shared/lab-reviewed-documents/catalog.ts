@@ -2,6 +2,8 @@
 export const REVIEWED_DOCUMENTS_RESOURCE = 'lab.reviewed-documents';
 export const REVIEWED_DOCUMENTS_TITLE = 'Реестр рассмотренной документации';
 export const REVIEWED_DOCUMENTS_TAB = 'reviewedDocuments';
+export const REVIEWED_DOCUMENTS_AUDIT_RESOURCE = 'lab.reviewed-documents.audit';
+export const REVIEWED_DOCUMENTS_USAGE_TARGET = REVIEWED_DOCUMENTS_RESOURCE;
 
 /** Initial list from Appendix 3. This is a seed specification, not a live dictionary. */
 export const REVIEWED_DOCUMENT_TYPES = [
@@ -20,7 +22,6 @@ export const REVIEWED_DOCUMENT_TYPES = [
 ] as const;
 
 export const REVIEWED_DOCUMENT_STATUSES = [
-  { key: 'IN_REVIEW', label: 'На рассмотрении' },
   { key: 'RECOMMENDED', label: 'Рекомендовано' },
   { key: 'NOT_RECOMMENDED', label: 'Не рекомендовано' },
 ] as const;

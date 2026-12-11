@@ -10,7 +10,8 @@ export async function resolveLabDirectory(event: H3Event): Promise<LabDirectoryS
   if (inFlight) return inFlight;
   inFlight = (async () => {
     try {
-      const value = summarizeLabDirectory(await listLabDirectoryMembers(event));
+      const value = summarizeLabDirectory(await listLabDirectoryMembers(event), process.env.SPACE_ULK_AD_MANAGER_EMAIL);
+      if (!value.manager) console.warn('[ULK AD] Head not uniquely resolved. Check AD title/department or configure SPACE_ULK_AD_MANAGER_EMAIL.');
       snapshot = { value, until: Date.now() + 5 * 60_000 };
       return value;
     } catch (error) {

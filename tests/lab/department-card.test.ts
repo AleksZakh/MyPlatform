@@ -42,5 +42,5 @@ test('card links use real tabs, new names and correct icon; permission gate stay
   assert.match(page,/router.replace/);
   assert.match(page,/label: 'Справочник УЛК'/);
   assert.match(page,/icon: 'streamline-freehand-color:office-stamp-document'/);
-  assert.match(page,/<ResourceGate :resource="REVIEWED_DOCUMENTS_RESOURCE">/);
+  assert.match(page,/<ResourceGate[^>]*:resource="REVIEWED_DOCUMENTS_RESOURCE"[^>]*>/);
 });

@@ -20,7 +20,7 @@ test('RRD is the second laboratory tab; all old tabs retain their identity and o
   assert.ok(tabs.indexOf("slot: 'incomingInspection'") < tabs.indexOf('slot: REVIEWED_DOCUMENTS_TAB'));
   assert.ok(tabs.indexOf('slot: REVIEWED_DOCUMENTS_TAB') < tabs.indexOf("slot: 'handbook'"));
   assert.ok(tabs.indexOf("slot: 'handbook'") < tabs.indexOf("slot: 'eventsLog'"));
-  assert.match(source, new RegExp(`<template #${REVIEWED_DOCUMENTS_TAB}>\\s*<ResourceGate :resource="REVIEWED_DOCUMENTS_RESOURCE"><ReviewWorkspace /></ResourceGate>`));
+  assert.match(source, new RegExp(`<template #${REVIEWED_DOCUMENTS_TAB}>\\s*<ResourceGate v-if="activeTab === REVIEWED_DOCUMENTS_TAB" :resource="REVIEWED_DOCUMENTS_RESOURCE" view-endpoint="/api/lab/reviewed-documents/open"><ReviewWorkspace /></ResourceGate>`));
 });
 
 test('legacy laboratory viewers do not depend on the new resource existing', async () => {
@@ -84,8 +84,8 @@ test('impossible dates, malformed and invalid years are rejected', () => {
   assert.equal(normalizeReviewDate('2/02', NaN), null);
 });
 
-test('initial dictionary specification contains exactly twelve distinct codes and three proposed statuses', () => {
+test('initial dictionary specification contains exactly twelve distinct codes and two customer-approved statuses', () => {
   assert.deepEqual(REVIEWED_DOCUMENT_TYPES.map(x => x.code), ['БСТ','РАСТВ','ЦПС','АБС','ЩПС','ТК','ТР','ППР','УГ','ОМС','АГБС','РРК']);
   assert.equal(new Set(REVIEWED_DOCUMENT_TYPES.map(x => x.code)).size, 12);
-  assert.deepEqual(REVIEWED_DOCUMENT_STATUSES.map(x => x.key), ['IN_REVIEW','RECOMMENDED','NOT_RECOMMENDED']);
+  assert.deepEqual(REVIEWED_DOCUMENT_STATUSES.map(x => x.key), ['RECOMMENDED','NOT_RECOMMENDED']);
 });
