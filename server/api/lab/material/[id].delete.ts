@@ -1,3 +1,4 @@
+import { countRrdReferences, rrdArchiveMessage } from '~~/server/services/lab/reviewed-documents/archive-guard';
 import { readDeletionReason } from '~~/server/utils/deletion-input';
 // Установить как server/api/lab/material/[id].delete.ts
 import { AccessAction, Prisma } from '@prisma/client';
@@ -82,6 +83,9 @@ export default defineEventHandler(async (event) => {
               data: { code: 'MATERIAL_IN_USE', message, activeReferences },
             });
           }
+
+          const rrd = await countRrdReferences(tx, 'material', id);
+          if (rrd.links || rrd.documents) rejectRequest(409, 'MATERIAL_RRD_IN_USE', rrdArchiveMessage(rrd));
 
           const actor = await tx.user.findUnique({
             where: { id: permission.userId },

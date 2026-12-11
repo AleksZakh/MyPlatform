@@ -1,3 +1,4 @@
+import { countRrdReferences, rrdArchiveMessage } from '~~/server/services/lab/reviewed-documents/archive-guard';
 import { validateDeletionReason } from '~~/server/utils/deletion-input';
 import type { H3Event } from 'h3';
 import { normalizeLocationName } from '~~/shared/utils/lab-location-name';
@@ -141,6 +142,8 @@ export async function deleteObject(event: H3Event, userId: number, id: number, r
     if (activeLocations || activeReferences) catalogError(409, 'OBJECT_IN_USE',
       `Нельзя удалить объект: действующих мест — ${activeLocations}, связанных действующих записей Реестра — ${activeReferences}.`,
       { activeLocations, activeReferences });
+    const rrd = await countRrdReferences(tx, 'object', id);
+    if (rrd.links || rrd.documents) catalogError(409, 'OBJECT_RRD_IN_USE', rrdArchiveMessage(rrd), rrd);
     const actor = await catalogActor(tx, userId);
     const updated = await tx.testObject.update({ where: { id }, data: {
       deletedAt: new Date(), deletedBy: actor.actorEmail, editorEmail: actor.actorEmail,

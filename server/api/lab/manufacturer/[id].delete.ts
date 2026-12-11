@@ -1,3 +1,4 @@
+import { countRrdReferences, rrdArchiveMessage } from '~~/server/services/lab/reviewed-documents/archive-guard';
 import { readDeletionReason } from '~~/server/utils/deletion-input';
 // server/api/lab/manufacturer/[id].delete.ts
 import { AccessAction } from '@prisma/client';
@@ -42,6 +43,8 @@ export default defineEventHandler(async (event) => {
           `записях Реестра или отдельных действующих поступлениях (связей: ${activeReferences}).`,
           { activeReferences });
       }
+      const rrd = await countRrdReferences(tx, 'manufacturer', id);
+      if (rrd.links || rrd.documents) manufacturerError(409, 'MANUFACTURER_RRD_IN_USE', rrdArchiveMessage(rrd), rrd);
       const actor = await manufacturerAuditActor(tx, permission.userId);
       const changed = await tx.manufacturer.updateMany({
         where: {

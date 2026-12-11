@@ -22,7 +22,7 @@ export const USAGE_PAGES:Record<string,string> = {
  'rrd.dictionary.query': 'РРД — поиск и просмотр справочных данных',
  'rrd.dictionary.create': 'РРД — добавление в справочник',
  'rrd.dictionary.update': 'РРД — изменение справочника',
- 'rrd.dictionary.link': 'РРД — изменение связи договора и объекта',
+ 'rrd.dictionary.link': 'РРД — изменение связи справочников',
  [REVIEWED_DOCUMENTS_AUDIT_RESOURCE]: 'РРД — журнал событий',
  'lab-document':'Документ лабораторного контроля','protected-page':'Защищённая страница',
  '/':'Главная','/profile':'Профиль','/settings':'Настройки','/online':'Пользователи онлайн','/projects':'Задачи и проекты',
