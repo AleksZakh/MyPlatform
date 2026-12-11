@@ -36,6 +36,8 @@ export function chatBodyParts(body: string): {text:string;href:string|null;attac
     }
     const legacyObject=/^\/(?:departments\/)?upts\?contractId=([1-9]\d{0,9})$/.exec(line);
     if(legacyObject&&positiveShareId(legacyObject[1]))return {text:'Открыть: Объект УПТС',href:shareUrl({kind:'upts-object',id:legacyObject[1]!})};
+    const results=/^\/surveys\?results=([1-9]\d{0,9})$/.exec(line);
+    if(results&&positiveShareId(results[1]))return {text:"Посмотреть результаты опроса",href:`/surveys?results=${results[1]}`};
     const survey=/^\/surveys\?take=([1-9]\d{0,9})$/.exec(line);
     if(survey&&positiveShareId(survey[1]))return {text:'Пройти опрос в Space',href:`/surveys?take=${survey[1]}`};
     const attachment = /^\/api\/chat\/attachments\/([a-f0-9-]{36})$/i.exec(line);

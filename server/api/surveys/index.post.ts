@@ -1,7 +1,8 @@
 import { defineEventHandler,readBody } from 'h3';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../utils/prisma';
-import { surveyEndpoint,surveyActor,requireSurveyWrite,error,manageable,canEditSurveyTemplate,cardOf,draftOf,audienceSnapshot,auditSurvey,surveyPhase } from '../../services/space-surveys';
+import { surveyEndpoint,surveyActor,requireSurveyWrite,error,manageable,canEditSurveyTemplate,cardOf,draftOf,audienceSnapshot,auditSurvey,surveyPhase,PUBLICATION_KEY } from '../../services/space-surveys';
+import { RESULTS_CHAT,RESULTS_EMAIL } from '../../services/space-survey-results';
 import { parseDraft,positiveSurveyId,validateLaunch, type SurveyDraft } from '../../../shared/utils/space-surveys';
 export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',async event=>{
  const actor=await surveyActor(event);requireSurveyWrite(event);
@@ -23,7 +24,7 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
    const changed=await tx.spaceSurvey.updateMany({where:{id:existing.id,revision:existing.revision,state:'PUBLISHED'},data:{state:'CLOSED',endAt:now,revision:{increment:1}}});
    if(!changed.count)throw error(409,'Опрос изменился.');
    await tx.spaceSurveyMail.updateMany({where:{surveyId:existing.id,state:'PENDING',kind:{in:['INVITE','REMINDER','CHAT_INVITE']}},data:{state:'SKIPPED',changedAt:now}});
-   await tx.spaceSurveyMail.updateMany({where:{surveyId:existing.id,state:'PENDING',kind:'RESULT'},data:{availableAt:now}});
+   await tx.spaceSurveyMail.updateMany({where:{surveyId:existing.id,state:'PENDING',kind:{in:['RESULT',RESULTS_CHAT,RESULTS_EMAIL]}},data:{availableAt:now}});
    await auditSurvey(tx,actor,existing.id,'CLOSE',{title:existing.title});
    const row=await tx.spaceSurvey.findUniqueOrThrow({where:{id:existing.id}});return {...cardOf(row,actor),draft:draftOf(row),revision:row.revision};
   });
@@ -36,11 +37,15 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
  if(!shared&&!actor.isSystemAdmin&&(d.notifyLaunch||d.notifyReminder||d.notifyResults))throw error(403,'Автоматические почтовые рассылки требуют прав системного администратора.');
  if(action==='launch'&&raw.confirm!==true)throw error(400,'Подтвердите запуск.');
  if(action==='launch'&&existing?.state==='TEMPLATE')throw error(400,'Создайте черновик из шаблона.');
+ const publishResults=action==='launch'&&raw.publishResults===true;
+ if(raw.publishResults!==undefined&&typeof raw.publishResults!=='boolean')throw error(400,'Некорректная настройка публикации.');
+ if(publishResults&&['EXTERNAL','EXTERNAL_GROUP'].includes(d.audience))throw error(400,'Автоматическая публикация доступна только для внутренней аудитории.');
  const members=action==='launch'?await audienceSnapshot(event,d):[];
  if(action==='launch'&&!members.length)throw error(400,'Аудитория пуста.');
  const state=action==='launch'?'PUBLISHED':action==='template'||existing?.state==='TEMPLATE'?'TEMPLATE':'DRAFT';
  // Freeze questions and audience before the first response. Optimistic revision guards multiple editors.
- const definition={...d,startAt:start?.toISOString()??null,endAt:end?.toISOString()??null} as unknown as Prisma.InputJsonValue;
+ const cleanDraft={...d} as Record<string,unknown>;delete cleanDraft[PUBLICATION_KEY];
+ const definition={...cleanDraft,...(publishResults?{[PUBLICATION_KEY]:true}:{}),startAt:start?.toISOString()??null,endAt:end?.toISOString()??null} as unknown as Prisma.InputJsonValue;
  try{return await prisma.$transaction(async tx=>{
   if(shared&&existing){
    // Grant changes and edits serialize on the parent row. Re-read permission inside the write transaction.
@@ -59,10 +64,10 @@ export default defineEventHandler(surveyEndpoint('SAVE','POST','/api/surveys',as
   else{const row=await tx.spaceSurvey.create({data:{...data,ownerId:actor.user.id},select:{id:true}});surveyId=row.id;}
   if(action==='launch'&&start&&end){
    await tx.spaceSurveyParticipant.createMany({data:members.map(userId=>({surveyId,userId}))});
-   const schedule=[{kind:'CHAT_INVITE',availableAt:start},...(d.notifyLaunch?[{kind:'INVITE',availableAt:start}]:[]),...(d.notifyReminder?[{kind:'REMINDER',availableAt:new Date(start.getTime()+Math.floor((end.getTime()-start.getTime())/2))}]:[]),...(d.notifyResults?[{kind:'RESULT',availableAt:end}]:[])];
+   const schedule=[{kind:'CHAT_INVITE',availableAt:start},...(d.notifyLaunch?[{kind:'INVITE',availableAt:start}]:[]),...(d.notifyReminder?[{kind:'REMINDER',availableAt:new Date(start.getTime()+Math.floor((end.getTime()-start.getTime())/2))}]:[]),...(d.notifyResults&&!publishResults?[{kind:'RESULT',availableAt:end}]:[]),...(publishResults?[{kind:RESULTS_CHAT,availableAt:end},...(actor.isSystemAdmin?[{kind:RESULTS_EMAIL,availableAt:end}]:[])]:[])];
    if(schedule.length)await tx.spaceSurveyMail.createMany({data:members.flatMap(userId=>schedule.map(item=>({surveyId,userId,...item})))});
   }
-  await auditSurvey(tx,actor,surveyId,shared?'TEMPLATE_EDIT':action==='launch'?'LAUNCH':action==='template'?'TEMPLATE':existing?'UPDATE':'CREATE',{title:d.title,state,audience:d.audience,audienceCount:members.length,departmentIds:d.departmentIds,groupIds:d.groupIds});
+  await auditSurvey(tx,actor,surveyId,shared?'TEMPLATE_EDIT':action==='launch'?'LAUNCH':action==='template'?'TEMPLATE':existing?'UPDATE':'CREATE',{title:d.title,state,audience:d.audience,audienceCount:members.length,publishResults,departmentIds:d.departmentIds,groupIds:d.groupIds});
   const row=await tx.spaceSurvey.findUniqueOrThrow({where:{id:surveyId}});return {...cardOf(row,actor),canEditTemplate:shared,draft:draftOf(row),revision:row.revision};
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,timeout:30000});}catch(e){if((e as {code?:string})?.code==='P2034')throw error(409,'Конкурирующее изменение. Обновите данные.');throw e;}
 }));
