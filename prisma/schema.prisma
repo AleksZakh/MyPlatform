@@ -126,6 +126,11 @@ model Inspector {
 
 // 3. Производитель
 model Manufacturer {
+  // Обратные связи РРД; существующие столбцы не меняются.
+  reviewedDocumentCounterparty LabReviewCounterparty?
+  reviewedDocumentSuppliers LabReviewSupplierManufacturer[]
+  reviewedDocumentMaterials LabReviewMaterialManufacturer[]
+  reviewedDocumentLines LabReviewedDocumentMaterial[]
   ointoCatalogItems OintoCatalogItem[]
   id   Int     @id @default(autoincrement())
   name String  @unique @db.Text
@@ -149,6 +154,10 @@ model Manufacturer {
 
 // 4. Материал
 model Material {
+  // Обратные связи РРД; существующие столбцы не меняются.
+  reviewedDocumentTypes LabReviewDocumentTypeMaterial[]
+  reviewedDocumentManufacturers LabReviewMaterialManufacturer[]
+  reviewedDocumentLines LabReviewedDocumentMaterial[]
   id   Int     @id @default(autoincrement())
   name String  @unique @db.Text
   note String? @db.Text
@@ -217,6 +226,10 @@ model ReceiptMaterial {
 
 // 6. Объект испытаний
 model TestObject {
+  // Обратные связи РРД; существующие столбцы не меняются.
+  reviewedDocumentContracts LabReviewContractObject[]
+  reviewedDocumentCounterparties LabReviewObjectCounterparty[]
+  reviewedDocuments LabReviewedDocument[]
   id       Int     @id @default(autoincrement())
   name     String  @unique @db.Text
   fullName String? @db.Text
@@ -715,6 +728,15 @@ enum AccessAction {
 }
 
 model User {
+  // Обратные связи РРД; существующие столбцы не меняются.
+  reviewedDocumentsAuthored LabReviewedDocument[] @relation("LabReviewAuthor")
+  reviewedDocumentsEdited LabReviewedDocument[] @relation("LabReviewEditor")
+  reviewedDocumentsArchived LabReviewedDocument[] @relation("LabReviewArchiver")
+  reviewedDocumentsChecked LabReviewedDocumentReviewer[]
+  reviewedDocumentAttachments LabReviewedDocumentAttachment[]
+  reviewedDocumentTemporaryGrants LabReviewTemporaryAccess[] @relation("LabReviewGrantUser")
+  reviewedDocumentGrantsIssued LabReviewTemporaryAccess[] @relation("LabReviewGrantIssuer")
+  reviewedDocumentGrantsRevoked LabReviewTemporaryAccess[] @relation("LabReviewGrantRevoker")
   spaceSurveys SpaceSurvey[]
   spaceSurveyParticipants SpaceSurveyParticipant[]
   spaceSurveyMail SpaceSurveyMail[]
@@ -2856,4 +2878,258 @@ model UptsReferenceEntry {
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamp(3)
   @@index([kind,parentId,active])
   @@map("upts_reference_entries")
+}
+
+
+// ===== ОЛК: реестр рассмотренной документации (v0.2) =====
+
+enum LabReviewStatus {
+  RECOMMENDED
+  NOT_RECOMMENDED
+}
+
+enum LabReviewAttachmentKind {
+  PDF
+  LINK
+}
+
+model LabReviewContract {
+  id Int @id @default(autoincrement())
+  number String @db.Text
+  title String? @db.Text
+  externalSource String? @db.Text
+  externalKey String? @db.Text
+  isActive Boolean @default(true)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  objects LabReviewContractObject[]
+  @@unique([number], map: "lab_review_contracts_number_key")
+  @@unique([externalSource, externalKey], map: "lab_review_contracts_externalSource_externalKey_key")
+  @@map("lab_review_contracts")
+}
+
+model LabReviewContractObject {
+  contractId Int
+  objectId Int
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  contract LabReviewContract @relation(fields: [contractId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_contract_objects_contractId_fkey")
+  object TestObject @relation(fields: [objectId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_contract_objects_objectId_fkey")
+  documents LabReviewedDocument[]
+  @@id([contractId, objectId], map: "lab_review_contract_objects_pkey")
+  @@index([objectId], map: "lab_review_contract_objects_objectId_idx")
+  @@map("lab_review_contract_objects")
+}
+
+model LabReviewCounterparty {
+  id Int @id @default(autoincrement())
+  name String @db.Text
+  isActive Boolean @default(true)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  isSupplier Boolean @default(false)
+  isContractor Boolean @default(false)
+  manufacturerId Int? @unique(map: "lab_review_counterparties_manufacturerId_key")
+  manufacturer Manufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_counterparties_manufacturerId_fkey")
+  typicalManufacturers LabReviewSupplierManufacturer[]
+  objects LabReviewObjectCounterparty[]
+  suppliedDocuments LabReviewedDocument[] @relation("LabReviewSupplier")
+  contractedDocuments LabReviewedDocument[] @relation("LabReviewContractor")
+  @@unique([name], map: "lab_review_counterparties_name_key")
+  @@map("lab_review_counterparties")
+}
+
+model LabReviewConstructionLayer {
+  id Int @id @default(autoincrement())
+  name String @db.Text
+  isActive Boolean @default(true)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  documents LabReviewedDocument[]
+  @@unique([name], map: "lab_review_construction_layers_name_key")
+  @@map("lab_review_construction_layers")
+}
+
+model LabReviewDocumentType {
+  id Int @id @default(autoincrement())
+  name String @db.Text
+  isActive Boolean @default(true)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  code String @db.Text
+  materials LabReviewDocumentTypeMaterial[]
+  sequence LabReviewSequence?
+  documents LabReviewedDocument[]
+  @@unique([name], map: "lab_review_document_types_name_key")
+  @@unique([code], map: "lab_review_document_types_code_key")
+  @@map("lab_review_document_types")
+}
+
+model LabReviewDocumentTypeMaterial {
+  documentTypeId Int
+  materialId Int
+  documentType LabReviewDocumentType @relation(fields: [documentTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_type_materials_documentTypeId_fkey")
+  material Material @relation(fields: [materialId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_type_materials_materialId_fkey")
+  @@id([documentTypeId, materialId], map: "lab_review_type_materials_pkey")
+  @@index([materialId], map: "lab_review_type_materials_materialId_idx")
+  @@map("lab_review_type_materials")
+}
+
+model LabReviewSupplierManufacturer {
+  supplierId Int
+  manufacturerId Int
+  supplier LabReviewCounterparty @relation(fields: [supplierId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_supplier_manufacturers_supplierId_fkey")
+  manufacturer Manufacturer @relation(fields: [manufacturerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_supplier_manufacturers_manufacturerId_fkey")
+  @@id([supplierId, manufacturerId], map: "lab_review_supplier_manufacturers_pkey")
+  @@index([manufacturerId], map: "lab_review_supplier_manufacturers_manufacturerId_idx")
+  @@map("lab_review_supplier_manufacturers")
+}
+
+model LabReviewMaterialManufacturer {
+  materialId Int
+  manufacturerId Int
+  material Material @relation(fields: [materialId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_material_manufacturers_materialId_fkey")
+  manufacturer Manufacturer @relation(fields: [manufacturerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_material_manufacturers_manufacturerId_fkey")
+  @@id([materialId, manufacturerId], map: "lab_review_material_manufacturers_pkey")
+  @@index([manufacturerId], map: "lab_review_material_manufacturers_manufacturerId_idx")
+  @@map("lab_review_material_manufacturers")
+}
+
+model LabReviewObjectCounterparty {
+  objectId Int
+  counterpartyId Int
+  object TestObject @relation(fields: [objectId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_object_counterparties_objectId_fkey")
+  counterparty LabReviewCounterparty @relation(fields: [counterpartyId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_object_counterparties_counterpartyId_fkey")
+  @@id([objectId, counterpartyId], map: "lab_review_object_counterparties_pkey")
+  @@index([counterpartyId], map: "lab_review_object_counterparties_counterpartyId_idx")
+  @@map("lab_review_object_counterparties")
+}
+
+model LabReviewSequence {
+  documentTypeId Int @id(map: "lab_review_sequences_pkey")
+  lastNumber Int @default(0)
+  documentType LabReviewDocumentType @relation(fields: [documentTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_sequences_documentTypeId_fkey")
+  @@map("lab_review_sequences")
+}
+
+model LabReviewedDocument {
+  id Int @id @default(autoincrement())
+  objectId Int
+  contractId Int?
+  guaranteeLetterNumber String? @db.Text
+  incomingDate DateTime @db.Date
+  incomingNumber String @db.Text
+  supplierId Int?
+  contractorId Int
+  constructionLayerId Int?
+  constructionLayerText String? @db.Text
+  mixtureDescription String? @db.Text
+  documentTypeId Int
+  sequenceNumber Int
+  compositionNumber String? @db.Text
+  status LabReviewStatus
+  note String? @db.Text
+  previousDocumentId Int?
+  createdById Int
+  updatedById Int
+  archivedAt DateTime?  @db.Timestamptz(3)
+  archivedById Int?
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  version Int @default(1)
+  object TestObject @relation(fields: [objectId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_objectId_fkey")
+  contractObject LabReviewContractObject? @relation(fields: [contractId, objectId], references: [contractId, objectId], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_contractId_objectId_fkey")
+  supplier LabReviewCounterparty? @relation("LabReviewSupplier", fields: [supplierId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_supplierId_fkey")
+  contractor LabReviewCounterparty @relation("LabReviewContractor", fields: [contractorId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_contractorId_fkey")
+  constructionLayer LabReviewConstructionLayer? @relation(fields: [constructionLayerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_constructionLayerId_fkey")
+  documentType LabReviewDocumentType @relation(fields: [documentTypeId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_documentTypeId_fkey")
+  previousDocument LabReviewedDocument? @relation("LabReviewPrevious", fields: [previousDocumentId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_previousDocumentId_fkey")
+  createdBy User @relation("LabReviewAuthor", fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_createdById_fkey")
+  updatedBy User @relation("LabReviewEditor", fields: [updatedById], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_updatedById_fkey")
+  archivedBy User? @relation("LabReviewArchiver", fields: [archivedById], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_documents_archivedById_fkey")
+  subsequentReviews LabReviewedDocument[] @relation("LabReviewPrevious")
+  reviewers LabReviewedDocumentReviewer[]
+  materials LabReviewedDocumentMaterial[]
+  attachments LabReviewedDocumentAttachment[]
+  @@unique([documentTypeId, sequenceNumber], map: "lab_reviewed_documents_documentTypeId_sequenceNumber_key")
+  @@index([contractId, objectId], map: "lab_reviewed_documents_contractId_objectId_idx")
+  @@index([objectId], map: "lab_reviewed_documents_objectId_idx")
+  @@index([incomingDate], map: "lab_reviewed_documents_incomingDate_idx")
+  @@index([createdAt], map: "lab_reviewed_documents_createdAt_idx")
+  @@index([status, incomingDate], map: "lab_reviewed_documents_status_incomingDate_idx")
+  @@index([supplierId], map: "lab_reviewed_documents_supplierId_idx")
+  @@index([contractorId], map: "lab_reviewed_documents_contractorId_idx")
+  @@index([constructionLayerId], map: "lab_reviewed_documents_constructionLayerId_idx")
+  @@index([previousDocumentId], map: "lab_reviewed_documents_previousDocumentId_idx")
+  @@index([createdById], map: "lab_reviewed_documents_createdById_idx")
+  @@index([updatedById], map: "lab_reviewed_documents_updatedById_idx")
+  @@index([archivedById], map: "lab_reviewed_documents_archivedById_idx")
+  @@index([archivedAt], map: "lab_reviewed_documents_archivedAt_idx")
+  @@map("lab_reviewed_documents")
+}
+
+model LabReviewedDocumentReviewer {
+  documentId Int
+  userId Int
+  document LabReviewedDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_reviewers_documentId_fkey")
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_reviewers_userId_fkey")
+  @@id([documentId, userId], map: "lab_reviewed_document_reviewers_pkey")
+  @@index([userId], map: "lab_reviewed_document_reviewers_userId_idx")
+  @@map("lab_reviewed_document_reviewers")
+}
+
+model LabReviewedDocumentMaterial {
+  id Int @id @default(autoincrement())
+  documentId Int
+  materialId Int?
+  manufacturerId Int?
+  position Int
+  document LabReviewedDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_materials_documentId_fkey")
+  material Material? @relation(fields: [materialId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_materials_materialId_fkey")
+  manufacturer Manufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_materials_manufacturerId_fkey")
+  @@unique([documentId, position], map: "lab_reviewed_document_materials_documentId_position_key")
+  @@index([materialId], map: "lab_reviewed_document_materials_materialId_idx")
+  @@index([manufacturerId], map: "lab_reviewed_document_materials_manufacturerId_idx")
+  @@map("lab_reviewed_document_materials")
+}
+
+model LabReviewedDocumentAttachment {
+  id Int @id @default(autoincrement())
+  documentId Int
+  kind LabReviewAttachmentKind
+  storageKey String? @db.Text
+  originalName String? @db.Text
+  sizeBytes BigInt?
+  sha256 String? @db.VarChar(64)
+  url String? @db.Text
+  label String? @db.Text
+  createdById Int
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  document LabReviewedDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_attachments_documentId_fkey")
+  createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_attachments_createdById_fkey")
+  @@unique([storageKey], map: "lab_reviewed_document_attachments_storageKey_key")
+  @@index([documentId], map: "lab_reviewed_document_attachments_documentId_idx")
+  @@index([createdById], map: "lab_reviewed_document_attachments_createdById_idx")
+  @@map("lab_reviewed_document_attachments")
+}
+
+model LabReviewTemporaryAccess {
+  id Int @id @default(autoincrement())
+  userId Int
+  grantedById Int
+  startsOn DateTime @db.Date
+  endsOn DateTime @db.Date
+  revokedAt DateTime?  @db.Timestamptz(3)
+  revokedById Int?
+  expirationLoggedAt DateTime?  @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  version Int @default(1)
+  user User @relation("LabReviewGrantUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_temporary_access_userId_fkey")
+  grantedBy User @relation("LabReviewGrantIssuer", fields: [grantedById], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_temporary_access_grantedById_fkey")
+  revokedBy User? @relation("LabReviewGrantRevoker", fields: [revokedById], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_review_temporary_access_revokedById_fkey")
+  @@index([userId, startsOn, endsOn], map: "lab_review_temporary_access_userId_startsOn_endsOn_idx")
+  @@index([endsOn], map: "lab_review_temporary_access_endsOn_idx")
+  @@index([grantedById], map: "lab_review_temporary_access_grantedById_idx")
+  @@index([revokedById], map: "lab_review_temporary_access_revokedById_idx")
+  @@map("lab_review_temporary_access")
 }
