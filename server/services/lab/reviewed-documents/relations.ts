@@ -9,23 +9,23 @@ export async function relationOptions(db:Prisma.TransactionClient, kind:Relation
   let rows:RelationOption[],total:number;
   if(kind==='typeMaterial'&&side==='left') {
     const where={OR:[{name:contains},{code:contains}]};
-    const [types,count]=await Promise.all([db.labReviewDocumentType.findMany({...named,where,select:{id:true,name:true,code:true,isActive:true}}),db.labReviewDocumentType.count({where})]);
+    const types=await db.labReviewDocumentType.findMany({...named,where,select:{id:true,name:true,code:true,isActive:true}}); const count=await db.labReviewDocumentType.count({where});
     rows=types.map(x=>({id:x.id,name:`${x.code} — ${x.name}`,active:x.isActive}));total=count;
   } else if(kind==='supplierManufacturer'&&side==='left'||kind==='objectCounterparty'&&side==='right') {
     const where={name:contains,...(side==='right'?{isActive:true,OR:[{isSupplier:true},{isContractor:true}]}:{isSupplier:true})};
-    const [items,count]=await Promise.all([db.labReviewCounterparty.findMany({...named,where,select:{id:true,name:true,isActive:true,isSupplier:true}}),db.labReviewCounterparty.count({where})]);
+    const items=await db.labReviewCounterparty.findMany({...named,where,select:{id:true,name:true,isActive:true,isSupplier:true}}); const count=await db.labReviewCounterparty.count({where});
     rows=items.map(x=>({id:x.id,name:x.name,active:x.isActive&&(side==='right'||x.isSupplier)}));total=count;
   } else if(kind==='objectCounterparty'&&side==='left') {
     const where={name:contains};
-    const [items,count]=await Promise.all([db.testObject.findMany({...named,where,select:{id:true,name:true,deletedAt:true}}),db.testObject.count({where})]);
+    const items=await db.testObject.findMany({...named,where,select:{id:true,name:true,deletedAt:true}}); const count=await db.testObject.count({where});
     rows=items.map(x=>({id:x.id,name:x.name,active:x.deletedAt===null}));total=count;
   } else if(kind==='materialManufacturer'&&side==='left'||kind==='typeMaterial'&&side==='right') {
     const where={name:contains,...(side==='right'?{deletedAt:null}:{})};
-    const [items,count]=await Promise.all([db.material.findMany({...named,where,select:{id:true,name:true,deletedAt:true}}),db.material.count({where})]);
+    const items=await db.material.findMany({...named,where,select:{id:true,name:true,deletedAt:true}}); const count=await db.material.count({where});
     rows=items.map(x=>({id:x.id,name:x.name,active:x.deletedAt===null}));total=count;
   } else {
     const where={name:contains,deletedAt:null};
-    const [items,count]=await Promise.all([db.manufacturer.findMany({...named,where,select:{id:true,name:true,deletedAt:true}}),db.manufacturer.count({where})]);
+    const items=await db.manufacturer.findMany({...named,where,select:{id:true,name:true,deletedAt:true}}); const count=await db.manufacturer.count({where});
     rows=items.map(x=>({id:x.id,name:x.name,active:x.deletedAt===null}));total=count;
   }
   return {rows,total};
@@ -36,21 +36,21 @@ export async function linkedOptions(db:Prisma.TransactionClient, kind:RelationKi
   const map=(v:{id:number;name:string;deletedAt:Date|null})=>({id:v.id,name:v.name,active:v.deletedAt===null});
   if(kind==='typeMaterial') {
     const where={documentTypeId:leftId};
-    const [rows,total]=await Promise.all([db.labReviewDocumentTypeMaterial.findMany({...paging,where,orderBy:{materialId:'asc'},select:{material:{select:common}}}),db.labReviewDocumentTypeMaterial.count({where})]);
+    const rows=await db.labReviewDocumentTypeMaterial.findMany({...paging,where,orderBy:{materialId:'asc'},select:{material:{select:common}}}); const total=await db.labReviewDocumentTypeMaterial.count({where});
     return {rows:rows.map(x=>map(x.material)),total};
   }
   if(kind==='supplierManufacturer') {
     const where={supplierId:leftId};
-    const [rows,total]=await Promise.all([db.labReviewSupplierManufacturer.findMany({...paging,where,orderBy:{manufacturerId:'asc'},select:{manufacturer:{select:common}}}),db.labReviewSupplierManufacturer.count({where})]);
+    const rows=await db.labReviewSupplierManufacturer.findMany({...paging,where,orderBy:{manufacturerId:'asc'},select:{manufacturer:{select:common}}}); const total=await db.labReviewSupplierManufacturer.count({where});
     return {rows:rows.map(x=>map(x.manufacturer)),total};
   }
   if(kind==='materialManufacturer') {
     const where={materialId:leftId};
-    const [rows,total]=await Promise.all([db.labReviewMaterialManufacturer.findMany({...paging,where,orderBy:{manufacturerId:'asc'},select:{manufacturer:{select:common}}}),db.labReviewMaterialManufacturer.count({where})]);
+    const rows=await db.labReviewMaterialManufacturer.findMany({...paging,where,orderBy:{manufacturerId:'asc'},select:{manufacturer:{select:common}}}); const total=await db.labReviewMaterialManufacturer.count({where});
     return {rows:rows.map(x=>map(x.manufacturer)),total};
   }
   const where={objectId:leftId};
-  const [rows,total]=await Promise.all([db.labReviewObjectCounterparty.findMany({...paging,where,orderBy:{counterpartyId:'asc'},select:{counterparty:{select:{id:true,name:true,isActive:true,isSupplier:true,isContractor:true}}}}),db.labReviewObjectCounterparty.count({where})]);
+  const rows=await db.labReviewObjectCounterparty.findMany({...paging,where,orderBy:{counterpartyId:'asc'},select:{counterparty:{select:{id:true,name:true,isActive:true,isSupplier:true,isContractor:true}}}}); const total=await db.labReviewObjectCounterparty.count({where});
   return {rows:rows.map(({counterparty:x})=>({id:x.id,name:x.name,active:x.isActive&&(x.isSupplier||x.isContractor)})),total};
 }
 export async function changeRelation(db:Prisma.TransactionClient,kind:RelationKind,leftId:number,rightId:number,link:boolean) {

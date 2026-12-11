@@ -4,7 +4,7 @@ import { requirePermission } from '~~/server/services/access-control.service';
 import { REVIEWED_DOCUMENTS_RESOURCE, REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
 import { isDictionaryKind } from '~~/shared/lab-reviewed-documents/dictionaries';
 import { similarEntries,similarityPrefixes } from '~~/shared/lab-reviewed-documents/similarity';
-import { idOf,recordDictionary } from '~~/server/services/lab/reviewed-documents/dictionaries';
+import { idOf,readAuditedDictionary } from '~~/server/services/lab/reviewed-documents/dictionaries';
 export default defineEventHandler(async event=>{
   setHeader(event,'Cache-Control','private, no-store');
   if(event.context.externalSessionRevoked)throw createError({statusCode:401});
@@ -18,7 +18,7 @@ export default defineEventHandler(async event=>{
   // Bound work to 500 matching candidates. Advisory check, not a uniqueness guarantee.
   const take=501, orderBy={id:'asc' as const};
   const match=prefixes.map(contains=>({contains,mode:'insensitive' as const}));
-  return prisma.$transaction(async db=>{
+  return readAuditedDictionary(event,prisma,async db=>{
     let rows:{id:number;label:string;isActive:boolean}[]=[];
     if(prefixes.length){
       if(kind==='contracts')rows=(await db.labReviewContract.findMany({where:{...notSelf,OR:match.map(number=>({number}))},take,orderBy,select:{id:true,number:true,isActive:true}})).map(x=>({id:x.id,label:x.number,isActive:x.isActive}));
@@ -26,7 +26,6 @@ export default defineEventHandler(async event=>{
       else if(kind==='layers')rows=(await db.labReviewConstructionLayer.findMany({where:{...notSelf,OR:match.map(name=>({name}))},take,orderBy,select:{id:true,name:true,isActive:true}})).map(x=>({id:x.id,label:x.name,isActive:x.isActive}));
       else rows=(await db.labReviewDocumentType.findMany({where:{...notSelf,OR:match.map(name=>({name}))},take,orderBy,select:{id:true,name:true,isActive:true}})).map(x=>({id:x.id,label:x.name,isActive:x.isActive}));
     }
-    await recordDictionary(event,db,'VIEW',`Поиск похожих позиций: ${kind}`,undefined,undefined,undefined,undefined,'rrd.dictionary.query');
     return {rows:similarEntries(value,rows.slice(0,500)),limited:rows.length>500};
-  });
+  },`Поиск похожих позиций: ${kind}`,'rrd.dictionary.query');
 });
