@@ -7,13 +7,14 @@ import type { DepartmentStorage, StorageUsageReport, StorageUsageRow } from '../
  * Private/deleted files are counted without exposing names. No files are opened for content. */
 export async function measureDepartmentStorage(input: {
   storage: string; projects: string; departments: DepartmentStorage[];
-  projectOwners: Map<number, string>; maxEntries?: number; maxMs?: number;
+  projectOwners: Map<number, string>; reviewedDocuments?: string | null; maxEntries?: number; maxMs?: number;
 }): Promise<StorageUsageReport> {
   const started = Date.now(), warnings = new Set<string>(), seen = new Set<string>();
   let entries = 0, exhausted = false;
   const rows = new Map<string, StorageUsageRow>();
   for (const d of input.departments) rows.set(d.key, { key: d.key, name: d.name, bytes: 0, logicalBytes: 0, files: 0, percent: null });
   for (const [key, name] of [['projects', 'Общие проекты'], ['other', 'Не распределено / служебные файлы']]) rows.set(key!, { key: key!, name: name!, bytes: 0, logicalBytes: 0, files: 0, percent: null });
+  if(input.reviewedDocuments)rows.set('lab-rrd',{key:'lab-rrd',name:'УЛК — РРД (закрытое хранилище)',bytes:0,logicalBytes:0,files:0,percent:null});
   const fail = (message: string) => { warnings.add(message); };
   let storage = path.resolve(input.storage), projects = path.resolve(input.projects);
   for (const key of ['storage', 'projects'] as const) {
@@ -21,7 +22,10 @@ export async function measureDepartmentStorage(input: {
     catch { fail(key === 'storage' ? 'Общий каталог хранилища недоступен.' : 'Каталог файлов проектов отсутствует или недоступен.'); }
   }
   if (storage === projects) throw new Error('Общее хранилище и хранилище проектов не должны совпадать');
+  let rrd:string|null=null;
+  if(input.reviewedDocuments){try{const candidate=path.resolve(input.reviewedDocuments);if(await realpath(candidate)!==candidate||[storage,projects].some(p=>candidate===p||candidate.startsWith(p+path.sep)||p.startsWith(candidate+path.sep)))throw Error('overlap');rrd=candidate;}catch{fail('Закрытое хранилище РРД недоступно или пересекается с другим хранилищем.');}}
   const owner = (absolute: string) => {
+    if(rrd&&(absolute===rrd||absolute.startsWith(rrd+path.sep)))return 'lab-rrd';
     if (absolute === projects || absolute.startsWith(projects + path.sep)) {
       const first = path.relative(projects, absolute).split(path.sep)[0] || '';
       return /^\d+$/.test(first) ? input.projectOwners.get(Number(first)) || 'projects' : 'projects';
@@ -66,6 +70,7 @@ export async function measureDepartmentStorage(input: {
   // If roots overlap, paths are still classified by ownership and inodes counted once.
   await walk(storage, storage);
   await walk(projects, projects);
+  if(rrd)await walk(rrd,rrd);
   const values = [...rows.values()], totalBytes = values.reduce((n, r) => n + r.bytes, 0);
   if (!Number.isSafeInteger(totalBytes)) throw new Error('Размер хранилища выходит за допустимый диапазон');
   for (const r of values) r.percent = totalBytes ? Math.round(r.bytes / totalBytes * 1000) / 10 : 0;

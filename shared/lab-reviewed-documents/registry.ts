@@ -16,10 +16,11 @@ export const registryColumns = [
   {key:'manufacturers',label:'Производитель',width:210,sortable:false,restricted:true},
   {key:'status',label:'Статус рассмотрения',width:155,sortable:true},
   {key:'note',label:'Примечание',width:220,sortable:true},
+  {key:'attachments',label:'Вложения / ссылки',width:140,sortable:false,restricted:true},
 ] as const;
 export type RegistryColumnKey = typeof registryColumns[number]['key'];
 export type RegistryLayout = {key:RegistryColumnKey;width:number;visible:boolean}[];
-export type RegistryRow = {id:number;version?:number;previousDocumentId?:number|null;sequenceNumber:number;incomingDate:string;incomingNumber:string;status:string;guaranteeLetterNumber:string|null;object:{name:string};contractObject:{contract:{number:string}}|null;documentType:{code:string};contractor:{name:string};supplier:{name:string}|null;constructionLayer:{name:string}|null;constructionLayerText:string|null;mixtureDescription:string|null;compositionNumber:string|null;note:string|null;materials?:{position:number;material:{name:string}|null;manufacturer:{name:string}|null}[];reviewers:{user:{fullName:string|null;login:string|null}}[]};
+export type RegistryRow = {id:number;_count?:{attachments:number};version?:number;previousDocumentId?:number|null;sequenceNumber:number;incomingDate:string;incomingNumber:string;status:string;guaranteeLetterNumber:string|null;object:{name:string};contractObject:{contract:{number:string}}|null;documentType:{code:string};contractor:{name:string};supplier:{name:string}|null;constructionLayer:{name:string}|null;constructionLayerText:string|null;mixtureDescription:string|null;compositionNumber:string|null;note:string|null;materials?:{position:number;material:{name:string}|null;manufacturer:{name:string}|null}[];reviewers:{user:{fullName:string|null;login:string|null}}[]};
 export const registryTextFilters = ['basis','object','incomingNumber','reviewers','supplier','contractor','layer','mixture','code','composition','materials','manufacturers','note'] as const;
 export type RegistryTextFilter = typeof registryTextFilters[number];
 export type RegistryFilters = {search:string;status:string;dateFrom:string;dateTo:string} & Record<RegistryTextFilter,string>;

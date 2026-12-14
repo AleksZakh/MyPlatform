@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import ReviewLookup from './ReviewLookup.vue';
+import AttachmentDraft from './AttachmentDraft.vue';
+import type {ReviewLink} from '~~/shared/lab-reviewed-documents/attachments';
+const attachmentFiles=ref<File[]>([]),attachmentLinks=ref<ReviewLink[]>([]);
 import { REVIEWED_DOCUMENT_STATUSES } from '~~/shared/lab-reviewed-documents/catalog';
 import { parseReviewCreate, normalizeReviewBst, type ReviewOption } from '~~/shared/lab-reviewed-documents/create';
 import { normalizeReviewDate } from '~~/shared/lab-reviewed-documents/date';
@@ -30,6 +33,8 @@ input=parseReviewCreate({objectId:object.value?.id,contractId:basis.value==='con
 }catch(e){error.value=message(e);return;}
 busy.value=true;try{
 if(!props.editId){const candidates=await $fetch<{rows:{id:number;sequenceNumber:number;code:string;incomingDate:string;incomingNumber:string;compositionNumber:string|null}[];hasMore:boolean}>('/api/lab/reviewed-documents/duplicates',{method:'POST',headers:{'x-space-rrd':'1'},body:input,retry:0});if(candidates.rows.length){const list=candidates.rows.map(x=>`№ ${x.id} (${x.sequenceNumber} ${x.code}), ${x.incomingDate}, вх. ${x.incomingNumber}${x.compositionNumber?`, состав ${x.compositionNumber}`:''}`).join('\n');if(!window.confirm(`Найдены возможные совпадения:\n${list}${candidates.hasMore?'\nЕсть и другие совпадения.':''}\n\nСохранить как самостоятельную запись?`))return;}}
+const payload=props.repeatId?{previousDocumentId:props.repeatId,input}:input;
+if(!props.editId&&(attachmentFiles.value.length||attachmentLinks.value.length)){const form=new FormData();form.append('record',JSON.stringify(payload));for(const f of attachmentFiles.value)form.append('pdf',f);form.append('links',JSON.stringify(attachmentLinks.value));const result=await $fetch<{id:number;sequenceNumber:number;code:string}>('/api/lab/reviewed-documents/records-with-attachments',{method:'POST',headers:{'x-space-rrd':'1'},body:form,retry:0});emit('saved',result);return;}
 const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId?`/api/lab/reviewed-documents/records/${props.editId}`:'/api/lab/reviewed-documents/records',{method:props.editId?'PATCH':'POST',headers:{'x-space-rrd':'1'},body:props.editId?{version:version.value,input}:props.repeatId?{previousDocumentId:props.repeatId,input}:input,retry:0});emit('saved',r);}catch(e){error.value=message(e)+' Если соединение прервалось, проверьте реестр перед повтором.';}finally{busy.value=false;}}
 </script>
 <template>
@@ -65,7 +70,7 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
             <UButton icon="lucide:plus" variant="outline" :disabled="lines.length>=200||(status!=='RECOMMENDED'&&lines.length>=1)" @click="lines.push(newLine())">Материал — производитель</UButton>
             <p v-if="status!=='RECOMMENDED'" class="rrd-muted">Дополнительные строки доступны для рекомендованных документов.</p>
           </div>
-          <div v-else class="rrd-muted">Прикрепление PDF и внешних ссылок появится в v0.7. Сейчас запись сохраняется без вложений.</div>
+          <div v-else><p v-if="editId" class="rrd-muted">Для добавления или удаления вложений откройте сохранённую запись и вкладку «Документы».</p><AttachmentDraft v-else v-model:files="attachmentFiles" v-model:links="attachmentLinks"/></div>
         </fieldset>
       </div>
     </template>
