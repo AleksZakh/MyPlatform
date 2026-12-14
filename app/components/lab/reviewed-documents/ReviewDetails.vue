@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type {RegistryRow} from '~~/shared/lab-reviewed-documents/registry';
 import {REVIEWED_DOCUMENT_STATUSES} from '~~/shared/lab-reviewed-documents/catalog';
-const props=defineProps<{id:number}>();const emit=defineEmits<{close:[]}>();
+const props=defineProps<{id:number}>();const emit=defineEmits<{close:[];edit:[number];archived:[number]}>();
 const row=ref<RegistryRow|null>(null),fullView=ref(false),loading=ref(true),error=ref('');let generation=0;
+const canEdit=ref(false),canArchive=ref(false),archiving=ref(false),archiveError=ref('');
+async function archive(){if(!row.value?.version||!canArchive.value||archiving.value||!window.confirm(`Архивировать запись РРД № ${props.id}? Она исчезнет из рабочего реестра, данные сохранятся.`))return;archiving.value=true;archiveError.value='';try{await $fetch(`/api/lab/reviewed-documents/records/${props.id}/archive`,{method:'POST',headers:{'x-space-rrd':'1'},body:{version:row.value.version},retry:0});emit('archived',props.id);}catch(e:any){archiveError.value=e?.data?.data?.message||e?.data?.message||e?.message||'Не удалось архивировать документ.';}finally{archiving.value=false;}}
 const tab=ref<'main'|'materials'|'files'>('main');
-async function load(){const g=++generation;row.value=null;loading.value=true;error.value='';try{const result=await $fetch<{row:RegistryRow;fullView:boolean}>(`/api/lab/reviewed-documents/records/${props.id}`,{retry:0});if(g!==generation)return;row.value=result.row;fullView.value=result.fullView;if(!result.fullView)tab.value='main';}catch(e:any){if(g===generation)error.value=e?.data?.data?.message||e?.data?.message||e?.message||'Не удалось открыть документ.';}finally{if(g===generation)loading.value=false;}}
+async function load(){const g=++generation;row.value=null;canEdit.value=false;canArchive.value=false;archiveError.value='';loading.value=true;error.value='';try{const result=await $fetch<{row:RegistryRow;fullView:boolean;canEdit:boolean;canArchive:boolean}>(`/api/lab/reviewed-documents/records/${props.id}`,{retry:0});if(g!==generation)return;row.value=result.row;fullView.value=result.fullView;canEdit.value=result.canEdit;canArchive.value=result.canArchive;if(!result.fullView)tab.value='main';}catch(e:any){if(g===generation)error.value=e?.data?.data?.message||e?.data?.message||e?.message||'Не удалось открыть документ.';}finally{if(g===generation)loading.value=false;}}
 onMounted(load);onBeforeUnmount(()=>{generation++;});
 const status=computed(()=>REVIEWED_DOCUMENT_STATUSES.find(s=>s.key===row.value?.status)?.label||'—');
 const fields=computed(()=>{const r=row.value;if(!r)return [];return [
@@ -12,7 +14,7 @@ const fields=computed(()=>{const r=row.value;if(!r)return [];return [
 </script>
 <template>
   <UModal :open="true" :dismissible="false" :close="false" :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'min-h-0 flex-1 overflow-auto p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}" :title="`Просмотр записи РРД № ${id}`">
-    <template #header><div class="rrd-detail-header"><Icon name="streamline-freehand-color:office-stamp-document" size="25"/><h2>Просмотр записи РРД № {{ id }}</h2><UButton color="neutral" variant="ghost" icon="lucide:x" aria-label="Закрыть" @click="emit('close')"/></div></template>
+    <template #header><div class="rrd-detail-header"><Icon name="streamline-freehand-color:office-stamp-document" size="25"/><h2>Просмотр записи РРД № {{ id }}</h2><UButton color="neutral" variant="ghost" icon="lucide:x" aria-label="Закрыть" :disabled="archiving" @click="emit('close')"/></div></template>
     <template #body><div class="rrd-detail-body">
       <p v-if="loading" role="status">Загрузка…</p><div v-else-if="error"><p class="text-red-600 dark:text-red-400" role="alert">{{ error }}</p><UButton @click="load">Повторить</UButton></div>
       <template v-else-if="row">
@@ -22,7 +24,7 @@ const fields=computed(()=>{const r=row.value;if(!r)return [];return [
         <p v-else-if="tab==='files'" class="text-sm">Работа с вложениями будет подключена на этапе v0.7.</p>
       </template>
     </div></template>
-    <template #footer><div class="w-full flex justify-end"><UButton color="neutral" variant="outline" @click="emit('close')">Закрыть</UButton></div></template>
+    <template #footer><div class="w-full flex flex-col gap-2"><p v-if="archiveError" role="alert" class="text-red-600 dark:text-red-400">{{ archiveError }}</p><div class="flex flex-wrap justify-end gap-2"><UButton v-if="row&&canArchive" color="error" variant="outline" icon="lucide:archive" :loading="archiving" :disabled="archiving" @click="archive">В архив</UButton><UButton v-if="row&&canEdit" icon="lucide:pencil" :disabled="archiving" @click="emit('edit',id)">Редактировать</UButton><UButton color="neutral" variant="outline" :disabled="archiving" @click="emit('close')">Закрыть</UButton></div></div></template>
   </UModal>
 </template>
 <style scoped>

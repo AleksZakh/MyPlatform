@@ -19,7 +19,7 @@ export const registryColumns = [
 ] as const;
 export type RegistryColumnKey = typeof registryColumns[number]['key'];
 export type RegistryLayout = {key:RegistryColumnKey;width:number;visible:boolean}[];
-export type RegistryRow = {id:number;sequenceNumber:number;incomingDate:string;incomingNumber:string;status:string;guaranteeLetterNumber:string|null;object:{name:string};contractObject:{contract:{number:string}}|null;documentType:{code:string};contractor:{name:string};supplier:{name:string}|null;constructionLayer:{name:string}|null;constructionLayerText:string|null;mixtureDescription:string|null;compositionNumber:string|null;note:string|null;materials?:{position:number;material:{name:string}|null;manufacturer:{name:string}|null}[];reviewers:{user:{fullName:string|null;login:string|null}}[]};
+export type RegistryRow = {id:number;version?:number;sequenceNumber:number;incomingDate:string;incomingNumber:string;status:string;guaranteeLetterNumber:string|null;object:{name:string};contractObject:{contract:{number:string}}|null;documentType:{code:string};contractor:{name:string};supplier:{name:string}|null;constructionLayer:{name:string}|null;constructionLayerText:string|null;mixtureDescription:string|null;compositionNumber:string|null;note:string|null;materials?:{position:number;material:{name:string}|null;manufacturer:{name:string}|null}[];reviewers:{user:{fullName:string|null;login:string|null}}[]};
 export const registryTextFilters = ['basis','object','incomingNumber','reviewers','supplier','contractor','layer','mixture','code','composition','materials','manufacturers','note'] as const;
 export type RegistryTextFilter = typeof registryTextFilters[number];
 export type RegistryFilters = {search:string;status:string;dateFrom:string;dateTo:string} & Record<RegistryTextFilter,string>;
@@ -35,4 +35,12 @@ export function normalizeRegistryLayout(raw:unknown,fullView:boolean):RegistryLa
   }
   for(const c of available)if(!seen.has(c.key))result.push({key:c.key,width:c.width,visible:true});
   return result;
+}
+
+/** Move a column as a unit; retain its width and visibility. */
+export function reorderRegistryLayout(layout:RegistryLayout,source:RegistryColumnKey,target:RegistryColumnKey,after:boolean):RegistryLayout {
+  const from=layout.findIndex(c=>c.key===source),to=layout.findIndex(c=>c.key===target);
+  if(from<0||to<0||from===to)return layout;
+  const next=[...layout];const [item]=next.splice(from,1);
+  const index=next.findIndex(c=>c.key===target)+(after?1:0);next.splice(index,0,item!);return next;
 }
