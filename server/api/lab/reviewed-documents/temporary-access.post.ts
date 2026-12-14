@@ -1,0 +1,5 @@
+import {defineEventHandler,setHeader,createError,getHeader,readBody} from 'h3';
+import {prisma} from '~~/server/utils/prisma';
+import {requirePermanentAdmin,eligibleRecipient,parseGrantRequest,mutateGrant} from '~~/server/services/lab/reviewed-documents/temporary-access';
+import {reviewWrite} from '~~/server/services/lab/reviewed-documents/edit';
+export default defineEventHandler(async event=>{setHeader(event,'Cache-Control','private, no-store');if(event.context.externalSessionRevoked)throw createError({statusCode:401});if(getHeader(event,'x-space-rrd')!=='1')throw createError({statusCode:403});const actor=await requirePermanentAdmin(event);const input=parseGrantRequest(await readBody(event));if(input.operation==='create')await eligibleRecipient(event,prisma,input.userId,actor);if(input.operation==='update'){const old=await prisma.labReviewTemporaryAccess.findUnique({where:{id:input.id},select:{userId:true}});if(!old)throw createError({statusCode:404});await eligibleRecipient(event,prisma,old.userId,actor);}await requirePermanentAdmin(event);return reviewWrite(prisma,tx=>mutateGrant(event,tx,actor,input));});

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ReviewAttachments from './ReviewAttachments.vue';
-import {displayRegistryMixture,type RegistryRow} from '~~/shared/lab-reviewed-documents/registry';
+import {displayRegistryMixture,formatRegistryCreatedAt,type RegistryRow} from '~~/shared/lab-reviewed-documents/registry';
 import {REVIEWED_DOCUMENT_STATUSES} from '~~/shared/lab-reviewed-documents/catalog';
 const props=defineProps<{id:number;initialTab?:'main'|'files'}>();const emit=defineEmits<{close:[];edit:[number];repeat:[number];archived:[number];attachmentsChanged:[]}>();
 const row=ref<RegistryRow|null>(null),fullView=ref(false),loading=ref(true),error=ref('');let generation=0;
@@ -12,7 +12,7 @@ async function refreshVersion(){emit('attachmentsChanged');try{const result=awai
 onMounted(load);onBeforeUnmount(()=>{generation++;});
 const status=computed(()=>REVIEWED_DOCUMENT_STATUSES.find(s=>s.key===row.value?.status)?.label||'—');
 const fields=computed(()=>{const r=row.value;if(!r)return [];return [
-  ['Договор / гарантийное письмо',r.contractObject?.contract.number||(r.guaranteeLetterNumber?`Гарантийное письмо № ${r.guaranteeLetterNumber}`:'—')],['Объект',r.object.name],['Дата входящего письма / задачи ОТД',r.incomingDate.split('-').reverse().join('.')],['№ входящего письма / задачи ОТД',r.incomingNumber],['Проверил',r.reviewers.map(x=>x.user.fullName||x.user.login||'—').join(', ')],['Подрядчик',r.contractor.name],['Поставщик смеси',r.supplier?.name||'—'],['Слой / конструктив',r.constructionLayer?.name||r.constructionLayerText||'—'],['Код документа / сверка',`${r.sequenceNumber} ${r.documentType.code}`],['Смесь / карта',displayRegistryMixture(r.documentType.code,r.mixtureDescription)],['№ состава',r.compositionNumber||'—'],['Предыдущее рассмотрение',r.previousDocumentId?`Запись № ${r.previousDocumentId}`:'—']];});
+  ['Договор / гарантийное письмо',r.contractObject?.contract.number||(r.guaranteeLetterNumber?`Гарантийное письмо № ${r.guaranteeLetterNumber}`:'—')],['Объект',r.object.name],['Дата входящего письма / задачи ОТД',r.incomingDate.split('-').reverse().join('.')],['№ входящего письма / задачи ОТД',r.incomingNumber],['Проверил',r.reviewers.map(x=>x.user.fullName||x.user.login||'—').join(', ')],['Подрядчик',r.contractor.name],['Поставщик смеси',r.supplier?.name||'—'],['Слой / конструктив',r.constructionLayer?.name||r.constructionLayerText||'—'],['Код документа / сверка',`${r.sequenceNumber} ${r.documentType.code}`],['Смесь / карта',displayRegistryMixture(r.documentType.code,r.mixtureDescription)],['№ состава',r.compositionNumber||'—'],['Предыдущее рассмотрение',r.previousDocumentId?`Запись № ${r.previousDocumentId}`:'—'],...(r.createdBy&&r.createdAt?[['Автор записи',r.createdBy.fullName||r.createdBy.login||'—'],['Дата создания записи (МСК)',formatRegistryCreatedAt(r.createdAt)]]:[])];});
 </script>
 <template>
   <UModal :open="true" :dismissible="false" :close="false" :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'min-h-0 flex-1 overflow-auto p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}" :title="`Просмотр записи РРД № ${id}`">

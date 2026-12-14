@@ -9,6 +9,8 @@ import { decideAccess, isSystemAdminLogin } from '../../shared/utils/access-deci
 import type { AccessSource } from '../../shared/types/access-management'
 import { getDomainGroupContext } from './domain-group-access.service'
 import { isSystemAdminOperation } from './access-catalog'
+import { temporaryAction, moscowDay, currentCentralStaff } from '../../shared/lab-reviewed-documents/temporary-access'
+import { REVIEWED_DOCUMENTS_RESOURCE } from '../../shared/lab-reviewed-documents/catalog'
 
 export type PermissionContext = {
   userId: number
@@ -47,9 +49,9 @@ export async function getAccessActor(event: H3Event, db: Prisma.TransactionClien
 /** Every call reads current DB state: revocation does not wait for a new login. */
 export async function requirePermission(
   event: H3Event, resourceKey: string, action: AccessAction,
-  options: { auditDenial?: boolean } = {},
+  options: { auditDenial?: boolean; permanentOnly?: boolean } = {},
 ): Promise<PermissionContext> {
-  if(accessSubject(event)!==undefined && action!=='VIEW')throw createError({statusCode:403,message:'Проверка получателя разрешена только для просмотра.'})
+  if(accessSubject(event)!==undefined && action!=='VIEW' && !(options.permanentOnly && resourceKey===REVIEWED_DOCUMENTS_RESOURCE))throw createError({statusCode:403,message:'Проверка получателя разрешена только для просмотра.'})
   if(accessSubject(event)!==undefined)options={...options,auditDenial:false}
   const actor = await getAccessActor(event)
   if(resourceKey === 'system.usage-statistics' && (!isStatisticsOwner(actor.user) || action !== 'VIEW')) {
@@ -101,6 +103,26 @@ export async function requirePermission(
       if (viaSpace) decision = { allowed: true, sources: ['SPACE_GROUP'], blockedBy: null }
       if (grants.some(p => membership.ids.includes(p.domainGroup.directoryObjectId))) {
         decision = { allowed: true, sources: ['DOMAIN_GROUP'], blockedBy: null }
+      }
+    }
+  }
+  if (!decision.allowed && decision.blockedBy === 'NO_PERMISSION' && !options.permanentOnly
+    && accessSubject(event) === undefined && !event.context.externalSessionRevoked && temporaryAction(resourceKey, action)) {
+    const day = moscowDay()
+    const grant = await prisma.labReviewTemporaryAccess.findFirst({where:{userId:actor.user.id,revokedAt:null,startsOn:{lte:day},endsOn:{gte:day},user:{status:'ACTIVE',deletedAt:null,authType:'DOMAIN'}},select:{id:true}})
+    if (grant) {
+      const {adCache}=await import('../utils/adCache')
+      const roster=await adCache.get()
+      // Revoking either base permission removes the elevation immediately. Never override a personal deny.
+      let eligible = currentCentralStaff(roster,actor.user.directoryObjectId)
+      try {
+        if (eligible) for (const baseAction of ['VIEW','CREATE'] as const) await requirePermission(event, REVIEWED_DOCUMENTS_RESOURCE, baseAction, {permanentOnly:true,auditDenial:false})
+      } catch(error) { if ((error as {statusCode?:number}).statusCode!==403) throw error; eligible=false }
+      if (eligible) {
+        // Re-read after base checks (which may require AD); do not use stale dates or a revoked row.
+        const currentDay=moscowDay()
+        const current=await prisma.labReviewTemporaryAccess.findFirst({where:{id:grant.id,userId:actor.user.id,revokedAt:null,startsOn:{lte:currentDay},endsOn:{gte:currentDay},user:{status:'ACTIVE',deletedAt:null,authType:'DOMAIN'}},select:{id:true}})
+        if(current){decision={allowed:true,sources:['TEMPORARY_RRD'],blockedBy:null};event.context.rrdTemporaryGrantId=current.id}
       }
     }
   }

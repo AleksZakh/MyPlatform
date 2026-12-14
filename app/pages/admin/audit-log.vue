@@ -1377,6 +1377,7 @@ const resourceLabel =
         'diagnostic.contracts': 'Диагностика — договоры',
         'lab.reviewed-documents': 'Реестр рассмотренной документации',
         'lab.reviewed-documents.audit': 'РРД — журнал событий',
+        'lab.reviewed-documents.temporary-access': 'РРД — временное замещение',
         'lab.sampling-tests':
           'Лабораторный контроль',
 

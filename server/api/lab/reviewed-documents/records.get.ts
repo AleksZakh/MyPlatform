@@ -9,10 +9,12 @@ export default defineEventHandler(async event=>{
   let fullView=false;
   try{await requirePermission(event,RESOURCE,'CREATE',{auditDenial:false});fullView=true;}
   catch(e:unknown){if((e as {statusCode?:number})?.statusCode!==403)throw e;}
+  let adminView=false;
+  if(fullView){try{await requirePermission(event,RESOURCE,'UPDATE',{auditDenial:false});await requirePermission(event,RESOURCE,'DELETE',{auditDenial:false});adminView=true;}catch(e:unknown){if((e as {statusCode?:number})?.statusCode!==403)throw e;}}
   const {where,orderBy,page,pageSize,filtered}=registryQuery(getQuery(event),fullView);
   return readReview(event,prisma,async()=>{
-    const rows=await prisma.labReviewedDocument.findMany({where,skip:(page-1)*pageSize,take:pageSize,orderBy,select:registrySelect(fullView)});
+    const rows=await prisma.labReviewedDocument.findMany({where,skip:(page-1)*pageSize,take:pageSize,orderBy,select:registrySelect(fullView,adminView)});
     const total=await prisma.labReviewedDocument.count({where});
-    return {rows:rows.map(registryRow),total,page,pageSize,fullView,actorId:actor.userId};
+    return {rows:rows.map(registryRow),total,page,pageSize,fullView,adminView,actorId:actor.userId};
   },filtered?'Поиск, фильтрация или сортировка записей РРД':'Просмотр записей РРД',filtered?'rrd.record.filter':'rrd.record.list');
 });

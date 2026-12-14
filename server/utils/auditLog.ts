@@ -631,8 +631,9 @@ export async function writeAuditEvent(
 
 
     note:
-      params.note ??
-      null,
+      params.resourceKey?.startsWith('lab.reviewed-documents') && Number.isSafeInteger(params.event.context.rrdTemporaryGrantId)
+        ? `${params.note ?? ''} [Временное замещение № ${params.event.context.rrdTemporaryGrantId}]`.trim()
+        : params.note ?? null,
 
 
     changes:
