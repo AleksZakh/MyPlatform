@@ -44,12 +44,30 @@ export function parseReviewCreate(raw:unknown, year=reviewCurrentYear()):ReviewC
   return {objectId:id(r.objectId),contractId,guaranteeLetterNumber,incomingDate:date.display,incomingNumber:text(r.incomingNumber,'Номер входящего письма',500,true)!,supplierId:optId(r.supplierId),contractorId:id(r.contractorId),constructionLayerId,constructionLayerText,mixtureDescription:text(r.mixtureDescription,'Смесь / карта',2000),documentTypeId:id(r.documentTypeId),compositionNumber:text(r.compositionNumber,'№ состава',500),status:r.status,note:text(r.note,'Примечание',10000),reviewerIds,materials};
 }
 
-/** Minimal BST normalization: do not infer a missing freeze-resistance method. */
+/** Repeat metadata is accepted only by the create endpoint, never by editing. */
+export function parseReviewSubmission(raw:unknown, year=reviewCurrentYear()) {
+  if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&Object.hasOwn(raw,'previousDocumentId')) {
+    const {previousDocumentId,input,...extra}=raw as Record<string,unknown>;
+    if(Object.keys(extra).length||typeof previousDocumentId!=='number'||!Number.isInteger(previousDocumentId)||previousDocumentId<1||previousDocumentId>2147483647)throw Error('Некорректная ссылка на предыдущее рассмотрение.');
+    return {input:parseReviewCreate(input,year),previousDocumentId};
+  }
+  return {input:parseReviewCreate(raw,year),previousDocumentId:undefined};
+}
+
+/** Method and grade are separate: require a space after a plain 1/2, or an explicit subscript. */
 export function normalizeReviewBst(raw:string):string|null {
-  const source=raw.trim().toUpperCase().replace(/,/g,'.');
-  const tokens=source.match(/(?:[BВ]\s*\d+(?:\.\d+)?|[PП]\s*\d+|F[12](?:\s+\d+|\d{3,})|W\s*\d+)/g)||[];
+  const source=raw.trim().toUpperCase().replace(/^БСТ\s+/, '').replace(/,/g,'.');
+  const tokens=source.match(/(?:[BВ]\s*\d+(?:\.\d+)?|[PП]\s*\d+|F\s*(?:[12]\s+\d+|[₁₂]\s*\d+)|W\s*\d+)/g)||[];
   if(tokens.length!==4||tokens.join('').replace(/\s/g,'')!==source.replace(/\s/g,''))return null;
   const parts:Record<string,string>={};
-  for(const token of tokens){const compact=token.replace(/\s/g,'');const key=compact[0]!.replace('B','В').replace('P','П');if(parts[key])return null;parts[key]=key+compact.slice(1).replace('.',',');}
+  for(const token of tokens){
+    const compact=token.replace(/\s/g,'');
+    const key=compact[0]!.replace('B','В').replace('P','П');
+    if(parts[key])return null;
+    if(key==='F'){
+      const method=compact[1]!.replace('₁','1').replace('₂','2');
+      parts[key]=`F${method} ${compact.slice(2)}`;
+    }else parts[key]=key+compact.slice(1).replace('.',',');
+  }
   return ['В','П','F','W'].every(k=>parts[k])?['В','П','F','W'].map(k=>parts[k]).join(' '):null;
 }

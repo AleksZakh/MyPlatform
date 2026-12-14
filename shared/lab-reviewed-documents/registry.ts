@@ -19,7 +19,7 @@ export const registryColumns = [
 ] as const;
 export type RegistryColumnKey = typeof registryColumns[number]['key'];
 export type RegistryLayout = {key:RegistryColumnKey;width:number;visible:boolean}[];
-export type RegistryRow = {id:number;version?:number;sequenceNumber:number;incomingDate:string;incomingNumber:string;status:string;guaranteeLetterNumber:string|null;object:{name:string};contractObject:{contract:{number:string}}|null;documentType:{code:string};contractor:{name:string};supplier:{name:string}|null;constructionLayer:{name:string}|null;constructionLayerText:string|null;mixtureDescription:string|null;compositionNumber:string|null;note:string|null;materials?:{position:number;material:{name:string}|null;manufacturer:{name:string}|null}[];reviewers:{user:{fullName:string|null;login:string|null}}[]};
+export type RegistryRow = {id:number;version?:number;previousDocumentId?:number|null;sequenceNumber:number;incomingDate:string;incomingNumber:string;status:string;guaranteeLetterNumber:string|null;object:{name:string};contractObject:{contract:{number:string}}|null;documentType:{code:string};contractor:{name:string};supplier:{name:string}|null;constructionLayer:{name:string}|null;constructionLayerText:string|null;mixtureDescription:string|null;compositionNumber:string|null;note:string|null;materials?:{position:number;material:{name:string}|null;manufacturer:{name:string}|null}[];reviewers:{user:{fullName:string|null;login:string|null}}[]};
 export const registryTextFilters = ['basis','object','incomingNumber','reviewers','supplier','contractor','layer','mixture','code','composition','materials','manufacturers','note'] as const;
 export type RegistryTextFilter = typeof registryTextFilters[number];
 export type RegistryFilters = {search:string;status:string;dateFrom:string;dateTo:string} & Record<RegistryTextFilter,string>;
@@ -43,4 +43,10 @@ export function reorderRegistryLayout(layout:RegistryLayout,source:RegistryColum
   if(from<0||to<0||from===to)return layout;
   const next=[...layout];const [item]=next.splice(from,1);
   const index=next.findIndex(c=>c.key===target)+(after?1:0);next.splice(index,0,item!);return next;
+}
+
+/** Read-only typography, without guessing the method in historical compact values. */
+export function displayRegistryMixture(code:string,value:string|null):string {
+  if(!value)return '—';
+  return code==='БСТ'?value.replace(/F([12])(?=\s+\d)/gi,(_,index:string)=>index==='1'?'F₁':'F₂'):value;
 }

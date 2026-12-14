@@ -26,7 +26,7 @@ function fieldWhere(key:RegistryTextFilter,s:string):Where {
     case 'supplier':return {supplier:{name:f}};
     case 'contractor':return {contractor:{name:f}};
     case 'layer':return {OR:[{constructionLayer:{name:f}},{constructionLayerText:f}]};
-    case 'mixture':return {mixtureDescription:f};
+    case 'mixture':{const plain=s.replace(/F([₁₂])(?=\s+\d)/gi,(_,index:string)=>index==='₁'?'F1':'F2');return plain===s?{mixtureDescription:f}:{OR:[{mixtureDescription:f},{documentType:{code:'БСТ'},mixtureDescription:contains(plain)}]};}
     case 'code':return {documentType:{code:f}};
     case 'composition':return {compositionNumber:f};
     case 'materials':return {materials:{some:{material:{name:f}}}};

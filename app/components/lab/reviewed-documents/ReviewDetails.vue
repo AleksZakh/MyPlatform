@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type {RegistryRow} from '~~/shared/lab-reviewed-documents/registry';
+import {displayRegistryMixture,type RegistryRow} from '~~/shared/lab-reviewed-documents/registry';
 import {REVIEWED_DOCUMENT_STATUSES} from '~~/shared/lab-reviewed-documents/catalog';
-const props=defineProps<{id:number}>();const emit=defineEmits<{close:[];edit:[number];archived:[number]}>();
+const props=defineProps<{id:number}>();const emit=defineEmits<{close:[];edit:[number];repeat:[number];archived:[number]}>();
 const row=ref<RegistryRow|null>(null),fullView=ref(false),loading=ref(true),error=ref('');let generation=0;
 const canEdit=ref(false),canArchive=ref(false),archiving=ref(false),archiveError=ref('');
 async function archive(){if(!row.value?.version||!canArchive.value||archiving.value||!window.confirm(`Архивировать запись РРД № ${props.id}? Она исчезнет из рабочего реестра, данные сохранятся.`))return;archiving.value=true;archiveError.value='';try{await $fetch(`/api/lab/reviewed-documents/records/${props.id}/archive`,{method:'POST',headers:{'x-space-rrd':'1'},body:{version:row.value.version},retry:0});emit('archived',props.id);}catch(e:any){archiveError.value=e?.data?.data?.message||e?.data?.message||e?.message||'Не удалось архивировать документ.';}finally{archiving.value=false;}}
@@ -10,7 +10,7 @@ async function load(){const g=++generation;row.value=null;canEdit.value=false;ca
 onMounted(load);onBeforeUnmount(()=>{generation++;});
 const status=computed(()=>REVIEWED_DOCUMENT_STATUSES.find(s=>s.key===row.value?.status)?.label||'—');
 const fields=computed(()=>{const r=row.value;if(!r)return [];return [
-  ['Договор / гарантийное письмо',r.contractObject?.contract.number||(r.guaranteeLetterNumber?`Гарантийное письмо № ${r.guaranteeLetterNumber}`:'—')],['Объект',r.object.name],['Дата входящего письма / задачи ОТД',r.incomingDate.split('-').reverse().join('.')],['№ входящего письма / задачи ОТД',r.incomingNumber],['Проверил',r.reviewers.map(x=>x.user.fullName||x.user.login||'—').join(', ')],['Подрядчик',r.contractor.name],['Поставщик смеси',r.supplier?.name||'—'],['Слой / конструктив',r.constructionLayer?.name||r.constructionLayerText||'—'],['Код документа / сверка',`${r.sequenceNumber} ${r.documentType.code}`],['Смесь / карта',r.mixtureDescription||'—'],['№ состава',r.compositionNumber||'—']];});
+  ['Договор / гарантийное письмо',r.contractObject?.contract.number||(r.guaranteeLetterNumber?`Гарантийное письмо № ${r.guaranteeLetterNumber}`:'—')],['Объект',r.object.name],['Дата входящего письма / задачи ОТД',r.incomingDate.split('-').reverse().join('.')],['№ входящего письма / задачи ОТД',r.incomingNumber],['Проверил',r.reviewers.map(x=>x.user.fullName||x.user.login||'—').join(', ')],['Подрядчик',r.contractor.name],['Поставщик смеси',r.supplier?.name||'—'],['Слой / конструктив',r.constructionLayer?.name||r.constructionLayerText||'—'],['Код документа / сверка',`${r.sequenceNumber} ${r.documentType.code}`],['Смесь / карта',displayRegistryMixture(r.documentType.code,r.mixtureDescription)],['№ состава',r.compositionNumber||'—'],['Предыдущее рассмотрение',r.previousDocumentId?`Запись № ${r.previousDocumentId}`:'—']];});
 </script>
 <template>
   <UModal :open="true" :dismissible="false" :close="false" :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'min-h-0 flex-1 overflow-auto p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}" :title="`Просмотр записи РРД № ${id}`">
@@ -24,7 +24,7 @@ const fields=computed(()=>{const r=row.value;if(!r)return [];return [
         <p v-else-if="tab==='files'" class="text-sm">Работа с вложениями будет подключена на этапе v0.7.</p>
       </template>
     </div></template>
-    <template #footer><div class="w-full flex flex-col gap-2"><p v-if="archiveError" role="alert" class="text-red-600 dark:text-red-400">{{ archiveError }}</p><div class="flex flex-wrap justify-end gap-2"><UButton v-if="row&&canArchive" color="error" variant="outline" icon="lucide:archive" :loading="archiving" :disabled="archiving" @click="archive">В архив</UButton><UButton v-if="row&&canEdit" icon="lucide:pencil" :disabled="archiving" @click="emit('edit',id)">Редактировать</UButton><UButton color="neutral" variant="outline" :disabled="archiving" @click="emit('close')">Закрыть</UButton></div></div></template>
+    <template #footer><div class="w-full flex flex-col gap-2"><p v-if="archiveError" role="alert" class="text-red-600 dark:text-red-400">{{ archiveError }}</p><div class="flex flex-wrap justify-end gap-2"><UButton v-if="row&&canArchive" color="error" variant="outline" icon="lucide:archive" :loading="archiving" :disabled="archiving" @click="archive">В архив</UButton><UButton v-if="row&&fullView" color="neutral" variant="outline" icon="lucide:copy-plus" :disabled="archiving" @click="emit('repeat',id)">Повторное рассмотрение</UButton><UButton v-if="row&&canEdit" icon="lucide:pencil" :disabled="archiving" @click="emit('edit',id)">Редактировать</UButton><UButton color="neutral" variant="outline" :disabled="archiving" @click="emit('close')">Закрыть</UButton></div></div></template>
   </UModal>
 </template>
 <style scoped>

@@ -13,7 +13,7 @@ export default defineEventHandler(async event=>{
   const canEdit=await allowed('UPDATE'),canArchive=await allowed('DELETE');
   const id=recordId(getRouterParam(event,'id'));
   return readReview(event,prisma,async()=>{
-    const row=await prisma.labReviewedDocument.findFirst({where:{id,archivedAt:null},select:{...registrySelect(fullView),...(canArchive||canEdit?{version:true}:{})}});
+    const row=await prisma.labReviewedDocument.findFirst({where:{id,archivedAt:null},select:{...registrySelect(fullView),previousDocumentId:true,...(canArchive||canEdit?{version:true}:{})}});
     if(!row)throw createError({statusCode:404,message:'Запись не найдена или архивирована.'});
     return {row:registryRow(row),fullView,canEdit,canArchive};
   },`Просмотр карточки РРД № ${id}`,'rrd.record.detail',id);
