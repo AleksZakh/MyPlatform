@@ -1,68 +1,83 @@
 <script setup lang="ts">
 import CreateReview from './CreateReview.vue';
-import { REVIEWED_DOCUMENTS_TITLE, REVIEWED_DOCUMENTS_RESOURCE, REVIEWED_DOCUMENT_STATUSES } from '~~/shared/lab-reviewed-documents/catalog';
-
-type Row={id:number;sequenceNumber:number;incomingDate:string;incomingNumber:string;status:string;guaranteeLetterNumber:string|null;object:{name:string};contractObject:{contract:{number:string}}|null;documentType:{code:string};contractor:{name:string};supplier:{name:string}|null;constructionLayer:{name:string}|null;constructionLayerText:string|null;mixtureDescription:string|null;compositionNumber:string|null;note:string|null;materials?:{position:number;material:{name:string}|null;manufacturer:{name:string}|null}[];reviewers:{user:{fullName:string|null;login:string|null}}[]};
-const rows=ref<Row[]>([]),total=ref(0),page=ref(1),pageSize=ref(25),loading=ref(false),canCreate=ref(false),fullView=ref(false),showCreate=ref(false),error=ref(''),notice=ref('');let generation=0;
+import ReviewDetails from './ReviewDetails.vue';
+import { REVIEWED_DOCUMENTS_TITLE, REVIEWED_DOCUMENT_STATUSES } from '~~/shared/lab-reviewed-documents/catalog';
+import {registryColumns,registryTextFilters,normalizeRegistryLayout,emptyRegistryFilters,type RegistryColumnKey,type RegistryLayout,type RegistryRow,type RegistryFilters} from '~~/shared/lab-reviewed-documents/registry';
+const rows=ref<RegistryRow[]>([]),total=ref(0),page=ref(1),pageSize=ref(25),loading=ref(false),fullView=ref(false),showCreate=ref(false),detailId=ref<number|null>(null),error=ref(''),notice=ref('');let generation=0;
+const filters=ref<RegistryFilters>(emptyRegistryFilters()),applied=ref<RegistryFilters>(emptyRegistryFilters()),showFilters=ref(false),sort=ref<RegistryColumnKey>('id'),dir=ref<'asc'|'desc'>('desc');
+const layout=ref<RegistryLayout>(normalizeRegistryLayout(null,false)),draft=ref<RegistryLayout>([]),showSettings=ref(false),layoutBusy=ref(false),layoutError=ref('');const layoutKey=ref('');
 const pages=computed(()=>Math.max(1,Math.ceil(total.value/pageSize.value)));
-async function load(){const g=++generation;loading.value=true;error.value='';try{const result=await $fetch<{rows:Row[];total:number;fullView:boolean}>('/api/lab/reviewed-documents/records',{query:{page:page.value,pageSize:pageSize.value},retry:0});if(g!==generation)return;total.value=result.total;if(page.value>pages.value){page.value=pages.value;return;}rows.value=result.rows;fullView.value=result.fullView;}catch(e:any){if(g===generation){rows.value=[];error.value=e?.data?.data?.message||e?.data?.message||e?.message||'Не удалось загрузить реестр.';}}finally{if(g===generation)loading.value=false;}}
-onMounted(async()=>{void load();try{const r=await $fetch<{allowed:boolean}>('/api/access/check',{query:{resource:REVIEWED_DOCUMENTS_RESOURCE,action:'CREATE'},retry:0});canCreate.value=r.allowed;}catch{canCreate.value=false;}});
-onBeforeUnmount(()=>{generation++;});watch(page,load);watch(pageSize,()=>{if(page.value!==1)page.value=1;else void load();});
-function saved(r:{id:number;sequenceNumber:number;code:string}){showCreate.value=false;notice.value=`Запись сохранена: ${r.sequenceNumber} ${r.code} (ID ${r.id}).`;if(page.value!==1)page.value=1;else void load();}
+const activeFilters=computed(()=>Object.values(applied.value).filter(Boolean).length);
+const labels=Object.fromEntries(registryColumns.map(c=>[c.key,c.label])) as Record<RegistryColumnKey,string>;
+const filterFields=computed(()=>registryTextFilters.filter(k=>fullView.value||!['materials','manufacturers'].includes(k)));
+const columns=computed(()=>layout.value.filter(c=>c.visible&&(fullView.value||!['materials','manufacturers'].includes(c.key))).map(c=>({...c,...{label:labels[c.key],sortable:registryColumns.find(x=>x.key===c.key)!.sortable}})));
+const message=(e:any)=>e?.data?.data?.message||e?.data?.message||e?.message||'Операция не выполнена.';
+function restoreLayout(actorId:number,full:boolean){const key=`space.rrd.registry.v1.${actorId}.${full?'full':'partial'}`;if(key===layoutKey.value)return;layoutKey.value=key;let stored:unknown;try{stored=JSON.parse(localStorage.getItem(key)||'null');}catch{}layout.value=normalizeRegistryLayout(stored,full);showSettings.value=false;}
+async function load(){const g=++generation;loading.value=true;error.value='';rows.value=[];try{
+  const result=await $fetch<{rows:RegistryRow[];total:number;fullView:boolean;actorId:number}>('/api/lab/reviewed-documents/records',{query:{page:page.value,pageSize:pageSize.value,...applied.value,sort:sort.value,dir:dir.value},retry:0});
+  if(g!==generation)return;fullView.value=result.fullView;restoreLayout(result.actorId,result.fullView);total.value=result.total;
+  if(page.value>pages.value){page.value=pages.value;void load();return;}rows.value=result.rows;
+}catch(e:any){if(g===generation){rows.value=[];total.value=0;error.value=message(e);if([401,403].includes(e?.statusCode||e?.status||e?.response?.status)){fullView.value=false;for(const k of ['materials','manufacturers'] as const){filters.value[k]='';applied.value[k]='';}layout.value=normalizeRegistryLayout(layout.value,false);layoutKey.value='';showSettings.value=false;showCreate.value=false;detailId.value=null;}}}finally{if(g===generation)loading.value=false;}}
+onMounted(load);onBeforeUnmount(()=>{generation++;});
+function applyFilters(){applied.value={...filters.value};page.value=1;void load();}
+function resetFilters(){filters.value=emptyRegistryFilters();sort.value='id';dir.value='desc';applyFilters();}
+function changeSort(key:RegistryColumnKey){if(!registryColumns.find(x=>x.key===key)?.sortable)return;dir.value=sort.value===key&&dir.value==='asc'?'desc':'asc';sort.value=key;page.value=1;void load();}
+function go(p:number){page.value=Math.max(1,Math.min(p,pages.value));void load();}
+function sizeChanged(){page.value=1;void load();}
+function saved(r:{id:number;sequenceNumber:number;code:string}){showCreate.value=false;notice.value=`Запись сохранена: ${r.sequenceNumber} ${r.code} (ID ${r.id}).`;filters.value=emptyRegistryFilters();sort.value='id';dir.value='desc';applyFilters();}
+function settings(){draft.value=layout.value.map(c=>({...c}));layoutError.value='';showSettings.value=true;}
+function move(i:number,delta:number){const j=i+delta;if(j<0||j>=draft.value.length)return;const a=[...draft.value];[a[i],a[j]]=[a[j]!,a[i]!];draft.value=a;}
+async function saveLayout(){if(layoutBusy.value||!layoutKey.value)return;layoutBusy.value=true;layoutError.value='';const key=layoutKey.value;const next=normalizeRegistryLayout(draft.value,fullView.value);try{await $fetch('/api/lab/reviewed-documents/layout',{method:'POST',headers:{'x-space-rrd':'1'},retry:0});if(key!==layoutKey.value)return;layout.value=next;try{localStorage.setItem(key,JSON.stringify(next));notice.value='Настройки столбцов сохранены в этом браузере.';}catch{notice.value='Настройки применены, но браузер не разрешает их сохранить.';}showSettings.value=false;}catch(e){layoutError.value=message(e);}finally{layoutBusy.value=false;}}
 const formatDate=(date:string)=>date.split('-').reverse().join('.');
 const statusLabel=(key:string)=>REVIEWED_DOCUMENT_STATUSES.find(x=>x.key===key)?.label||key;
-const columns = computed(()=> [
-  { label: 'ID', width: 68 },
-  { label: 'Договор / гарантийное письмо', width: 210 },
-  { label: 'Объект', width: 290 },
-  { label: 'Дата входящего письма / задачи ОТД', width: 158 },
-  { label: '№ входящего письма / задачи ОТД', width: 170 },
-  { label: 'Проверил', width: 165 },
-  { label: 'Поставщик смеси', width: 180 },
-  { label: 'Подрядчик', width: 180 },
-  { label: 'Слой / конструктив', width: 180 },
-  { label: 'Смесь / карта', width: 180 },
-  { label: 'Код документа / сверка', width: 130 },
-  { label: '№ состава', width: 145 },
-  ...(fullView.value?[{label:'Материал',width:210},{label:'Производитель',width:210}]:[]),
-  { label: 'Статус рассмотрения', width: 155 },
-  { label: 'Примечание', width: 220 },
-]);
+function value(r:RegistryRow,key:RegistryColumnKey):string{
+  switch(key){case 'id':return String(r.id);case 'basis':return r.contractObject?.contract.number||r.guaranteeLetterNumber||'—';case 'object':return r.object.name;case 'incomingDate':return formatDate(r.incomingDate);case 'incomingNumber':return r.incomingNumber;case 'reviewers':return r.reviewers.map(x=>x.user.fullName||x.user.login||'—').join(', ');case 'supplier':return r.supplier?.name||'—';case 'contractor':return r.contractor.name;case 'layer':return r.constructionLayer?.name||r.constructionLayerText||'—';case 'mixture':return r.mixtureDescription||'—';case 'code':return `${r.sequenceNumber} ${r.documentType.code}`;case 'composition':return r.compositionNumber||'—';case 'materials':return r.materials?.map(m=>`${m.position}. ${m.material?.name||'—'}`).join('\n')||'—';case 'manufacturers':return r.materials?.map(m=>`${m.position}. ${m.manufacturer?.name||'—'}`).join('\n')||'—';case 'status':return statusLabel(r.status);case 'note':return r.note||'—';}
+}
 </script>
-
 <template>
   <section class="rrd-workspace" :aria-label="REVIEWED_DOCUMENTS_TITLE">
     <header class="rrd-header">
-      <div class="rrd-heading">
-        <Icon name="streamline-freehand-color:office-stamp-document" size="22" aria-hidden="true" />
-        <h1>{{ REVIEWED_DOCUMENTS_TITLE }}</h1>
-      </div>
-      <div class="rrd-tools" aria-label="Функции реестра">
-        <UButton v-if="canCreate" icon="lucide:plus" color="primary" @click="showCreate=true">Создать запись</UButton>
+      <div class="rrd-heading"><Icon name="streamline-freehand-color:office-stamp-document" size="22" aria-hidden="true"/><h1>{{ REVIEWED_DOCUMENTS_TITLE }}</h1></div>
+      <div class="rrd-tools">
+        <UButton v-if="fullView" icon="lucide:plus" color="primary" @click="showCreate=true">Создать запись</UButton>
         <UButton icon="lucide:refresh-cw" color="neutral" variant="outline" :disabled="loading" @click="load">Обновить</UButton>
-        <UButton icon="lucide:filter" color="neutral" variant="outline" disabled>Фильтры</UButton>
-        <UButton icon="lucide:download" color="neutral" variant="outline" disabled>Excel</UButton>
+        <UButton icon="lucide:filter" :color="showFilters||activeFilters?'primary':'neutral'" variant="outline" :aria-expanded="showFilters" @click="showFilters=!showFilters">Фильтры{{ activeFilters?` (${activeFilters})`:'' }}</UButton>
+        <UButton icon="lucide:settings-2" color="neutral" variant="outline" :disabled="!layoutKey" @click="settings">Столбцы</UButton>
+        <UButton icon="lucide:download" color="neutral" variant="outline" disabled title="Экспорт будет реализован на этапе v0.9">Excel</UButton>
       </div>
     </header>
-    <div class="rrd-notice" role="status">
-      <Icon name="lucide:info" size="18" aria-hidden="true" />
-      <span>{{ notice || 'Создание записей доступно. Расширенный реестр, редактирование и вложения — следующие этапы.' }}</span>
+    <form class="rrd-search" @submit.prevent="applyFilters">
+      <input v-model="filters.search" aria-label="Поиск по реестру" placeholder="Поиск по реестру… (договор, объект, письмо, код, ID)" maxlength="200"/>
+      <UButton type="submit" icon="lucide:search" :disabled="loading">Найти</UButton>
+      <UButton type="button" color="neutral" variant="outline" :disabled="loading" @click="resetFilters">Сбросить</UButton>
+    </form>
+    <div v-if="showFilters" class="rrd-filter-panel">
+      <div class="rrd-filter-grid">
+        <label>Статус<select v-model="filters.status"><option value="">Все статусы</option><option v-for="s in REVIEWED_DOCUMENT_STATUSES" :key="s.key" :value="s.key">{{ s.label }}</option></select></label>
+        <label>Дата входящего письма с<input v-model="filters.dateFrom" placeholder="ДД.ММ.ГГГГ" maxlength="10"/></label>
+        <label>Дата входящего письма по<input v-model="filters.dateTo" placeholder="ДД.ММ.ГГГГ" maxlength="10"/></label>
+        <label v-for="k in filterFields" :key="k">{{ labels[k] }}<input v-model="filters[k]" maxlength="200" placeholder="Содержит…" @keydown.enter.prevent="applyFilters"/></label>
+      </div>
+      <div class="rrd-tools mt-2"><UButton size="sm" :disabled="loading" @click="applyFilters();showFilters=false">Применить</UButton><UButton size="sm" color="neutral" variant="outline" @click="showFilters=false">Свернуть</UButton></div>
     </div>
+    <div v-if="notice" class="rrd-notice" role="status"><Icon name="lucide:info" size="18"/><span>{{ notice }}</span><UButton size="xs" variant="ghost" color="neutral" icon="lucide:x" aria-label="Закрыть сообщение" @click="notice=''"/></div>
     <div class="rrd-table-scroll" tabindex="0" aria-label="Записи реестра">
       <table class="rrd-table" :style="{width:`${columns.reduce((sum,c)=>sum+c.width,0)}px`}">
-        <colgroup>
-          <col v-for="column in columns" :key="column.label" :style="{ width: `${column.width}px` }" />
-        </colgroup>
-        <thead><tr><th v-for="column in columns" :key="column.label" scope="col">{{ column.label }}</th></tr></thead>
-        <tbody><tr v-for="r in rows" :key="r.id"><td>{{ r.id }}</td><td>{{ r.contractObject?.contract.number || r.guaranteeLetterNumber || '—' }}</td><td>{{ r.object.name }}</td><td>{{ formatDate(r.incomingDate) }}</td><td>{{ r.incomingNumber }}</td><td>{{ r.reviewers.map(x=>x.user.fullName||x.user.login).join(', ') }}</td><td>{{ r.supplier?.name||'—' }}</td><td>{{ r.contractor.name }}</td><td>{{ r.constructionLayer?.name||r.constructionLayerText||'—' }}</td><td>{{ r.mixtureDescription||'—' }}</td><td>{{ r.sequenceNumber }} {{ r.documentType.code }}</td><td>{{ r.compositionNumber||'—' }}</td><td v-if="fullView"><div v-for="m in r.materials||[]" :key="m.position">{{ m.position }}. {{ m.material?.name||'—' }}</div><span v-if="!r.materials?.length">—</span></td><td v-if="fullView"><div v-for="m in r.materials||[]" :key="m.position">{{ m.position }}. {{ m.manufacturer?.name||'—' }}</div><span v-if="!r.materials?.length">—</span></td><td :class="r.status==='RECOMMENDED'?'text-green-700 dark:text-green-400':'text-red-700 dark:text-red-400'">{{ statusLabel(r.status) }}</td><td>{{ r.note||'—' }}</td></tr></tbody>
+        <colgroup><col v-for="c in columns" :key="c.key" :style="{width:`${c.width}px`}"/></colgroup>
+        <thead><tr><th v-for="c in columns" :key="c.key" scope="col" :aria-sort="c.sortable?(sort===c.key?(dir==='asc'?'ascending':'descending'):'none'):undefined"><button v-if="c.sortable" type="button" class="rrd-sort" :disabled="loading" @click="changeSort(c.key)">{{ c.label }} <Icon :name="sort===c.key?(dir==='asc'?'lucide:arrow-up':'lucide:arrow-down'):'lucide:arrow-up-down'" size="13"/></button><span v-else>{{ c.label }}</span></th></tr></thead>
+        <tbody><tr v-for="r in rows" :key="r.id" @dblclick="detailId=r.id"><td v-for="c in columns" :key="c.key" :class="{'rrd-status':c.key==='status','rrd-good':c.key==='status'&&r.status==='RECOMMENDED','rrd-bad':c.key==='status'&&r.status==='NOT_RECOMMENDED'}"><button v-if="c.key==='id'" type="button" class="rrd-detail-link" :aria-label="`Открыть документ № ${r.id}`" @click="detailId=r.id">{{ r.id }} <Icon name="lucide:external-link" size="12"/></button><template v-else>{{ value(r,c.key) }}</template></td></tr></tbody>
       </table>
-      <div v-if="loading||error||!rows.length" class="rrd-empty"><p v-if="loading">Загрузка…</p><p v-else-if="error" role="alert">{{ error }}</p><p v-else>Записей пока нет.</p></div>
+      <div v-if="loading||error||!rows.length" class="rrd-empty"><p v-if="loading">Загрузка…</p><p v-else-if="error" role="alert">{{ error }}</p><p v-else>{{ activeFilters?'Нет записей по заданным фильтрам.':'Записей пока нет.' }}</p></div>
     </div>
-    <div class="rrd-pagination"><span>Всего: {{ total }}</span><label>На странице: <select v-model.number="pageSize"><option v-for="n in [10,25,50]" :key="n" :value="n">{{ n }}</option></select></label><UButton size="xs" variant="outline" :disabled="loading||page<=1" @click="page--">Назад</UButton><span>{{ page }} / {{ pages }}</span><UButton size="xs" variant="outline" :disabled="loading||page>=pages" @click="page++">Вперёд</UButton></div>
+    <div class="rrd-pagination"><span>Всего: {{ total }}</span><span v-if="total&&!loading">Показано {{ (page-1)*pageSize+1 }}–{{ Math.min(page*pageSize,total) }}</span><label>На странице: <select v-model.number="pageSize" :disabled="loading" @change="sizeChanged"><option v-for="n in [10,25,50]" :key="n" :value="n">{{ n }}</option></select></label><UButton size="xs" variant="outline" :disabled="loading||page<=1" @click="go(page-1)">Назад</UButton><span>{{ page }} / {{ pages }}</span><UButton size="xs" variant="outline" :disabled="loading||page>=pages" @click="go(page+1)">Вперёд</UButton></div>
     <CreateReview v-if="showCreate" @close="showCreate=false" @saved="saved"/>
+    <ReviewDetails v-if="detailId!==null" :key="detailId" :id="detailId" @close="detailId=null"/>
+    <UModal v-if="showSettings" :open="true" :dismissible="false" :close="false" title="Настройки столбцов РРД" :ui="{content:'space-lab-dialog sm:max-w-[760px] max-h-[85dvh] flex flex-col',body:'min-h-0 overflow-auto p-0 sm:p-0'}">
+      <template #body><div class="rrd-settings-body"><p class="text-sm">Укажите видимость, ширину в пикселях и порядок столбцов. ID всегда доступен для открытия карточки.</p><div v-for="(c,i) in draft" :key="c.key" class="rrd-setting-row"><label><input v-model="c.visible" type="checkbox" :disabled="c.key==='id'||layoutBusy"/> {{ labels[c.key] }}</label><input v-model.number="c.width" :disabled="layoutBusy" type="number" min="60" max="800" step="10" :aria-label="`Ширина: ${labels[c.key]}`"/><UButton size="xs" icon="lucide:arrow-up" color="neutral" variant="outline" :disabled="i===0||layoutBusy" :aria-label="`Переместить вверх: ${labels[c.key]}`" @click="move(i,-1)"/><UButton size="xs" icon="lucide:arrow-down" color="neutral" variant="outline" :disabled="i===draft.length-1||layoutBusy" :aria-label="`Переместить вниз: ${labels[c.key]}`" @click="move(i,1)"/></div><p v-if="layoutError" class="text-red-600 dark:text-red-400" role="alert">{{ layoutError }}</p></div></template>
+      <template #footer><div class="rrd-tools w-full"><UButton color="neutral" variant="outline" :disabled="layoutBusy" @click="draft=normalizeRegistryLayout(null,fullView)">По умолчанию</UButton><UButton color="neutral" variant="outline" :disabled="layoutBusy" @click="showSettings=false">Отмена</UButton><UButton :loading="layoutBusy" :disabled="layoutBusy" @click="saveLayout">Применить</UButton></div></template>
+    </UModal>
   </section>
 </template>
-
 <style scoped>
 .rrd-workspace{position:absolute;inset:0;display:flex;flex-direction:column;min-width:0;min-height:0;gap:8px;padding:8px;overflow:hidden;color:var(--space-erg-text,var(--ui-text));background:var(--space-erg-panel,var(--ui-bg));border:1px solid var(--space-erg-line,var(--ui-border));border-radius:8px}
 .rrd-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex:none;padding:4px 2px}
@@ -78,4 +93,6 @@ const columns = computed(()=> [
 .rrd-empty p{font-weight:600;margin:0;color:var(--space-erg-text,var(--ui-text))}
 @media(max-width:900px){.rrd-heading h1{font-size:14px}.rrd-empty{padding-top:24px}}
 .rrd-table td{padding:7px 8px;border-bottom:1px solid var(--space-erg-line,var(--ui-border));vertical-align:top;overflow-wrap:anywhere}.rrd-pagination{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;font-size:12px}.rrd-pagination select{border:1px solid var(--ui-border);border-radius:4px;padding:3px;background:var(--ui-bg)}
+
+.rrd-search{display:flex;gap:6px;flex:none;align-items:center}.rrd-search input{flex:1;min-width:0}.rrd-search input,.rrd-filter-grid input,.rrd-filter-grid select,.rrd-setting-row input[type=number]{border:1px solid var(--space-erg-line,var(--ui-border));background:var(--space-erg-panel,var(--ui-bg));color:inherit;border-radius:5px;padding:6px 8px;font-size:12px;min-height:30px}.rrd-filter-panel{flex:none;max-height:40%;overflow:auto;padding:10px;border:1px solid var(--space-erg-line,var(--ui-border));border-radius:6px;background:var(--space-erg-raised,var(--ui-bg-elevated))}.rrd-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.rrd-filter-grid label{display:flex;flex-direction:column;gap:3px;font-size:12px;min-width:0}.rrd-sort{display:flex;align-items:center;gap:4px;text-align:left;width:100%;font:inherit}.rrd-sort :deep(svg){flex:none}.rrd-table td{white-space:pre-line}.rrd-table tbody tr:hover{background:var(--ui-bg-accented)}.rrd-detail-link{color:var(--ui-primary);font-weight:600;display:inline-flex;gap:4px;align-items:center}.rrd-detail-link:hover{text-decoration:underline}.rrd-status{font-weight:600}.rrd-good{color:#15803d}.rrd-bad{color:#b91c1c}:global(.dark) .rrd-good{color:#86efac}:global(.dark) .rrd-bad{color:#fca5a5}.rrd-settings-body{padding:16px 20px;display:flex;flex-direction:column;gap:5px}.rrd-setting-row{display:grid;grid-template-columns:minmax(0,1fr) 84px 32px 32px;align-items:center;gap:5px;font-size:13px;border-bottom:1px solid var(--ui-border);padding:4px 0}.rrd-setting-row input[type=number]{width:100%;min-width:0}.rrd-setting-row label{min-width:0;overflow-wrap:anywhere}@media(max-width:700px){.rrd-settings-body{padding:12px}.rrd-search{flex-wrap:wrap}.rrd-filter-panel{max-height:45%}}
 </style>

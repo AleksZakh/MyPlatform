@@ -25,9 +25,9 @@ export async function recordReview(event:H3Event,db:Prisma.TransactionClient,act
   await writeAuditEvent({event,db,category:action==='CREATE'?'DATA':'ACCESS',action,result:'SUCCESS',resourceKey:RESOURCE,entityType:entityId?'LabReviewedDocument':undefined,entityId,note,actorUserId:actor.id,actorLogin:actor.login,actorEmail:actor.email,actorAuthType:actor.authType,...(after?{changes:buildCreateAuditDelta(after,Object.keys(after))}:{})});
   if(process.env.SPACE_STATISTICS_ENABLED!=='0'&&!isStatisticsOwner(actor))await db.usageEvent.create({data:{id:randomUUID(),actorId:actor.id,kind:'CLICK',target,source:'SERVER'}});
 }
-export async function readReview<T>(event:H3Event,db:PrismaClient,read:()=>Promise<T>,note:string,target:string):Promise<T>{
+export async function readReview<T>(event:H3Event,db:PrismaClient,read:()=>Promise<T>,note:string,target:string,entityId?:number):Promise<T>{
   let phase='read',start=Date.now();
-  try{const result=await read();if(Date.now()-start>=1000)console.warn('[RRD DB]',{phase,target,elapsedMs:Date.now()-start});phase='audit';start=Date.now();await db.$transaction(tx=>recordReview(event,tx,'VIEW',note,target),{maxWait:5000,timeout:15000});if(Date.now()-start>=1000)console.warn('[RRD DB]',{phase,target,elapsedMs:Date.now()-start});return result;}
+  try{const result=await read();if(Date.now()-start>=1000)console.warn('[RRD DB]',{phase,target,elapsedMs:Date.now()-start});phase='audit';start=Date.now();await db.$transaction(tx=>recordReview(event,tx,'VIEW',note,target,entityId),{maxWait:5000,timeout:15000});if(Date.now()-start>=1000)console.warn('[RRD DB]',{phase,target,elapsedMs:Date.now()-start});return result;}
   catch(e:unknown){const code=(e as {code?:string})?.code;if(['P2028','P2024','P2037'].includes(code||'')){console.warn('[RRD DB]',{phase,target,code,elapsedMs:Date.now()-start});return fail('База данных временно занята. Повторите загрузку.',503);}throw e;}
 }
 /** A configured hint narrows a lookup, never changes the document's validity. No active links => unfiltered. */
