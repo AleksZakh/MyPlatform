@@ -26,6 +26,7 @@ export const USAGE_PAGES:Record<string,string> = {
  'rrd.record.repeat.create': 'РРД — повторное рассмотрение',
  'rrd.record.duplicates': 'РРД — проверка возможных дублей',
  'rrd.record.list': 'РРД — просмотр записей',
+ 'rrd.record.filter.options': 'РРД — подбор значения фильтра',
  'rrd.record.filter': 'РРД — поиск, фильтрация и сортировка',
  'rrd.record.detail': 'РРД — просмотр карточки документа',
  'rrd.record.edit': 'РРД — открытие редактирования',

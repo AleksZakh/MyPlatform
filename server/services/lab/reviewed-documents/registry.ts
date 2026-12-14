@@ -1,7 +1,7 @@
 import {createError} from 'h3';
 import type {Prisma} from '@prisma/client';
 import {normalizeReviewDate} from '~~/shared/lab-reviewed-documents/date';
-import {registryColumns,registryTextFilters,type RegistryTextFilter} from '~~/shared/lab-reviewed-documents/registry';
+import {registryColumns,registryTextFilters,registryChoiceFields,type RegistryTextFilter,type RegistryChoiceField} from '~~/shared/lab-reviewed-documents/registry';
 type Where=Prisma.LabReviewedDocumentWhereInput;
 type Order=Prisma.LabReviewedDocumentOrderByWithRelationInput;
 const bad=(message:string):never=>{throw createError({statusCode:400,message,data:{message}})};
@@ -34,6 +34,28 @@ function fieldWhere(key:RegistryTextFilter,s:string):Where {
     case 'note':return {note:f};
   }
 }
+type Choice = {id:number}|{literal:string};
+function parseChoice(k:RegistryChoiceField,raw:unknown):Choice|undefined {
+  if(raw===undefined||raw==='')return undefined;
+  if(typeof raw!=='string'||raw.includes('\0'))return bad('Некорректное значение из списка.');
+  if(raw.startsWith('id:')&&!['incomingNumber','mixture','composition'].includes(k))return {id:recordId(raw.slice(3))};
+  if(raw.startsWith('text:')&&['basis','layer','incomingNumber','mixture','composition'].includes(k)){
+    const literal=raw.slice(5);if(!literal.trim()||literal.length>2000)return bad('Некорректное значение из списка.');return {literal};
+  }
+  return bad('Некорректное значение из списка.');
+}
+function choiceWhere(k:RegistryChoiceField,c:Choice):Where {
+  if('id' in c){const id=c.id;switch(k){
+    case 'basis':return {contractId:id};case 'object':return {objectId:id};case 'reviewers':return {reviewers:{some:{userId:id}}};
+    case 'supplier':return {supplierId:id};case 'contractor':return {contractorId:id};case 'layer':return {constructionLayerId:id};case 'code':return {documentTypeId:id};
+    default:return bad('Некорректное значение из списка.');
+  }}
+  const literal=c.literal;switch(k){
+    case 'basis':return {contractId:null,guaranteeLetterNumber:literal};case 'layer':return {constructionLayerId:null,constructionLayerText:literal};
+    case 'incomingNumber':return {incomingNumber:literal};case 'mixture':return {mixtureDescription:literal};case 'composition':return {compositionNumber:literal};
+    default:return bad('Некорректное значение из списка.');
+  }
+}
 export function registryQuery(q:Record<string,unknown>,fullView:boolean){
   const positive=(v:unknown,fallback:number)=>{if(v===undefined)return fallback;if(typeof v!=='string'||!/^\d+$/.test(v))return bad('Некорректная страница.');const n=Number(v);if(!Number.isSafeInteger(n)||n<1||n>100000)return bad('Некорректная страница.');return n;};
   const page=positive(q.page,1),pageSize=positive(q.pageSize,25);if(![10,25,50].includes(pageSize))return bad('Некорректный размер страницы.');
@@ -44,10 +66,13 @@ export function registryQuery(q:Record<string,unknown>,fullView:boolean){
   if(status==='RECOMMENDED'||status==='NOT_RECOMMENDED')terms.push({status});
   if(from||to)terms.push({incomingDate:{...(from?{gte:from}:{}),...(to?{lte:to}:{})}});
   const fields=registryTextFilters.filter(k=>fullView||!['materials','manufacturers'].includes(k));
-  // Do not allow even a count/timing inference on hidden material fields.
-  if(!fullView&&(text(q.materials)||text(q.manufacturers)))throw createError({statusCode:403,message:'Фильтр недоступен.'});
-  for(const k of fields){if(k==='materials'||k==='manufacturers')continue;const v=text(q[k]);if(v)terms.push(fieldWhere(k,v));}
-  if(fullView){const m=text(q.materials),p=text(q.manufacturers);if(m||p)terms.push({materials:{some:{...(m?{material:{name:contains(m)}}:{}),...(p?{manufacturer:{name:contains(p)}}:{})}}});}
+  // Neither text nor selected IDs may expose hidden fields through a count or export.
+  if(!fullView&&(text(q.materials)||text(q.manufacturers)||q.materialsChoice!==undefined&&q.materialsChoice!==''||q.manufacturersChoice!==undefined&&q.manufacturersChoice!==''))throw createError({statusCode:403,message:'Фильтр недоступен.'});
+  const choices=new Map<RegistryChoiceField,Choice>();
+  for(const k of registryChoiceFields){const c=parseChoice(k,q[`${k}Choice`]);if(c){if(text(q[k]))return bad('Выберите значение из списка или введите текст, но не оба варианта.');choices.set(k,c);}}
+  for(const k of fields){if(k==='materials'||k==='manufacturers')continue;const v=text(q[k]);const c=k==='note'?undefined:choices.get(k);if(c&&k!=='note')terms.push(choiceWhere(k,c));else if(v)terms.push(fieldWhere(k,v));}
+  if(fullView){const m=text(q.materials),p=text(q.manufacturers),mc=choices.get('materials'),pc=choices.get('manufacturers');
+    if(m||p||mc||pc)terms.push({materials:{some:{...(mc&&'id' in mc?{materialId:mc.id}:m?{material:{name:contains(m)}}:{}),...(pc&&'id' in pc?{manufacturerId:pc.id}:p?{manufacturer:{name:contains(p)}}:{})}}});}
   if(search){const alternatives=fields.map(k=>fieldWhere(k,search));
     if(/^\d{1,10}$/.test(search)&&Number(search)>0&&Number(search)<=2147483647)alternatives.push({id:Number(search)},{sequenceNumber:Number(search)});
     const d=/^\d{1,2}[./-]\d{1,2}[./-]\d{4}$/.test(search)?normalizeReviewDate(search,0):null;if(d)alternatives.push({incomingDate:new Date(`${d.iso}T00:00:00.000Z`)});

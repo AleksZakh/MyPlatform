@@ -26,6 +26,20 @@ export type RegistryRow = {id:number;createdBy?:{fullName:string|null;login:stri
 export const registryTextFilters = ['basis','object','incomingNumber','reviewers','supplier','contractor','layer','mixture','code','composition','materials','manufacturers','note'] as const;
 export type RegistryTextFilter = typeof registryTextFilters[number];
 export type RegistryFilters = {search:string;status:string;dateFrom:string;dateTo:string} & Record<RegistryTextFilter,string>;
+/** Selected values use stable IDs for references and literal values for free-text columns. */
+export const registryChoiceFields = ['basis','object','incomingNumber','reviewers','supplier','contractor','layer','mixture','code','composition','materials','manufacturers'] as const;
+export type RegistryChoiceField = typeof registryChoiceFields[number];
+export type RegistryFilterOption = {value:string;label:string};
+export type RegistryChoices = Partial<Record<RegistryChoiceField,string>>;
+export type RegistryFilterQuery = RegistryFilters & Partial<Record<`${RegistryChoiceField}Choice`,string>>;
+export function registryFilterQuery(filters:RegistryFilters,choices:RegistryChoices,fullView:boolean):RegistryFilterQuery {
+  const result:RegistryFilterQuery={...filters};
+  for(const k of registryChoiceFields){
+    if(!fullView&&(k==='materials'||k==='manufacturers')){result[k]='';continue;}
+    if(choices[k]){result[k]='';result[`${k}Choice`]=choices[k];}
+  }
+  return result;
+}
 export function emptyRegistryFilters():RegistryFilters {return {search:'',status:'',dateFrom:'',dateTo:'',basis:'',object:'',incomingNumber:'',reviewers:'',supplier:'',contractor:'',layer:'',mixture:'',code:'',composition:'',materials:'',manufacturers:'',note:''};}
 export function availableRegistryColumns(fullView:boolean,adminView=false){return registryColumns.filter(c=>(fullView||!('restricted' in c))&&((fullView&&adminView)||!('adminOnly' in c)));}
 export function normalizeRegistryLayout(raw:unknown,fullView:boolean,adminView=false):RegistryLayout {

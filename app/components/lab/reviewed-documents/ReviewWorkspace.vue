@@ -3,20 +3,22 @@ import CreateReview from './CreateReview.vue';
 import ReviewDetails from './ReviewDetails.vue';
 import TemporaryAccess from './TemporaryAccess.vue';
 import ReviewStatistics from './ReviewStatistics.vue';
+import ReviewFilterDate from './ReviewFilterDate.vue';
+import ReviewFilterSelect from './ReviewFilterSelect.vue';
 import {downloadReviewWorkbook} from '~~/app/utils/rrd-download';
 import { REVIEWED_DOCUMENTS_TITLE, REVIEWED_DOCUMENT_STATUSES } from '~~/shared/lab-reviewed-documents/catalog';
-import {displayRegistryMixture,formatRegistryCreatedAt,availableRegistryColumns,registryColumns,registryTextFilters,normalizeRegistryLayout,reorderRegistryLayout,emptyRegistryFilters,type RegistryColumnKey,type RegistryLayout,type RegistryRow,type RegistryFilters} from '~~/shared/lab-reviewed-documents/registry';
+import {displayRegistryMixture,formatRegistryCreatedAt,availableRegistryColumns,registryColumns,registryChoiceFields,registryFilterQuery,normalizeRegistryLayout,reorderRegistryLayout,emptyRegistryFilters,type RegistryColumnKey,type RegistryLayout,type RegistryRow,type RegistryFilters,type RegistryChoices,type RegistryFilterQuery} from '~~/shared/lab-reviewed-documents/registry';
 const rows=ref<RegistryRow[]>([]),total=ref(0),page=ref(1),pageSize=ref(25),loading=ref(false),fullView=ref(false),adminView=ref(false),showCreate=ref(false),repeatId=ref<number|null>(null),editId=ref<number|null>(null),detailId=ref<number|null>(null),error=ref(''),notice=ref('');let generation=0;
 const detailTab=ref<'main'|'files'>('main');
 const showStatistics=ref(false),exporting=ref(false);
 async function exportRegistry(){if(!fullView.value||loading.value||exporting.value)return;exporting.value=true;notice.value='';try{await downloadReviewWorkbook({kind:'registry',...applied.value,sort:sort.value,dir:dir.value},'Space-RRD-registry.xlsx');notice.value='Excel сформирован по применённым фильтрам.';}catch(e){notice.value=message(e);}finally{exporting.value=false;}}
 function openDetail(id:number,tab:'main'|'files'='main'){detailTab.value=tab;detailId.value=id;}
-const filters=ref<RegistryFilters>(emptyRegistryFilters()),applied=ref<RegistryFilters>(emptyRegistryFilters()),showFilters=ref(false),sort=ref<RegistryColumnKey>('id'),dir=ref<'asc'|'desc'>('desc');
+const filters=ref<RegistryFilters>(emptyRegistryFilters()),choices=ref<RegistryChoices>({}),applied=ref<RegistryFilterQuery>(emptyRegistryFilters()),showFilters=ref(false),sort=ref<RegistryColumnKey>('id'),dir=ref<'asc'|'desc'>('desc');
 const layout=ref<RegistryLayout>(normalizeRegistryLayout(null,false)),draft=ref<RegistryLayout>([]),showSettings=ref(false),layoutBusy=ref(false),layoutError=ref('');const layoutKey=ref('');
 const pages=computed(()=>Math.max(1,Math.ceil(total.value/pageSize.value)));
 const activeFilters=computed(()=>Object.values(applied.value).filter(Boolean).length);
 const labels=Object.fromEntries(registryColumns.map(c=>[c.key,c.label])) as Record<RegistryColumnKey,string>;
-const filterFields=computed(()=>registryTextFilters.filter(k=>fullView.value||!['materials','manufacturers'].includes(k)));
+const filterFields=computed(()=>registryChoiceFields.filter(k=>fullView.value||!['materials','manufacturers'].includes(k)));
 const columns=computed(()=>layout.value.filter(c=>c.visible&&availableRegistryColumns(fullView.value,adminView.value).some(x=>x.key===c.key)).map(c=>({...c,...{label:labels[c.key],sortable:registryColumns.find(x=>x.key===c.key)!.sortable}})));
 const message=(e:any)=>e?.data?.data?.message||e?.data?.message||e?.message||'Операция не выполнена.';
 function restoreLayout(actorId:number,full:boolean,admin:boolean){const key=`space.rrd.registry.v1.${actorId}.${admin?'admin':full?'full':'partial'}`;if(key===layoutKey.value)return;layoutKey.value=key;let stored:unknown;try{stored=JSON.parse(localStorage.getItem(key)||(admin?localStorage.getItem(`space.rrd.registry.v1.${actorId}.full`):null)||'null');}catch{}layout.value=normalizeRegistryLayout(stored,full,admin);showSettings.value=false;}
@@ -24,17 +26,17 @@ async function load(){const g=++generation;loading.value=true;error.value='';row
   const result=await $fetch<{rows:RegistryRow[];total:number;fullView:boolean;adminView:boolean;actorId:number}>('/api/lab/reviewed-documents/records',{query:{page:page.value,pageSize:pageSize.value,...applied.value,sort:sort.value,dir:dir.value},retry:0});
   if(g!==generation)return;fullView.value=result.fullView;adminView.value=result.adminView;restoreLayout(result.actorId,result.fullView,result.adminView);total.value=result.total;
   if(page.value>pages.value){page.value=pages.value;void load();return;}rows.value=result.rows;
-}catch(e:any){if(g===generation){rows.value=[];total.value=0;error.value=message(e);if([401,403].includes(e?.statusCode||e?.status||e?.response?.status)){fullView.value=false;adminView.value=false;for(const k of ['materials','manufacturers'] as const){filters.value[k]='';applied.value[k]='';}layout.value=normalizeRegistryLayout(layout.value,false);layoutKey.value='';showSettings.value=false;showCreate.value=false;repeatId.value=null;editId.value=null;detailId.value=null;}}}finally{if(g===generation)loading.value=false;}}
+}catch(e:any){if(g===generation){rows.value=[];total.value=0;error.value=message(e);if([401,403].includes(e?.statusCode||e?.status||e?.response?.status)){fullView.value=false;adminView.value=false;for(const k of ['materials','manufacturers'] as const){filters.value[k]='';applied.value[k]='';delete choices.value[k];delete applied.value[`${k}Choice`];}layout.value=normalizeRegistryLayout(layout.value,false);layoutKey.value='';showSettings.value=false;showCreate.value=false;repeatId.value=null;editId.value=null;detailId.value=null;}}}finally{if(g===generation)loading.value=false;}}
 const canManageAccess=ref(false),temporaryUntil=ref<string|null>(null),showAccess=ref(false);
 async function accessStatus(){try{const r=await $fetch<{canManage:boolean;temporaryUntil:string|null}>('/api/lab/reviewed-documents/access-status',{retry:0});canManageAccess.value=r.canManage;temporaryUntil.value=r.temporaryUntil;}catch{canManageAccess.value=false;temporaryUntil.value=null;}}
 function refresh(){void load();void accessStatus();}
 onMounted(()=>{void load();void accessStatus();});onBeforeUnmount(()=>{generation++;});
-function applyFilters(){applied.value={...filters.value};page.value=1;void load();}
-function resetFilters(){filters.value=emptyRegistryFilters();sort.value='id';dir.value='desc';applyFilters();}
+function applyFilters(){applied.value=registryFilterQuery(filters.value,choices.value,fullView.value);page.value=1;void load();}
+function resetFilters(){filters.value=emptyRegistryFilters();choices.value={};sort.value='id';dir.value='desc';applyFilters();}
 function changeSort(key:RegistryColumnKey){if(!registryColumns.find(x=>x.key===key)?.sortable)return;dir.value=sort.value===key&&dir.value==='asc'?'desc':'asc';sort.value=key;page.value=1;void load();}
 function go(p:number){page.value=Math.max(1,Math.min(p,pages.value));void load();}
 function sizeChanged(){page.value=1;void load();}
-function saved(r:{id:number;sequenceNumber:number;code:string}){showCreate.value=false;repeatId.value=null;notice.value=`Запись сохранена: ${r.sequenceNumber} ${r.code} (ID ${r.id}).`;filters.value=emptyRegistryFilters();sort.value='id';dir.value='desc';applyFilters();}
+function saved(r:{id:number;sequenceNumber:number;code:string}){showCreate.value=false;repeatId.value=null;notice.value=`Запись сохранена: ${r.sequenceNumber} ${r.code} (ID ${r.id}).`;filters.value=emptyRegistryFilters();choices.value={};sort.value='id';dir.value='desc';applyFilters();}
 const dragging=ref<RegistryColumnKey|null>(null),dropTarget=ref<RegistryColumnKey|null>(null),dropAfter=ref(false);
 function clearDrag(){dragging.value=null;dropTarget.value=null;dropAfter.value=false;}
 function dragStart(e:DragEvent,key:RegistryColumnKey){if(layoutBusy.value||!e.dataTransfer){e.preventDefault();return;}dragging.value=key;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',key);const row=(e.currentTarget as HTMLElement).closest('.rrd-setting-row');if(row)e.dataTransfer.setDragImage(row,20,16);}
@@ -47,6 +49,7 @@ function archived(id:number){detailId.value=null;notice.value=`Запись № 
 function settings(){clearDrag();draft.value=layout.value.map(c=>({...c}));layoutError.value='';showSettings.value=true;}
 function move(i:number,delta:number){clearDrag();const j=i+delta;if(j<0||j>=draft.value.length)return;const a=[...draft.value];[a[i],a[j]]=[a[j]!,a[i]!];draft.value=a;}
 async function saveLayout(){if(layoutBusy.value||!layoutKey.value)return;layoutBusy.value=true;layoutError.value='';const key=layoutKey.value;const next=normalizeRegistryLayout(draft.value,fullView.value,adminView.value);try{await $fetch('/api/lab/reviewed-documents/layout',{method:'POST',headers:{'x-space-rrd':'1'},retry:0});if(key!==layoutKey.value)return;layout.value=next;try{localStorage.setItem(key,JSON.stringify(next));notice.value='Настройки столбцов сохранены в этом браузере.';}catch{notice.value='Настройки применены, но браузер не разрешает их сохранить.';}showSettings.value=false;}catch(e){layoutError.value=message(e);}finally{layoutBusy.value=false;}}
+watch(fullView,v=>{if(!v){for(const k of ['materials','manufacturers'] as const){filters.value[k]='';delete choices.value[k];}}});
 const formatDate=(date:string)=>date.split('-').reverse().join('.');
 const statusLabel=(key:string)=>REVIEWED_DOCUMENT_STATUSES.find(x=>x.key===key)?.label||key;
 function value(r:RegistryRow,key:RegistryColumnKey):string{
@@ -76,9 +79,10 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
     <div v-if="showFilters" class="rrd-filter-panel">
       <div class="rrd-filter-grid">
         <label>Статус<select v-model="filters.status"><option value="">Все статусы</option><option v-for="s in REVIEWED_DOCUMENT_STATUSES" :key="s.key" :value="s.key">{{ s.label }}</option></select></label>
-        <label>Дата входящего письма с<input v-model="filters.dateFrom" placeholder="ДД.ММ.ГГГГ" maxlength="10"/></label>
-        <label>Дата входящего письма по<input v-model="filters.dateTo" placeholder="ДД.ММ.ГГГГ" maxlength="10"/></label>
-        <label v-for="k in filterFields" :key="k">{{ labels[k] }}<input v-model="filters[k]" maxlength="200" placeholder="Содержит…" @keydown.enter.prevent="applyFilters"/></label>
+        <ReviewFilterDate v-model="filters.dateFrom" label="Дата входящего письма с" @apply="applyFilters"/>
+        <ReviewFilterDate v-model="filters.dateTo" label="Дата входящего письма по" @apply="applyFilters"/>
+        <ReviewFilterSelect v-for="k in filterFields" :key="k" v-model="filters[k]" v-model:choice="choices[k]" :field="k" :label="labels[k]" @apply="applyFilters"/>
+        <label>Примечание<input v-model="filters.note" maxlength="200" placeholder="Содержит…" @keydown.enter.prevent="applyFilters"/></label>
       </div>
       <div class="rrd-tools mt-2"><UButton size="sm" :disabled="loading" @click="applyFilters();showFilters=false">Применить</UButton><UButton size="sm" color="neutral" variant="outline" @click="showFilters=false">Свернуть</UButton></div>
     </div>
