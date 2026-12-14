@@ -13,14 +13,45 @@ const base={permanentOnly:true,auditDenial:false} as const;
 const adminActions=[...RRD_ADMIN_ACTIONS].sort((a,b)=>Number(b[1]==='UPDATE')-Number(a[1]==='UPDATE')); 
 export async function hasPermanentAdmin(event:H3Event){try{for(const [resource,action] of adminActions)await requirePermission(event,resource,action,base);return true;}catch(e){if((e as {statusCode?:number}).statusCode===403)return false;throw e;}}
 export async function requirePermanentAdmin(event:H3Event){const p=await requirePermission(event,R,'VIEW',{permanentOnly:true});if(!await hasPermanentAdmin(event)){const actor=event.context.usageActor;if(actor?.id)await auditDenied({event,resourceKey:RESOURCE,action:'VIEW',actorUserId:actor.id,actorLogin:actor.login,actorEmail:actor.email,actorAuthType:actor.authType,note:'Управление замещением доступно только постоянному администратору РРД.'});return fail(403,'Управление замещением доступно только постоянному администратору РРД.');}return p.userId;}
-async function baseOperator(event:H3Event,id:number){return withAccessSubject(event,id,async probe=>{try{await requirePermission(probe,R,'VIEW',base);await requirePermission(probe,R,'CREATE',base);}catch(e){if((e as {statusCode?:number}).statusCode===403)return false;throw e;}for(const action of ['UPDATE','DELETE'] as const){try{await requirePermission(probe,R,action,base);return false;}catch(e){if((e as {statusCode?:number}).statusCode!==403)throw e;}}return true;});}
-export async function eligibleRecipient(event:H3Event,db:PrismaClient,id:number,actorId:number){if(id===actorId||!(await reviewerOptions(db)).some(x=>x.id===id)||!await baseOperator(event,id))return fail(403,'Выберите другого действующего сотрудника ОЛК с базовыми правами просмотра и создания, без прав изменения и архивирования.');}
+type RecipientCheck = {eligible:boolean;reason:string|null};
+const allowedRecipient:RecipientCheck={eligible:true,reason:null};
+const blockedRecipient=(reason:string):RecipientCheck=>({eligible:false,reason});
+/** Keep the list and mutation guard on the same permanent permission checks. */
+async function baseOperator(event:H3Event,id:number):Promise<RecipientCheck>{
+ return withAccessSubject(event,id,async probe=>{
+  for(const action of ['VIEW','CREATE'] as const){
+   try{await requirePermission(probe,R,action,base);}
+   catch(e){if((e as {statusCode?:number}).statusCode===403)return blockedRecipient(`Нет базового права ${action==='VIEW'?'просмотра (VIEW)':'создания (CREATE)'} РРД`);throw e;}
+  }
+  for(const action of ['UPDATE','DELETE'] as const){
+   try{await requirePermission(probe,R,action,base);return blockedRecipient(`Уже есть постоянное право ${action==='UPDATE'?'изменения (UPDATE)':'архивирования (DELETE)'}`);}
+   catch(e){if((e as {statusCode?:number}).statusCode!==403)throw e;}
+  }
+  return allowedRecipient;
+ });
+}
+export async function eligibleRecipient(event:H3Event,db:PrismaClient,id:number,actorId:number){
+ if(id===actorId||!(await reviewerOptions(db)).some(x=>x.id===id))return fail(403,'Выберите другого действующего сотрудника центрального ОЛК.');
+ const check=await baseOperator(event,id);if(!check.eligible)return fail(403,check.reason||'Недостаточно базовых полномочий РРД.');
+}
 const person={id:true,fullName:true,login:true} as const;
 const include={user:{select:person},grantedBy:{select:person}} as const;
 const personName=(u:{id:number;fullName:string|null;login:string|null})=>u.fullName||u.login||String(u.id);
 function snapshot(g:{userId:number;grantedById:number;startsOn:Date;endsOn:Date;revokedAt:Date|null;revokedById:number|null;version:number}){return {userId:g.userId,grantedById:g.grantedById,startsOn:dayText(g.startsOn),endsOn:dayText(g.endsOn),revokedAt:g.revokedAt?.toISOString()??null,revokedById:g.revokedById,version:g.version};}
 export async function auditGrant(event:H3Event,db:Prisma.TransactionClient,action:'VIEW'|'CREATE'|'UPDATE',target:string,note:string,grant?:Parameters<typeof snapshot>[0]&{id:number},before?:Parameters<typeof snapshot>[0]){const actor=event.context.usageActor;if(!actor?.id)return fail(401,'Не определён пользователь.');await writeAuditEvent({event,db,category:'ACCESS',action,result:'SUCCESS',resourceKey:RESOURCE,entityType:grant?'LabReviewTemporaryAccess':undefined,entityId:grant?.id,targetUserId:grant?.userId,actorUserId:actor.id,actorLogin:actor.login,actorEmail:actor.email,actorAuthType:actor.authType,note,...(grant?before?{changes:computeAuditDelta(snapshot(before),snapshot(grant))}:{afterData:snapshot(grant)}:{})});if(process.env.SPACE_STATISTICS_ENABLED!=='0'&&!isStatisticsOwner(actor))await db.usageEvent.create({data:{id:randomUUID(),actorId:actor.id,kind:'CLICK',target,source:'SERVER'}});}
-export async function grantList(event:H3Event,db:PrismaClient,actorId:number){const today=moscowDay();const candidates:Awaited<ReturnType<typeof reviewerOptions>>=[];let candidateWarning:string|null=null;try{for(const user of await reviewerOptions(db)){if(user.id!==actorId&&await baseOperator(event,user.id))candidates.push(user);}}catch(e){if((e as {statusCode?:number}).statusCode!==503)throw e;candidates.length=0;candidateWarning='Не удалось проверить сотрудников по AD. Назначение и продление недоступны; отзыв действует.';}const current=await db.labReviewTemporaryAccess.findMany({where:{revokedAt:null,endsOn:{gte:today}},include,orderBy:[{id:'desc'}]});const history=await db.labReviewTemporaryAccess.findMany({where:{OR:[{revokedAt:{not:null}},{endsOn:{lt:today}}]},include,orderBy:[{id:'desc'}],take:100});const rows=[...current,...history];await db.$transaction(tx=>auditGrant(event,tx,'VIEW','rrd.access.list','Просмотр настроек временного замещения РРД'),{maxWait:5000,timeout:15000});return {today:dayText(today),candidates,candidateWarning,rows:rows.map(g=>({id:g.id,userId:g.userId,userName:personName(g.user),grantedById:g.grantedById,issuerName:personName(g.grantedBy),startsOn:dayText(g.startsOn),endsOn:dayText(g.endsOn),state:grantState(g,today),version:g.version,revokedAt:g.revokedAt?.toISOString()??null,expirationLoggedAt:g.expirationLoggedAt?.toISOString()??null})),limit:100};}
+export async function grantList(event:H3Event,db:PrismaClient,actorId:number){
+ const today=moscowDay();
+ const candidates:(Awaited<ReturnType<typeof reviewerOptions>>[number]&RecipientCheck)[]=[];
+ let candidateWarning:string|null=null;
+ let roster:Awaited<ReturnType<typeof reviewerOptions>>=[];
+ try{roster=await reviewerOptions(db);}catch(e){if((e as {statusCode?:number}).statusCode!==503)throw e;candidateWarning='Не удалось получить актуальный состав ОЛК из AD. Назначение и продление недоступны; отзыв действует.';}
+ for(const user of roster){
+  let check:RecipientCheck;
+  if(user.id===actorId)check=blockedRecipient('Текущий пользователь — нельзя назначить себя');
+  else try{check=await baseOperator(event,user.id);}catch(e){if((e as {statusCode?:number}).statusCode!==503)throw e;check=blockedRecipient('Не удалось подтвердить доменные права (AD)');}
+  candidates.push({...user,...check});
+ }
+ const current=await db.labReviewTemporaryAccess.findMany({where:{revokedAt:null,endsOn:{gte:today}},include,orderBy:[{id:'desc'}]});const history=await db.labReviewTemporaryAccess.findMany({where:{OR:[{revokedAt:{not:null}},{endsOn:{lt:today}}]},include,orderBy:[{id:'desc'}],take:100});const rows=[...current,...history];await db.$transaction(tx=>auditGrant(event,tx,'VIEW','rrd.access.list','Просмотр настроек временного замещения РРД'),{maxWait:5000,timeout:15000});return {today:dayText(today),candidates,candidateWarning,rows:rows.map(g=>({id:g.id,userId:g.userId,userName:personName(g.user),grantedById:g.grantedById,issuerName:personName(g.grantedBy),startsOn:dayText(g.startsOn),endsOn:dayText(g.endsOn),state:grantState(g,today),version:g.version,revokedAt:g.revokedAt?.toISOString()??null,expirationLoggedAt:g.expirationLoggedAt?.toISOString()??null})),limit:100};}
 export function parseGrantRequest(raw:unknown){const x=raw as Record<string,unknown>|null;try{if(x?.operation==='create')return {operation:'create' as const,userId:positiveId(x.userId),raw:x};if(x?.operation==='update'||x?.operation==='revoke')return {operation:x.operation,id:positiveId(x.id),version:positiveId(x.version),raw:x};throw Error('Некорректная операция.');}catch(e){return fail(400,(e as Error).message);}}
 function validatedPeriod(raw:unknown,today:Date,originalStart?:Date){try{return period(raw,today,originalStart);}catch(e){return fail(400,(e as Error).message);}}
 async function noOverlap(db:Prisma.TransactionClient,userId:number,startsOn:Date,endsOn:Date,id?:number){if(await db.labReviewTemporaryAccess.findFirst({where:{userId,revokedAt:null,startsOn:{lte:endsOn},endsOn:{gte:startsOn},...(id?{id:{not:id}}:{})},select:{id:true}}))return fail(409,'У сотрудника уже есть замещение в этот период.');}
