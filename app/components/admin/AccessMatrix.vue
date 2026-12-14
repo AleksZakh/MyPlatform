@@ -3,11 +3,11 @@ import { computed, watch } from 'vue'
 import type { AccessActionName, AccessRow, AccessSnapshot, AccessSubjectKind } from '~~/shared/types/access-management'
 import { useAccessMatrix } from '~/composables/useAccessMatrix'
 
-const props = defineProps<{ kind: AccessSubjectKind; subjectId: number; excludeDepartments?: boolean; resourcePrefix?: string }>()
+const props = defineProps<{ kind: AccessSubjectKind; subjectId: number; excludeDepartments?: boolean; resourcePrefix?: string; resourceKeys?: readonly string[] }>()
 const emit = defineEmits<{ updated: [snapshot: AccessSnapshot] }>()
 // Parent keys this component by subject: in-flight responses never update another subject.
 const { snapshot, loading, saving, error, notice, needsReload, search, onlyAssigned,
-  group, groups, rows: allRows, labels, load, toggle, toggleAll, selected, canSet, dirtyCount, apply, reset } = useAccessMatrix(props.kind, props.subjectId)
+  group, groups, rows: allRows, labels, load, toggle, toggleAll, selected, canSet, dirtyCount, apply, reset } = useAccessMatrix(props.kind, props.subjectId, props.resourceKeys)
 const rows=computed(()=>props.resourcePrefix?allRows.value.filter(r=>r.key.startsWith(props.resourcePrefix!)):props.excludeDepartments?allRows.value.filter(r=>!r.key.startsWith('lab.')&&!r.key.startsWith('diagnostic.')&&!r.key.startsWith('upts.')):allRows.value)
 watch(snapshot, value => { if (value) emit('updated', value) })
 
@@ -73,7 +73,7 @@ function allDisabled(row: AccessRow) {
       <p v-if="!snapshot.subject.isActive" class="matrix-hint">Получатель неактивен. Назначения сохранены, но не дают доступа. Их можно отозвать.</p>
       <p v-if="snapshot.subject.department && !snapshot.subject.department.isActive" class="matrix-hint">Отдел отключён: его права не наследуются.</p>
       <p v-if="snapshot.directoryWarning" class="matrix-error" role="status">{{ snapshot.directoryWarning }}</p>
-      <AdminDiagnosticRestrictions v-if="!excludeDepartments && kind==='user' && !snapshot.subject.isSystemAdmin" :user-id="subjectId" :can-manage="snapshot.canManage" @saved="load" />
+      <AdminDiagnosticRestrictions v-if="!resourceKeys && !excludeDepartments && kind==='user' && !snapshot.subject.isSystemAdmin" :user-id="subjectId" :can-manage="snapshot.canManage" @saved="load" />
       <div class="matrix-filters">
         <label>Поиск ресурса<input v-model="search" type="search" placeholder="Название или ключ" /></label>
         <label>Раздел ресурсов<select v-model="group"><option value="">Все разделы</option><option v-for="item in groups" :key="item">{{ item }}</option></select></label>
@@ -88,7 +88,7 @@ function allDisabled(row: AccessRow) {
       <div class="matrix-table-wrap" tabindex="0" role="region" aria-label="Список прав пользователя или группы">
         <table>
           <caption class="sr-only">Ресурсы и действия. Галочки показывают прямое назначение, подписи — итоговый доступ.</caption>
-          <thead><tr><th scope="col">Ресурс</th><th v-for="action in snapshot.actions" :key="action" scope="col">{{ labels[action] }}</th><th scope="col">Полные права</th></tr></thead>
+          <thead><tr><th scope="col">Ресурс</th><th v-for="action in snapshot.actions" :key="action" scope="col">{{ labels[action] }}</th><th v-if="!resourceKeys" scope="col">Полные права</th></tr></thead>
           <tbody>
             <tr v-for="row in rows" :key="row.id">
               <th scope="row"><span class="resource-title">{{ row.name }}</span><small>{{ row.group }}</small><small>{{ row.key }}</small><small v-if="!row.isActive">Отключён</small></th>
@@ -103,9 +103,9 @@ function allDisabled(row: AccessRow) {
                 <small class="effective-state" :class="{ granted: row.actions[action].effectiveGranted }">{{ sourceText(row, action) }}</small>
                 <small v-if="!row.actions[action].canGrant && !row.actions[action].directGranted && snapshot.canManage && snapshot.subject.isActive && row.isActive">Назначение недоступно</small>
               </td>
-              <td><label class="grant-control"><input type="checkbox" :checked="allSelected(row)" :indeterminate="someSelected(row)" :disabled="allDisabled(row)" :aria-label="`${row.name}: полные прямые права`" @change="toggleAll(row, ($event.target as HTMLInputElement).checked)" /><span>Все</span></label><small>Все 4 действия</small></td>
+              <td v-if="!resourceKeys"><label class="grant-control"><input type="checkbox" :checked="allSelected(row)" :indeterminate="someSelected(row)" :disabled="allDisabled(row)" :aria-label="`${row.name}: полные прямые права`" @change="toggleAll(row, ($event.target as HTMLInputElement).checked)" /><span>Все</span></label><small>Все 4 действия</small></td>
             </tr>
-            <tr v-if="!rows.length"><td colspan="6">Ресурсы по этому фильтру не найдены.</td></tr>
+            <tr v-if="!rows.length"><td :colspan="resourceKeys ? 5 : 6">Ресурсы по этому фильтру не найдены.</td></tr>
           </tbody>
         </table>
       </div>

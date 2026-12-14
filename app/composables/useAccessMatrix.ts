@@ -1,10 +1,23 @@
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import type { AccessActionName, AccessChange, AccessSnapshot, AccessSubjectKind, AccessRow } from '~~/shared/types/access-management'
 
-export function useAccessMatrix(kind: AccessSubjectKind, id: number) {
+export function useAccessMatrix(kind: AccessSubjectKind, id: number, resourceKeys?: readonly string[]) {
+  // An explicit resource set has its own draft and saving state. Keep the full
+  // server revision, but never retain or submit rows outside the selected set.
+  const scopeKeys = resourceKeys ? new Set(resourceKeys) : null
+  const stateId = `${kind}:${id}${scopeKeys ? ':resources:' + JSON.stringify([...scopeKeys].sort()) : ''}`
+  function scopedSnapshot(response: AccessSnapshot): AccessSnapshot {
+    if (!scopeKeys) return response
+    const data = response.data.filter(row => scopeKeys.has(row.key))
+    return { ...response, data, summary: {
+      totalResources: data.length,
+      directPermissions: data.reduce((n, row) => n + response.actions.filter(a => row.actions[a].directGranted).length, 0),
+      effectivePermissions: data.reduce((n, row) => n + response.actions.filter(a => row.actions[a].effectiveGranted).length, 0),
+    } }
+  }
   // Nuxt state keeps each subject's draft across tab/card changes, isolated per app session.
-  const snapshot = useState<AccessSnapshot | null>(`access-snapshot:${kind}:${id}`, () => null)
-  const draft = useState<Record<string, boolean>>(`access-draft:${kind}:${id}`, () => ({}))
+  const snapshot = useState<AccessSnapshot | null>(`access-snapshot:${stateId}`, () => null)
+  const draft = useState<Record<string, boolean>>(`access-draft:${stateId}`, () => ({}))
   const changes = computed<AccessChange[]>(() => (snapshot.value?.data ?? []).flatMap(row =>
     (snapshot.value?.actions ?? []).filter(action => selected(row, action) !== row.actions[action].directGranted)
       .map(action => ({ resourceId: row.id, action, granted: selected(row, action) }))))
@@ -22,7 +35,7 @@ export function useAccessMatrix(kind: AccessSubjectKind, id: number) {
     return granted === cell.directGranted || (granted ? cell.canGrant : cell.canRevoke)
   }
   function setRow(row: AccessRow, actions: AccessActionName[], granted: boolean) {
-    if (saving.value || loading.value || needsReload.value) return
+    if (saving.value || loading.value || needsReload.value || (scopeKeys && !scopeKeys.has(row.key))) return
     if (actions.some(action => !canSet(row, action, granted))) {
       error.value = 'Изменение недоступно: проверьте разрешения на все связанные действия.'
       return
@@ -43,10 +56,10 @@ export function useAccessMatrix(kind: AccessSubjectKind, id: number) {
     setRow(row, ['VIEW', 'CREATE', 'UPDATE', 'DELETE'], granted)
   }
   const loading = ref(false)
-  const saving = useState<boolean>(`access-saving:${kind}:${id}`, () => false)
+  const saving = useState<boolean>(`access-saving:${stateId}`, () => false)
   const error = ref('')
   const notice = ref('')
-  const needsReload = useState<boolean>(`access-reload:${kind}:${id}`, () => false)
+  const needsReload = useState<boolean>(`access-reload:${stateId}`, () => false)
   const search = ref('')
   const onlyAssigned = ref(false)
   const group = ref('')
@@ -70,7 +83,7 @@ export function useAccessMatrix(kind: AccessSubjectKind, id: number) {
     try {
       const response = await $fetch<AccessSnapshot>(endpoint)
       if (disposed || current !== generation) return
-      snapshot.value = response
+      snapshot.value = scopedSnapshot(response)
       draft.value = {}
       needsReload.value = false
     } catch (e) {
@@ -106,7 +119,7 @@ export function useAccessMatrix(kind: AccessSubjectKind, id: number) {
         body: { revision: snapshot.value.revision, changes: changes.value },
       })
       // Update retained state even when the administrator switched cards during saving.
-      snapshot.value = response
+      snapshot.value = scopedSnapshot(response)
       draft.value = {}
       needsReload.value = false
       notice.value = `Изменения сохранены: ${count}. Итоговый доступ обновлён.`
