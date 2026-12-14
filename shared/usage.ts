@@ -39,6 +39,7 @@ export const USAGE_PAGES:Record<string,string> = {
  'rrd.attachment.download': 'РРД — скачивание PDF',
  'rrd.attachment.link': 'РРД — открытие ссылки',
  'lab.reviewed-documents.temporary-access': 'РРД — временное замещение',
+ 'rrd.access.permanent.change': 'РРД — изменение постоянных прав',
  'rrd.access.list': 'РРД — настройки временного замещения',
  'rrd.access.grant': 'РРД — назначение замещения',
  'rrd.access.update': 'РРД — изменение срока замещения',

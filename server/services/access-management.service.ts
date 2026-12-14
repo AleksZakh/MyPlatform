@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto'
+import { isRrdResource } from '../../shared/access/live-policy'
+import { directRrdAdmins, fullPermanentRrd, requireRrdRecoveryAnchor } from './lab/reviewed-documents/permanent-admin-guard'
+import { isStatisticsOwner } from './usage-owner'
 import {requireDepartmentManager} from './department-access-guard'
 import type {DepartmentScope} from '../../shared/access/live-policy'
 import { spaceGroupMembership } from './space-group-access.service'
@@ -156,6 +160,14 @@ export async function saveAccessChanges(event: H3Event, kind: AccessSubjectKind,
             accessError(400, 'ACCESS_GRANT_UNAVAILABLE', 'Ресурс, получатель или выбранная операция недоступны для назначения.')
           }
         }
+        // Read the recovery anchors before and after the change in the SERIALIZABLE transaction.
+        // A simultaneous revocation must not remove both remaining administrators.
+        const rrdChanges = input.changes.filter(change => {
+          const row = rows.get(change.resourceId)!
+          return isRrdResource(row.key) && row.actions[change.action].directGranted !== change.granted
+        })
+        const rrdRevocation = rrdChanges.some(change => !change.granted)
+        const beforeRrdAdmins = rrdRevocation ? await directRrdAdmins(tx, useRuntimeConfig(event).adminLogins) : []
         let changed = 0
         for (const change of input.changes) {
           const row = rows.get(change.resourceId)!
@@ -192,6 +204,13 @@ export async function saveAccessChanges(event: H3Event, kind: AccessSubjectKind,
           changed++
         }
         const updated = await buildAccessSnapshot(tx, kind, id, useRuntimeConfig(event).adminLogins, true, membership)
+        if (rrdRevocation) {
+          const afterRrdAdmins = await directRrdAdmins(tx, useRuntimeConfig(event).adminLogins)
+          requireRrdRecoveryAnchor(beforeRrdAdmins, afterRrdAdmins, kind !== 'user', kind === 'user' && fullPermanentRrd(snapshot) && !fullPermanentRrd(updated))
+        }
+        if (rrdChanges.length && process.env.SPACE_STATISTICS_ENABLED !== '0' && !isStatisticsOwner(actor.user)) {
+          await tx.usageEvent.create({ data: { id: randomUUID(), actorId: actor.user.id, kind: 'CLICK', target: 'rrd.access.permanent.change', source: 'SERVER' } })
+        }
         return { ...updated, changed }
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 5000, timeout: 10000 })
     } catch (error) {
