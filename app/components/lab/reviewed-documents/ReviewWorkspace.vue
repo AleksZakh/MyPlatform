@@ -2,10 +2,14 @@
 import CreateReview from './CreateReview.vue';
 import ReviewDetails from './ReviewDetails.vue';
 import TemporaryAccess from './TemporaryAccess.vue';
+import ReviewStatistics from './ReviewStatistics.vue';
+import {downloadReviewWorkbook} from '~~/app/utils/rrd-download';
 import { REVIEWED_DOCUMENTS_TITLE, REVIEWED_DOCUMENT_STATUSES } from '~~/shared/lab-reviewed-documents/catalog';
 import {displayRegistryMixture,formatRegistryCreatedAt,availableRegistryColumns,registryColumns,registryTextFilters,normalizeRegistryLayout,reorderRegistryLayout,emptyRegistryFilters,type RegistryColumnKey,type RegistryLayout,type RegistryRow,type RegistryFilters} from '~~/shared/lab-reviewed-documents/registry';
 const rows=ref<RegistryRow[]>([]),total=ref(0),page=ref(1),pageSize=ref(25),loading=ref(false),fullView=ref(false),adminView=ref(false),showCreate=ref(false),repeatId=ref<number|null>(null),editId=ref<number|null>(null),detailId=ref<number|null>(null),error=ref(''),notice=ref('');let generation=0;
 const detailTab=ref<'main'|'files'>('main');
+const showStatistics=ref(false),exporting=ref(false);
+async function exportRegistry(){if(!fullView.value||loading.value||exporting.value)return;exporting.value=true;notice.value='';try{await downloadReviewWorkbook({kind:'registry',...applied.value,sort:sort.value,dir:dir.value},'Space-RRD-registry.xlsx');notice.value='Excel сформирован по применённым фильтрам.';}catch(e){notice.value=message(e);}finally{exporting.value=false;}}
 function openDetail(id:number,tab:'main'|'files'='main'){detailTab.value=tab;detailId.value=id;}
 const filters=ref<RegistryFilters>(emptyRegistryFilters()),applied=ref<RegistryFilters>(emptyRegistryFilters()),showFilters=ref(false),sort=ref<RegistryColumnKey>('id'),dir=ref<'asc'|'desc'>('desc');
 const layout=ref<RegistryLayout>(normalizeRegistryLayout(null,false)),draft=ref<RegistryLayout>([]),showSettings=ref(false),layoutBusy=ref(false),layoutError=ref('');const layoutKey=ref('');
@@ -59,7 +63,8 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
         <UButton icon="lucide:filter" :color="showFilters||activeFilters?'primary':'neutral'" variant="outline" :aria-expanded="showFilters" @click="showFilters=!showFilters">Фильтры{{ activeFilters?` (${activeFilters})`:'' }}</UButton>
         <UButton icon="lucide:settings-2" color="neutral" variant="outline" :disabled="!layoutKey" @click="settings">Столбцы</UButton>
         <UButton v-if="canManageAccess" icon="lucide:shield-check" color="neutral" variant="outline" @click="showAccess=true">Настройки доступа</UButton>
-        <UButton icon="lucide:download" color="neutral" variant="outline" disabled title="Экспорт будет реализован на этапе v0.9">Excel</UButton>
+        <UButton v-if="fullView" icon="lucide:chart-no-axes-combined" color="neutral" variant="outline" @click="showStatistics=true">Статистика</UButton>
+        <UButton v-if="fullView" icon="lucide:download" color="neutral" variant="outline" :loading="exporting" :disabled="loading||exporting||!!error" title="Выгрузить все записи по применённым фильтрам и сортировке" @click="exportRegistry">Excel</UButton>
       </div>
     </header>
     <div v-if="temporaryUntil" class="rrd-notice"><Icon name="lucide:clock" size="18"/> Временное замещение до {{formatDate(temporaryUntil)}} включительно (МСК). Полномочия проверяются сервером.</div>
@@ -87,6 +92,7 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
       <div v-if="loading||error||!rows.length" class="rrd-empty"><p v-if="loading">Загрузка…</p><p v-else-if="error" role="alert">{{ error }}</p><p v-else>{{ activeFilters?'Нет записей по заданным фильтрам.':'Записей пока нет.' }}</p></div>
     </div>
     <div class="rrd-pagination"><span>Всего: {{ total }}</span><span v-if="total&&!loading">Показано {{ (page-1)*pageSize+1 }}–{{ Math.min(page*pageSize,total) }}</span><label>На странице: <select v-model.number="pageSize" :disabled="loading" @change="sizeChanged"><option v-for="n in [10,25,50]" :key="n" :value="n">{{ n }}</option></select></label><UButton size="xs" variant="outline" :disabled="loading||page<=1" @click="go(page-1)">Назад</UButton><span>{{ page }} / {{ pages }}</span><UButton size="xs" variant="outline" :disabled="loading||page>=pages" @click="go(page+1)">Вперёд</UButton></div>
+    <ReviewStatistics v-if="showStatistics&&fullView" @close="showStatistics=false"/>
     <TemporaryAccess v-if="showAccess" @close="showAccess=false;accessStatus()"/>
     <CreateReview v-if="showCreate" @close="showCreate=false" @saved="saved"/>
     <CreateReview v-if="repeatId!==null" :key="`repeat-${repeatId}`" :repeat-id="repeatId" @close="repeatId=null" @saved="saved"/>

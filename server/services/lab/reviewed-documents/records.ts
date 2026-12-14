@@ -20,14 +20,14 @@ export async function reviewerOptions(db:PrismaClient):Promise<ReviewOption[]> {
   const users=await db.user.findMany({where:{authType:'DOMAIN',status:'ACTIVE',deletedAt:null,directoryObjectId:{in:[...people.keys()],mode:'insensitive'}},select:{id:true,fullName:true,login:true,directoryObjectId:true},orderBy:[{fullName:'asc'},{id:'asc'}]});
   return users.map(u=>({id:u.id,name:people.get(u.directoryObjectId?.toLowerCase()||'')?.fullName||u.fullName||u.login||String(u.id)}));
 }
-export async function recordReview(event:H3Event,db:Prisma.TransactionClient,action:'VIEW'|'CREATE'|'UPDATE'|'DELETE',note:string,target:string,entityId?:number,after?:Record<string,unknown>,before?:Record<string,unknown>) {
+export async function recordReview(event:H3Event,db:Prisma.TransactionClient,action:'VIEW'|'CREATE'|'UPDATE'|'DELETE'|'EXPORT',note:string,target:string,entityId?:number,after?:Record<string,unknown>,before?:Record<string,unknown>) {
   const actor=event.context.usageActor;if(!actor?.id)return fail('Не определён пользователь.',401);
   await writeAuditEvent({event,db,category:action==='VIEW'?'ACCESS':'DATA',action,result:'SUCCESS',resourceKey:RESOURCE,entityType:entityId?'LabReviewedDocument':undefined,entityId,note,actorUserId:actor.id,actorLogin:actor.login,actorEmail:actor.email,actorAuthType:actor.authType,...(after?{changes:before?computeAuditDelta(before,after):buildCreateAuditDelta(after,Object.keys(after))}:{})});
   if(process.env.SPACE_STATISTICS_ENABLED!=='0'&&!isStatisticsOwner(actor))await db.usageEvent.create({data:{id:randomUUID(),actorId:actor.id,kind:'CLICK',target,source:'SERVER'}});
 }
-export async function readReview<T>(event:H3Event,db:PrismaClient,read:()=>Promise<T>,note:string,target:string,entityId?:number):Promise<T>{
+export async function readReview<T>(event:H3Event,db:PrismaClient,read:()=>Promise<T>,note:string,target:string,entityId?:number,action:'VIEW'|'EXPORT'='VIEW'):Promise<T>{
   let phase='read',start=Date.now();
-  try{const result=await read();if(Date.now()-start>=1000)console.warn('[RRD DB]',{phase,target,elapsedMs:Date.now()-start});phase='audit';start=Date.now();await db.$transaction(tx=>recordReview(event,tx,'VIEW',note,target,entityId),{maxWait:5000,timeout:15000});if(Date.now()-start>=1000)console.warn('[RRD DB]',{phase,target,elapsedMs:Date.now()-start});return result;}
+  try{const result=await read();if(Date.now()-start>=1000)console.warn('[RRD DB]',{phase,target,elapsedMs:Date.now()-start});phase='audit';start=Date.now();await db.$transaction(tx=>recordReview(event,tx,action,note,target,entityId),{maxWait:5000,timeout:15000});if(Date.now()-start>=1000)console.warn('[RRD DB]',{phase,target,elapsedMs:Date.now()-start});return result;}
   catch(e:unknown){const code=(e as {code?:string})?.code;if(['P2028','P2024','P2037'].includes(code||'')){console.warn('[RRD DB]',{phase,target,code,elapsedMs:Date.now()-start});return fail('База данных временно занята. Повторите загрузку.',503);}throw e;}
 }
 /** A configured hint narrows a lookup, never changes the document's validity. No active links => unfiltered. */
