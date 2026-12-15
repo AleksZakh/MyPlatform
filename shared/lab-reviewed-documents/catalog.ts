@@ -27,3 +27,11 @@ export const REVIEWED_DOCUMENT_STATUSES = [
 ] as const;
 
 export const REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE = "lab.reviewed-documents.dictionaries";
+
+/** Remaining permissions of the full RRD administrator after registry CRUD is verified. */
+export const RRD_SERVICE_FIELD_ACTIONS = [
+  [REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE,'VIEW'],
+  [REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE,'CREATE'],
+  [REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE,'UPDATE'],
+  [REVIEWED_DOCUMENTS_AUDIT_RESOURCE,'VIEW'],
+] as const;

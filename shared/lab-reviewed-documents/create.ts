@@ -13,12 +13,55 @@ export type ReviewCreateInput = {
 export function reviewCurrentYear(now=new Date()):number {
   return Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',year:'numeric'}).format(now));
 }
+/** Stable field keys are used by the form and by server-side validation errors. */
+export type ReviewField = keyof ReviewCreateInput | 'attachments';
+export type ReviewFieldErrors = Partial<Record<ReviewField,string>>;
+export type ReviewFormContext = {basis?:'none'|'contract'|'letter';layerMode?:'none'|'dictionary'|'text';documentCode?:string;allowUnchangedMixture?:boolean};
+export function collectReviewFieldErrors(r:Record<string,unknown>,year=reviewCurrentYear(),context:ReviewFormContext={}):ReviewFieldErrors {
+  const errors:ReviewFieldErrors={};
+  const id=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>0&&v<=2147483647;
+  const blank=(v:unknown)=>v==null||typeof v==='string'&&['','-','—'].includes(v.trim());
+  const text=(key:ReviewField,max:number,label:string,required=false)=>{
+    const v=r[key];
+    if(v!=null&&(typeof v!=='string'||v.length>max||/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(v))){errors[key]=`Проверьте поле «${label}» (до ${max} символов).`;return;}
+    if(blank(v)&&required)errors[key]=`Заполните поле «${label}».`;
+  };
+  if(!id(r.objectId))errors.objectId='Выберите объект.';
+  if(context.basis==='contract'&&!id(r.contractId)||r.contractId!=null&&!id(r.contractId))errors.contractId='Выберите договор.';
+  text('guaranteeLetterNumber',500,'Номер гарантийного письма',context.basis==='letter');
+  if(id(r.contractId)&&!blank(r.guaranteeLetterNumber))errors.guaranteeLetterNumber='Укажите только одно основание рассмотрения.';
+  if(typeof r.incomingDate!=='string'||!normalizeReviewDate(r.incomingDate,year))errors.incomingDate='Укажите корректную дату входящего письма.';
+  text('incomingNumber',500,'Номер входящего письма',true);
+  if(!Array.isArray(r.reviewerIds)||!r.reviewerIds.length||r.reviewerIds.length>100||!r.reviewerIds.every(id))errors.reviewerIds='Выберите проверяющих (не более 100).';
+  if(!id(r.contractorId))errors.contractorId='Выберите подрядчика.';
+  if(r.supplierId!=null&&!id(r.supplierId))errors.supplierId='Выберите поставщика.';
+  if(context.layerMode==='dictionary'&&!id(r.constructionLayerId)||r.constructionLayerId!=null&&!id(r.constructionLayerId))errors.constructionLayerId='Выберите конструктив.';
+  text('constructionLayerText',2000,'Слой / конструктив',context.layerMode==='text');
+  if(id(r.constructionLayerId)&&!blank(r.constructionLayerText))errors.constructionLayerText='Выберите конструктив или введите текст, но не оба варианта.';
+  if(!id(r.documentTypeId))errors.documentTypeId='Выберите код документа.';
+  text('mixtureDescription',2000,'Смесь / карта');
+  if(context.documentCode==='БСТ'&&!context.allowUnchangedMixture&&!blank(r.mixtureDescription)&&typeof r.mixtureDescription==='string'&&!normalizeReviewBst(r.mixtureDescription))errors.mixtureDescription='Для БСТ укажите В, П, метод F1 или F2 и марку через пробел, W. Например: В25 П4 F1 300 W8.';
+  text('compositionNumber',500,'№ состава');text('note',10000,'Примечание');
+  if(r.status!=='RECOMMENDED'&&r.status!=='NOT_RECOMMENDED')errors.status='Выберите результат рассмотрения.';
+  if(!Array.isArray(r.materials)||r.materials.length>200)errors.materials='Некорректный список материалов (технический предел 200 строк).';
+  else if(r.materials.some(v=>!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['materialId','manufacturerId'].includes(k))||v.materialId!=null&&!id(v.materialId)||v.manufacturerId!=null&&!id(v.manufacturerId)))errors.materials='Проверьте материал и производителя в строках состава.';
+  else if(r.status==='NOT_RECOMMENDED'&&r.materials.filter(v=>v.materialId!=null||v.manufacturerId!=null).length>1)errors.materials='Для нерекомендованного документа оставьте не более одной заполненной строки состава.';
+  return errors;
+}
+export function reviewValidationData(e:unknown):{message:string;fieldErrors?:ReviewFieldErrors}{
+  const message=e instanceof Error?e.message:'Некорректная карточка.';
+  const fieldErrors=(e as {fieldErrors?:ReviewFieldErrors}|null)?.fieldErrors;
+  return {message,...(fieldErrors?{fieldErrors}:{})};
+}
+
 export function parseReviewCreate(raw:unknown, year=reviewCurrentYear()):ReviewCreateInput {
   const fail=(message:string):never=>{throw new Error(message)};
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('Некорректная карточка.');
   const r=raw as Record<string,unknown>;
   const allowed=['objectId','contractId','guaranteeLetterNumber','incomingDate','incomingNumber','supplierId','contractorId','constructionLayerId','constructionLayerText','mixtureDescription','documentTypeId','compositionNumber','status','note','reviewerIds','materials'];
   if(Object.keys(r).some(k=>!allowed.includes(k)))return fail('Передано недопустимое поле.');
+  const fieldErrors=collectReviewFieldErrors(r,year);
+  if(Object.keys(fieldErrors).length)throw Object.assign(new Error(Object.values(fieldErrors)[0]),{fieldErrors});
   const id=(v:unknown):number=>typeof v==='number'&&Number.isInteger(v)&&v>0&&v<=2147483647?v:fail('Выберите позицию справочника.');
   const optId=(v:unknown)=>v==null?null:id(v);
   const text=(v:unknown,label:string,max:number,required=false):string|null=>{

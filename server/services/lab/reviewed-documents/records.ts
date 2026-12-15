@@ -6,9 +6,9 @@ import { isStatisticsOwner } from '~~/server/services/usage-owner';
 import { adCache } from '~~/server/utils/adCache';
 import { REVIEWED_DOCUMENTS_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
 import { normalizeReviewDate } from '~~/shared/lab-reviewed-documents/date';
-import { reviewCurrentYear, normalizeReviewBst, type ReviewCreateInput, type ReviewLookup, type ReviewOption } from '~~/shared/lab-reviewed-documents/create';
+import { reviewCurrentYear, normalizeReviewBst, type ReviewCreateInput, type ReviewField, type ReviewLookup, type ReviewOption } from '~~/shared/lab-reviewed-documents/create';
 
-const fail=(message:string,statusCode=409):never=>{throw createError({statusCode,message,data:{message}})};
+const fail=(message:string,statusCode=409,field?:ReviewField):never=>{throw createError({statusCode,message,data:{message,...(field?{fieldErrors:{[field]:message}}:{})}})};
 const nameSelect={id:true,name:true} as const;
 const norm=(s:string|null|undefined)=>(s||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('ru');
 const centralNames=new Set(['олк','отдел лабораторного контроля','отдел лабораторного контроля (олк)','олк (отдел лабораторного контроля)']);
@@ -66,22 +66,22 @@ export async function reviewOptions(db:Prisma.TransactionClient,kind:ReviewLooku
 /** Called only inside the serializable write transaction, with reviewer membership prechecked outside it. */
 export async function validateReview(db:Prisma.TransactionClient,input:ReviewCreateInput,actorId:number,eligible:readonly number[],previous?:ReviewCreateInput){
   if(!await db.user.findFirst({where:{id:actorId,status:'ACTIVE',deletedAt:null},select:{id:true}}))return fail('Учётная запись автора недоступна.',403);
-  if(input.reviewerIds.some(id=>!previous?.reviewerIds.includes(id)&&!eligible.includes(id)))return fail('Проверяющий отсутствует в актуальном списке ОЛК.');
+  if(input.reviewerIds.some(id=>!previous?.reviewerIds.includes(id)&&!eligible.includes(id)))return fail('Проверяющий отсутствует в актуальном списке ОЛК.',409,'reviewerIds');
   const {reviewerIds,materials,incomingDate,...fields}=input;
-  const date=normalizeReviewDate(incomingDate,reviewCurrentYear());if(!date)return fail('Некорректная дата.',400);
+  const date=normalizeReviewDate(incomingDate,reviewCurrentYear());if(!date)return fail('Некорректная дата.',400,'incomingDate');
   const {objectId,contractId,supplierId,contractorId,constructionLayerId,documentTypeId}=fields;
-  if(objectId!==previous?.objectId&&!await db.testObject.findFirst({where:{id:objectId,deletedAt:null},select:{id:true}}))return fail('Объект недоступен.');
-  if(contractId&&(contractId!==previous?.contractId||objectId!==previous?.objectId)&&!await db.labReviewContractObject.findFirst({where:{contractId,objectId,contract:{isActive:true}},select:{contractId:true}}))return fail('Договор не связан с выбранным объектом или отключён.');
-  if(contractorId!==previous?.contractorId&&!await db.labReviewCounterparty.findFirst({where:{id:contractorId,isActive:true,isContractor:true},select:{id:true}}))return fail('Подрядчик недоступен.');
-  if(supplierId&&supplierId!==previous?.supplierId&&!await db.labReviewCounterparty.findFirst({where:{id:supplierId,isActive:true,isSupplier:true},select:{id:true}}))return fail('Поставщик недоступен.');
-  if(constructionLayerId&&constructionLayerId!==previous?.constructionLayerId&&!await db.labReviewConstructionLayer.findFirst({where:{id:constructionLayerId,isActive:true},select:{id:true}}))return fail('Конструктив недоступен.');
-  const type=await db.labReviewDocumentType.findFirst({where:{id:documentTypeId,...(documentTypeId===previous?.documentTypeId?{}:{isActive:true})},select:{id:true,code:true}});if(!type)return fail('Код документа недоступен.');
-  if(type.code==='БСТ'&&fields.mixtureDescription&&(fields.mixtureDescription!==previous?.mixtureDescription||documentTypeId!==previous?.documentTypeId)){const normalized=normalizeReviewBst(fields.mixtureDescription);if(!normalized)return fail('Для БСТ укажите В, П, метод F1 или F2, затем через пробел марку и W. Например: В25 П4 F1 300 W8. Слитое обозначение требует уточнения.',400);fields.mixtureDescription=normalized;}
+  if(objectId!==previous?.objectId&&!await db.testObject.findFirst({where:{id:objectId,deletedAt:null},select:{id:true}}))return fail('Объект недоступен.',409,'objectId');
+  if(contractId&&(contractId!==previous?.contractId||objectId!==previous?.objectId)&&!await db.labReviewContractObject.findFirst({where:{contractId,objectId,contract:{isActive:true}},select:{contractId:true}}))return fail('Договор не связан с выбранным объектом или отключён.',409,'contractId');
+  if(contractorId!==previous?.contractorId&&!await db.labReviewCounterparty.findFirst({where:{id:contractorId,isActive:true,isContractor:true},select:{id:true}}))return fail('Подрядчик недоступен.',409,'contractorId');
+  if(supplierId&&supplierId!==previous?.supplierId&&!await db.labReviewCounterparty.findFirst({where:{id:supplierId,isActive:true,isSupplier:true},select:{id:true}}))return fail('Поставщик недоступен.',409,'supplierId');
+  if(constructionLayerId&&constructionLayerId!==previous?.constructionLayerId&&!await db.labReviewConstructionLayer.findFirst({where:{id:constructionLayerId,isActive:true},select:{id:true}}))return fail('Конструктив недоступен.',409,'constructionLayerId');
+  const type=await db.labReviewDocumentType.findFirst({where:{id:documentTypeId,...(documentTypeId===previous?.documentTypeId?{}:{isActive:true})},select:{id:true,code:true}});if(!type)return fail('Код документа недоступен.',409,'documentTypeId');
+  if(type.code==='БСТ'&&fields.mixtureDescription&&(fields.mixtureDescription!==previous?.mixtureDescription||documentTypeId!==previous?.documentTypeId)){const normalized=normalizeReviewBst(fields.mixtureDescription);if(!normalized)return fail('Для БСТ укажите В, П, метод F1 или F2, затем через пробел марку и W. Например: В25 П4 F1 300 W8. Слитое обозначение требует уточнения.',400,'mixtureDescription');fields.mixtureDescription=normalized;}
   const newReviewers=reviewerIds.filter(id=>!previous?.reviewerIds.includes(id));
-  if(newReviewers.length&&await db.user.count({where:{id:{in:newReviewers},authType:'DOMAIN',status:'ACTIVE',deletedAt:null}})!==newReviewers.length)return fail('Один из проверяющих недоступен.');
+  if(newReviewers.length&&await db.user.count({where:{id:{in:newReviewers},authType:'DOMAIN',status:'ACTIVE',deletedAt:null}})!==newReviewers.length)return fail('Один из проверяющих недоступен.',409,'reviewerIds');
   const materialIds=[...new Set(materials.flatMap(x=>x.materialId&&!previous?.materials.some(m=>m.materialId===x.materialId)?[x.materialId]:[]))],manufacturerIds=[...new Set(materials.flatMap(x=>x.manufacturerId&&!previous?.materials.some(m=>m.manufacturerId===x.manufacturerId)?[x.manufacturerId]:[]))];
-  if(materialIds.length&&await db.material.count({where:{id:{in:materialIds},deletedAt:null}})!==materialIds.length)return fail('Один из материалов недоступен.');
-  if(manufacturerIds.length&&await db.manufacturer.count({where:{id:{in:manufacturerIds},deletedAt:null}})!==manufacturerIds.length)return fail('Один из производителей недоступен.');
+  if(materialIds.length&&await db.material.count({where:{id:{in:materialIds},deletedAt:null}})!==materialIds.length)return fail('Один из материалов недоступен.',409,'materials');
+  if(manufacturerIds.length&&await db.manufacturer.count({where:{id:{in:manufacturerIds},deletedAt:null}})!==manufacturerIds.length)return fail('Один из производителей недоступен.',409,'materials');
   return {fields,date,type,reviewerIds,materials};
 }
 export async function createReview(event:H3Event,db:Prisma.TransactionClient,input:ReviewCreateInput,actorId:number,eligible:readonly number[],previousDocumentId?:number){

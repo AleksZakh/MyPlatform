@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ReviewLookup, ReviewOption } from '~~/shared/lab-reviewed-documents/create';
-const props=defineProps<{label:string;kind:ReviewLookup;modelValue:ReviewOption|null;filters?:Record<string,number|undefined>;hints?:boolean;disabled?:boolean}>();
+const props=defineProps<{label:string;kind:ReviewLookup;modelValue:ReviewOption|null;filters?:Record<string,number|undefined>;hints?:boolean;disabled?:boolean;validationError?:string}>();
 const emit=defineEmits<{ 'update:modelValue':[ReviewOption|null] }>();
 const open=ref(false),query=ref(''),rows=ref<ReviewOption[]>([]),page=ref(1),hasNext=ref(false),all=ref(false),filtered=ref(false),busy=ref(false),error=ref('');let generation=0;
 const message=(e:any)=>e?.data?.data?.message||e?.data?.message||e?.message||'Не удалось загрузить список.';
@@ -14,7 +14,8 @@ watch(()=>props.disabled,v=>{if(v)close()});onBeforeUnmount(close);
 <template>
   <div class="rrd-lookup">
     <label class="rrd-label">{{ label }}</label>
-    <div class="rrd-lookup-bar"><button class="rrd-choice" type="button" :disabled="disabled" :aria-expanded="open" @click="toggle"><span>{{ modelValue?.name || 'Выберите значение' }}</span><Icon name="lucide:chevron-down" size="16" /></button><UButton v-if="modelValue" :disabled="disabled" icon="lucide:x" color="neutral" variant="outline" size="sm" aria-label="Очистить значение" @click="choose(null)" /></div>
+    <div class="rrd-lookup-bar"><button class="rrd-choice" type="button" :disabled="disabled" :aria-expanded="open" :aria-invalid="!!validationError" @click="toggle"><span>{{ modelValue?.name || 'Выберите значение' }}</span><Icon name="lucide:chevron-down" size="16" /></button><UButton v-if="modelValue" :disabled="disabled" icon="lucide:x" color="neutral" variant="outline" size="sm" aria-label="Очистить значение" @click="choose(null)" /></div>
+    <p v-if="validationError" class="rrd-lookup-error">{{ validationError }}</p>
     <div v-if="open" class="rrd-options">
       <div class="rrd-lookup-bar"><input v-model="query" placeholder="Поиск…" :aria-label="`Поиск: ${label}`" @keydown.enter.prevent="load(1)"/><UButton size="sm" icon="lucide:search" :disabled="busy" @click="load(1)">Найти</UButton></div>
       <label v-if="hints" class="rrd-check"><input v-model="all" type="checkbox" @change="load(1)"/> Показать все</label>
@@ -27,4 +28,5 @@ watch(()=>props.disabled,v=>{if(v)close()});onBeforeUnmount(close);
 </template>
 <style scoped>
 .rrd-lookup{min-width:0;display:flex;flex-direction:column;gap:3px}.rrd-label{font-size:12px;font-weight:500}.rrd-lookup-bar{display:flex;gap:5px;align-items:center}.rrd-choice,.rrd-options input:not([type=checkbox]){flex:1;min-width:0;width:100%;border:1px solid var(--space-erg-line,var(--ui-border));border-radius:5px;background:var(--space-erg-panel,var(--ui-bg));padding:7px 9px;color:inherit;font:inherit}.rrd-choice{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:5px;font-size:13px;min-height:34px}.rrd-choice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rrd-options{border:1px solid var(--space-erg-line,var(--ui-border));background:var(--space-erg-raised,var(--ui-bg-elevated));padding:7px;border-radius:5px;display:flex;flex-direction:column;gap:5px}.rrd-option-list{max-height:180px;overflow:auto}.rrd-option-list button{width:100%;text-align:left;padding:6px;border-bottom:1px solid var(--space-erg-line,var(--ui-border));font-size:12px}.rrd-option-list button:hover{background:var(--ui-bg-accented)}.rrd-check,.rrd-muted{font-size:12px;color:var(--space-erg-muted,var(--ui-text-muted))}
+.rrd-choice[aria-invalid="true"]{border-color:var(--ui-error,#dc2626);box-shadow:0 0 0 1px var(--ui-error,#dc2626)}.rrd-lookup-error{font-size:12px;color:var(--ui-error,#dc2626);font-weight:500}
 </style>
