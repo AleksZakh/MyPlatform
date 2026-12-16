@@ -19,9 +19,10 @@ watch(()=>props.disabled,v=>{if(v)close()});onBeforeUnmount(close);
     <div v-if="open" class="rrd-options">
       <div class="rrd-lookup-bar"><input v-model="query" placeholder="Поиск…" :aria-label="`Поиск: ${label}`" @keydown.enter.prevent="load(1)"/><UButton size="sm" icon="lucide:search" :disabled="busy" @click="load(1)">Найти</UButton></div>
       <label v-if="hints" class="rrd-check"><input v-model="all" type="checkbox" @change="load(1)"/> Показать все</label>
-      <p v-if="filtered" class="rrd-muted">Список ограничен настроенными связями.</p>
+      <p v-if="filtered" class="rrd-muted">Подбор по истории реестра и настройкам объекта.</p>
+      <p v-if="hints&&!filtered&&!all&&!busy&&!error" class="rrd-muted">Нет точных совпадений. Показан общий список.</p>
       <p v-if="busy" role="status">Загрузка…</p><p v-else-if="error" role="alert" class="text-red-600">{{ error }}</p>
-      <div v-else class="rrd-option-list"><button v-for="r in rows" :key="r.id" type="button" @click="choose(r)">{{ r.name }}</button><p v-if="!rows.length" class="rrd-muted">Нет подходящих позиций.</p></div>
+      <div v-else class="rrd-option-list"><button v-for="r in rows" :key="r.id" type="button" @click="choose(r)">{{ r.name }} <small v-if="r.hint" class="rrd-muted"> · {{ r.hint }}</small></button><p v-if="!rows.length" class="rrd-muted">Нет подходящих позиций.</p></div>
       <div class="rrd-lookup-bar"><UButton size="xs" color="neutral" variant="outline" :disabled="busy||page<=1" @click="load(page-1)">Назад</UButton><span class="rrd-muted">{{ page }}</span><UButton size="xs" color="neutral" variant="outline" :disabled="busy||!hasNext" @click="load(page+1)">Вперёд</UButton><UButton size="xs" color="neutral" variant="ghost" @click="close">Закрыть</UButton></div>
     </div>
   </div>

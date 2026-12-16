@@ -1,11 +1,11 @@
 import { normalizeReviewDate } from './date';
-export type ReviewOption = { id:number; name:string; code?:string };
+export type ReviewOption = { id:number; name:string; code?:string; hint?:string };
 export type ReviewLookup = 'objects'|'contracts'|'suppliers'|'contractors'|'layers'|'types'|'materials'|'manufacturers';
 export const reviewLookups: readonly ReviewLookup[] = ['objects','contracts','suppliers','contractors','layers','types','materials','manufacturers'];
 export type ReviewStatus = 'RECOMMENDED'|'NOT_RECOMMENDED';
 export type ReviewLine = { materialId:number|null; manufacturerId:number|null };
 export type ReviewCreateInput = {
-  objectId:number; contractId:number|null; guaranteeLetterNumber:string|null; incomingDate:string; incomingNumber:string;
+  objectId:number; additionalObjectId?:number|null; contractId:number|null; guaranteeLetterNumber:string|null; incomingDate:string; incomingNumber:string;
   supplierId:number|null; contractorId:number; constructionLayerId:number|null; constructionLayerText:string|null;
   mixtureDescription:string|null; documentTypeId:number; compositionNumber:string|null; status:ReviewStatus; note:string|null;
   reviewerIds:number[]; materials:ReviewLine[];
@@ -27,6 +27,8 @@ export function collectReviewFieldErrors(r:Record<string,unknown>,year=reviewCur
     if(blank(v)&&required)errors[key]=`Заполните поле «${label}».`;
   };
   if(!id(r.objectId))errors.objectId='Выберите объект.';
+  if(r.additionalObjectId!=null&&(!id(r.additionalObjectId)||r.additionalObjectId===r.objectId))
+    errors.additionalObjectId='Выберите другой объект или очистите поле.';
   if(context.basis==='contract'&&!id(r.contractId)||r.contractId!=null&&!id(r.contractId))errors.contractId='Выберите договор.';
   text('guaranteeLetterNumber',500,'Номер гарантийного письма',context.basis==='letter');
   if(id(r.contractId)&&!blank(r.guaranteeLetterNumber))errors.guaranteeLetterNumber='Укажите только одно основание рассмотрения.';
@@ -58,7 +60,7 @@ export function parseReviewCreate(raw:unknown, year=reviewCurrentYear()):ReviewC
   const fail=(message:string):never=>{throw new Error(message)};
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('Некорректная карточка.');
   const r=raw as Record<string,unknown>;
-  const allowed=['objectId','contractId','guaranteeLetterNumber','incomingDate','incomingNumber','supplierId','contractorId','constructionLayerId','constructionLayerText','mixtureDescription','documentTypeId','compositionNumber','status','note','reviewerIds','materials'];
+  const allowed=['objectId','additionalObjectId','contractId','guaranteeLetterNumber','incomingDate','incomingNumber','supplierId','contractorId','constructionLayerId','constructionLayerText','mixtureDescription','documentTypeId','compositionNumber','status','note','reviewerIds','materials'];
   if(Object.keys(r).some(k=>!allowed.includes(k)))return fail('Передано недопустимое поле.');
   const fieldErrors=collectReviewFieldErrors(r,year);
   if(Object.keys(fieldErrors).length)throw Object.assign(new Error(Object.values(fieldErrors)[0]),{fieldErrors});
@@ -84,7 +86,7 @@ export function parseReviewCreate(raw:unknown, year=reviewCurrentYear()):ReviewC
   if(contractId&&guaranteeLetterNumber)return fail('Укажите только одно основание рассмотрения.');
   const constructionLayerId=optId(r.constructionLayerId),constructionLayerText=text(r.constructionLayerText,'Слой / конструктив',2000);
   if(constructionLayerId&&constructionLayerText)return fail('Выберите конструктив или введите текст, но не оба варианта.');
-  return {objectId:id(r.objectId),contractId,guaranteeLetterNumber,incomingDate:date.display,incomingNumber:text(r.incomingNumber,'Номер входящего письма',500,true)!,supplierId:optId(r.supplierId),contractorId:id(r.contractorId),constructionLayerId,constructionLayerText,mixtureDescription:text(r.mixtureDescription,'Смесь / карта',2000),documentTypeId:id(r.documentTypeId),compositionNumber:text(r.compositionNumber,'№ состава',500),status:r.status,note:text(r.note,'Примечание',10000),reviewerIds,materials};
+  return {objectId:id(r.objectId),...(Object.hasOwn(r,'additionalObjectId')?{additionalObjectId:optId(r.additionalObjectId)}:{}),contractId,guaranteeLetterNumber,incomingDate:date.display,incomingNumber:text(r.incomingNumber,'Номер входящего письма',500,true)!,supplierId:optId(r.supplierId),contractorId:id(r.contractorId),constructionLayerId,constructionLayerText,mixtureDescription:text(r.mixtureDescription,'Смесь / карта',2000),documentTypeId:id(r.documentTypeId),compositionNumber:text(r.compositionNumber,'№ состава',500),status:r.status,note:text(r.note,'Примечание',10000),reviewerIds,materials};
 }
 
 /** Repeat metadata is accepted only by the create endpoint, never by editing. */

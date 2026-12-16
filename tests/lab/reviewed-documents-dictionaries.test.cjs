@@ -46,3 +46,22 @@ test('pool timeout on read maps to 503, no audit transaction',async()=>{
   const f=fixture(),client={$transaction:async()=>assert.fail('unexpected transaction')};
   await assert.rejects(f.service.readAuditedDictionary({context:{usageActor:actor}},client,async()=>{throw Object.assign(Error('pool'),{code:'P2024'})},'test'),{statusCode:503});
 });
+
+test('one organization can be only a producer or have all three roles',async()=>{
+ for(const other of [false,true]){
+  const f=fixture()
+  await f.service.saveDictionary(f.db,'counterparties',{name:'АО «Карьер»',isActive:true,isSupplier:other,isContractor:other,isManufacturer:true})
+  assert.equal(f.writes[0].isManufacturer,true)
+  assert.equal(f.writes[0].isSupplier,other)
+  assert.equal(f.writes[0].isContractor,other)
+ }
+})
+test('Russian quotes, including nested names, are accepted',()=>{
+ assert.equal(common.normalizeDictionaryText('АО «Щебеночный завод „Турдейский“»'),'АО «Щебеночный завод „Турдейский“»')
+})
+
+test('organization formatting preserves legal form and name',()=>{
+ assert.equal(common.organizationLabel('ооо  А-Мост'), 'ООО «А-Мост»')
+ assert.equal(common.organizationLabel('АО "МТТС"'), 'АО «МТТС»')
+ assert.notEqual(common.organizationLabel('АО МТТС'),common.organizationLabel('ООО АМТТС'))
+})

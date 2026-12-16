@@ -20,7 +20,7 @@ function fieldWhere(key:RegistryTextFilter,s:string):Where {
   const f=contains(s);
   switch(key){
     case 'basis':return {OR:[{guaranteeLetterNumber:f},{contractObject:{contract:{number:f}}}]};
-    case 'object':return {object:{name:f}};
+    case 'object':return {OR:[{object:{name:f}},{additionalObjects:{some:{object:{name:f}}}}]};
     case 'incomingNumber':return {incomingNumber:f};
     case 'reviewers':return {reviewers:{some:{user:{OR:[{fullName:f},{login:f}]}}}};
     case 'supplier':return {supplier:{name:f}};
@@ -46,7 +46,7 @@ function parseChoice(k:RegistryChoiceField,raw:unknown):Choice|undefined {
 }
 function choiceWhere(k:RegistryChoiceField,c:Choice):Where {
   if('id' in c){const id=c.id;switch(k){
-    case 'basis':return {contractId:id};case 'object':return {objectId:id};case 'reviewers':return {reviewers:{some:{userId:id}}};
+    case 'basis':return {contractId:id};case 'object':return {OR:[{objectId:id},{additionalObjects:{some:{objectId:id}}}]};case 'reviewers':return {reviewers:{some:{userId:id}}};
     case 'supplier':return {supplierId:id};case 'contractor':return {contractorId:id};case 'layer':return {constructionLayerId:id};case 'code':return {documentTypeId:id};
     default:return bad('Некорректное значение из списка.');
   }}
@@ -86,5 +86,9 @@ export function registryQuery(q:Record<string,unknown>,fullView:boolean){
   const where:Where={archivedAt:null,...(terms.length?{AND:terms}:{})};
   return {page,pageSize,where,orderBy,filtered:terms.length>0||sort!=='id'||dir!=='desc'};
 }
-export function registrySelect(fullView:boolean,adminView=false){return {...(fullView&&adminView?{createdAt:true,createdBy:{select:{fullName:true,login:true}}} as const:{}),id:true,sequenceNumber:true,incomingDate:true,incomingNumber:true,status:true,guaranteeLetterNumber:true,object:{select:{name:true}},contractObject:{select:{contract:{select:{number:true}}}},documentType:{select:{code:true}},contractor:{select:{name:true}},supplier:{select:{name:true}},constructionLayer:{select:{name:true}},constructionLayerText:true,mixtureDescription:true,compositionNumber:true,note:true,_count:fullView?{select:{attachments:true}}:false,materials:fullView?{orderBy:{position:'asc'},select:{position:true,material:{select:{name:true}},manufacturer:{select:{name:true}}}}:false,reviewers:{select:{user:{select:{fullName:true,login:true}}}}} as const;}
-export function registryRow<T extends {incomingDate:Date}>(r:T){return {...r,incomingDate:r.incomingDate.toISOString().slice(0,10)};}
+export function registrySelect(fullView:boolean,adminView=false){return {...(fullView&&adminView?{createdAt:true,createdBy:{select:{fullName:true,login:true}}} as const:{}),id:true,sequenceNumber:true,incomingDate:true,incomingNumber:true,status:true,guaranteeLetterNumber:true,object:{select:{name:true}},additionalObjects:{select:{object:{select:{name:true}}}},contractObject:{select:{contract:{select:{number:true}}}},documentType:{select:{code:true}},contractor:{select:{name:true}},supplier:{select:{name:true}},constructionLayer:{select:{name:true}},constructionLayerText:true,mixtureDescription:true,compositionNumber:true,note:true,_count:fullView?{select:{attachments:true}}:false,materials:fullView?{orderBy:{position:'asc' as const},select:{position:true,material:{select:{name:true}},manufacturer:{select:{name:true}}}}:false,reviewers:{select:{user:{select:{fullName:true,login:true}}}}} as const;}
+export function registryRow<T extends {incomingDate:Date;object:{name:string};additionalObjects?:{object:{name:string}}[]}>(r:T){
+  const {additionalObjects,...rest}=r;
+  const object=additionalObjects?.length?{...r.object,name:[r.object.name,...additionalObjects.map(x=>x.object.name)].join('\n')}:r.object;
+  return {...rest,object,incomingDate:r.incomingDate.toISOString().slice(0,10)};
+}

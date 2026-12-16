@@ -7,6 +7,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = (ROOT / 'prisma/schema.prisma').read_text()
 SQL = (ROOT / 'prisma/migrations/20261211150000_lab_reviewed_documents_data_model/migration.sql').read_text()
+ORG = (ROOT/'prisma/migrations/20261216190000_rrd_organizations/migration.sql').read_text()
 CAT = (ROOT / 'shared/lab-reviewed-documents/catalog.ts').read_text()
 TABLES = set('lab_review_contracts lab_review_contract_objects lab_review_counterparties lab_review_construction_layers lab_review_document_types lab_review_type_materials lab_review_supplier_manufacturers lab_review_material_manufacturers lab_review_object_counterparties lab_review_sequences lab_reviewed_documents lab_reviewed_document_reviewers lab_reviewed_document_materials lab_reviewed_document_attachments lab_review_temporary_access'.split())
 
@@ -74,6 +75,19 @@ class TestSchema(unittest.TestCase):
         self.assertIn('"userId" <> "grantedById"',s)
         self.assertIn('("revokedAt" IS NULL) = ("revokedById" IS NULL)',s)
         self.assertNotIn('INSERT INTO "user_permissions"',SQL)
+    def test_organization_migration(self):
+        self.assertIn('isManufacturer Boolean',model('LabReviewCounterparty'))
+        self.assertIn('manufacturer LabReviewCounterparty?',model('LabReviewedDocumentMaterial'))
+        self.assertIn('FOREIGN KEY ("manufacturerId") REFERENCES lab_review_counterparties(id)',ORG)
+        self.assertIn('UPDATE lab_reviewed_document_materials l',ORG)
+        self.assertIn('CREATE UNIQUE INDEX "rrd_source_key"',ORG)
+        self.assertIn('WHERE "archivedAt" IS NULL',ORG)
+        self.assertIn('rrd_object_preferences',ORG)
+        self.assertIn('CREATE TABLE rrd_secondary_manufacturers',ORG)
+        self.assertIn('CREATE TABLE rrd_additional_objects',ORG)
+        self.assertIn('PRIMARY KEY ("documentId","objectId")',ORG)
+        self.assertIn('isLegacyCopy Boolean @default(false)',model('LabReviewCounterparty'))
+        self.assertNotRegex(ORG,r'(?i)(DELETE FROM|UPDATE|DROP TABLE) manufacturers\b')
     def test_model_sql_alignment(self):
         mappings = {}
         for name,body in re.findall(r'^model (\w+) \{\n(.*?)^\}', SCHEMA,re.M|re.S):
@@ -84,9 +98,11 @@ class TestSchema(unittest.TestCase):
             ddl=table(t)
             schema_fields=set(re.findall(r'^  (\w+) (?:Int|BigInt|String|Boolean|DateTime|LabReviewStatus|LabReviewAttachmentKind)\??(?:\s|$)',body,re.M))
             sql_fields=set(re.findall(r'^  "(\w+)" ',ddl,re.M))
+            for modification in re.findall(r'ALTER TABLE '+t+r'\s+([^;]+);',ORG):
+                sql_fields.update(re.findall(r'ADD COLUMN "(\w+)"',modification))
             self.assertEqual(schema_fields,sql_fields,t)
             for name in re.findall(r'map: "([^"]+)"',body):
-                self.assertIn('"'+name+'"',SQL)
+                self.assertIn('"'+name+'"',SQL+"\n"+ORG)
                 self.assertLessEqual(len(name.encode()),63)
         fks=re.findall(r'ADD CONSTRAINT "([^"]+)" FOREIGN KEY',SQL)
         self.assertEqual(len(fks),32)

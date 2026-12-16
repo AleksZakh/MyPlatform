@@ -20,7 +20,7 @@ export async function registryFilterOptions(db:PrismaClient,field:RegistryChoice
         const list=await db.labReviewContract.findMany({where:{AND:[full?{OR:[{isActive:true},used]}:used,{OR:[{number:match},{title:match}]}]},select:{id:true,number:true,title:true},orderBy:[{number:'asc'},{id:'asc'}],...paging});rows=refs(list.map(x=>({id:x.id,name:x.title?`${x.number} — ${x.title}`:x.number})));
       }break;
     }
-    case 'object':{const used={reviewedDocuments:{some:document}};rows=refs(await db.testObject.findMany({where:{name:match,...(full?{OR:[{deletedAt:null},used]}:used)},select,orderBy:nameOrder,...paging}));break;}
+    case 'object':{const used={OR:[{reviewedDocuments:{some:document}},{additionalReviews:{some:{document}}}]};rows=refs(await db.testObject.findMany({where:{name:match,...(full?{OR:[{deletedAt:null},used]}:used)},select,orderBy:nameOrder,...paging}));break;}
     case 'supplier':case 'contractor':{
       const supplier=field==='supplier';const used=supplier?{suppliedDocuments:{some:document}}:{contractedDocuments:{some:document}};
       const active=supplier?{isActive:true,isSupplier:true}:{isActive:true,isContractor:true};
@@ -40,7 +40,7 @@ export async function registryFilterOptions(db:PrismaClient,field:RegistryChoice
       // Handler enforces CREATE; defensive check before touching the restricted dictionary.
       if(!full)throw new Error('Restricted filter');
       const where={name:match,OR:[{deletedAt:null},{reviewedDocumentLines:{some:{document}}}]};
-      rows=refs(field==='materials'?await db.material.findMany({where,select,orderBy:nameOrder,...paging}):await db.manufacturer.findMany({where,select,orderBy:nameOrder,...paging}));break;
+      rows=refs(field==='materials'?await db.material.findMany({where,select,orderBy:nameOrder,...paging}):await db.labReviewCounterparty.findMany({where:{name:match,OR:[{isActive:true,isManufacturer:true},{reviewedDocumentLines:{some:{document}}}]},select,orderBy:nameOrder,...paging}));break;
     }
     case 'incomingNumber':{const list=await db.labReviewedDocument.groupBy({by:['incomingNumber'],where:{...document,incomingNumber:{...match,not:''}},orderBy:{incomingNumber:'asc'},...paging});rows=literals(list.map(x=>x.incomingNumber));break;}
     case 'mixture':{const plain=search.replace(/F([₁₂])(?=\s+\d)/gi,(_,i)=>i==='₁'?'F1':'F2');const list=await db.labReviewedDocument.groupBy({by:['mixtureDescription'],where:{...document,AND:[{mixtureDescription:{not:''}},{NOT:{mixtureDescription:null}},{OR:[{mixtureDescription:match},{mixtureDescription:{contains:plain,mode:'insensitive'}}]}]},orderBy:{mixtureDescription:'asc'},...paging});rows=literals(list.map(x=>x.mixtureDescription));break;}

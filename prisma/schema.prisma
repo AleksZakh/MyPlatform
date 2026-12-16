@@ -127,10 +127,10 @@ model Inspector {
 // 3. Производитель
 model Manufacturer {
   // Обратные связи РРД; существующие столбцы не меняются.
+  secondaryRrdSource RrdSecondaryManufacturer?
   reviewedDocumentCounterparty LabReviewCounterparty?
   reviewedDocumentSuppliers LabReviewSupplierManufacturer[]
   reviewedDocumentMaterials LabReviewMaterialManufacturer[]
-  reviewedDocumentLines LabReviewedDocumentMaterial[]
   ointoCatalogItems OintoCatalogItem[]
   id   Int     @id @default(autoincrement())
   name String  @unique @db.Text
@@ -226,6 +226,8 @@ model ReceiptMaterial {
 
 // 6. Объект испытаний
 model TestObject {
+  additionalReviews RrdAdditionalObject[]
+  reviewPreferences RrdObjectPreference[]
   // Обратные связи РРД; существующие столбцы не меняются.
   reviewedDocumentContracts LabReviewContractObject[]
   reviewedDocumentCounterparties LabReviewObjectCounterparty[]
@@ -2921,6 +2923,12 @@ model LabReviewContractObject {
 }
 
 model LabReviewCounterparty {
+  isManufacturer Boolean @default(false)
+  isLegacyCopy Boolean @default(false)
+  secondarySources RrdSecondaryManufacturer[]
+  aliases RrdOrganizationAlias[]
+  preferences RrdObjectPreference[]
+  reviewedDocumentLines LabReviewedDocumentMaterial[]
   id Int @id @default(autoincrement())
   name String @db.Text
   isActive Boolean @default(true)
@@ -3012,6 +3020,8 @@ model LabReviewSequence {
 }
 
 model LabReviewedDocument {
+  additionalObjects RrdAdditionalObject[]
+  sourceKey String? @unique(map: "rrd_source_key") @db.Text
   id Int @id @default(autoincrement())
   objectId Int
   contractId Int?
@@ -3085,10 +3095,12 @@ model LabReviewedDocumentMaterial {
   position Int
   document LabReviewedDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_materials_documentId_fkey")
   material Material? @relation(fields: [materialId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_materials_materialId_fkey")
-  manufacturer Manufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_materials_manufacturerId_fkey")
+  manufacturer LabReviewCounterparty? @relation(fields: [manufacturerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "lab_reviewed_document_materials_manufacturerId_fkey")
   @@unique([documentId, position], map: "lab_reviewed_document_materials_documentId_position_key")
   @@index([materialId], map: "lab_reviewed_document_materials_materialId_idx")
   @@index([manufacturerId], map: "lab_reviewed_document_materials_manufacturerId_idx")
+  @@index([materialId,manufacturerId,documentId],map:"rrd_by_material")
+  @@index([documentId,manufacturerId,materialId],map:"rrd_by_line")
   @@map("lab_reviewed_document_materials")
 }
 
@@ -3132,4 +3144,45 @@ model LabReviewTemporaryAccess {
   @@index([grantedById], map: "lab_review_temporary_access_grantedById_idx")
   @@index([revokedById], map: "lab_review_temporary_access_revokedById_idx")
   @@map("lab_review_temporary_access")
+}
+
+model RrdOrganizationAlias {
+  alias String @id @db.Text
+  organizationId Int
+  organization LabReviewCounterparty @relation(fields:[organizationId],references:[id], onDelete:Restrict,onUpdate:Restrict)
+  @@index([organizationId],map:"rrd_alias_org")
+  @@map("rrd_org_aliases")
+}
+
+model RrdObjectPreference {
+  objectId Int
+  organizationId Int
+  role String @db.Text
+  hidden Boolean @default(false)
+  object TestObject @relation(fields:[objectId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  organization LabReviewCounterparty @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@id([objectId,role,organizationId])
+  @@index([organizationId],map:"rrd_pref_org")
+  @@map("rrd_object_preferences")
+}
+
+model RrdAdditionalObject {
+  documentId Int
+  objectId   Int
+  document   LabReviewedDocument @relation(fields: [documentId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  object     TestObject @relation(fields: [objectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([documentId, objectId])
+  @@index([objectId, documentId], map: "rrd_extra_object")
+  @@map("rrd_additional_objects")
+}
+
+// Historical identities from the shared laboratory catalogue. Its source rows are never rewritten.
+model RrdSecondaryManufacturer {
+  manufacturerId Int @id
+  organizationId Int
+  manufacturer Manufacturer @relation(fields:[manufacturerId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  organization LabReviewCounterparty @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict)
+  @@index([organizationId],map:"rrd_secondary_org")
+  @@map("rrd_secondary_manufacturers")
 }

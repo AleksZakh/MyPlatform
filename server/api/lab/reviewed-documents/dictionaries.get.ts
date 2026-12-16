@@ -23,7 +23,7 @@ export default defineEventHandler(async event=>{
       const where={OR:[{number:contains},{title:contains}]};
       rows=await db.labReviewContract.findMany({where,skip,take,orderBy:[{number:'asc'},{id:'asc'}]}); total=await db.labReviewContract.count({where});
     } else if(kind==='counterparties') {
-      const where={name:contains};
+      const where={OR:[{name:contains},{aliases:{some:{alias:contains}}}]};
       rows=await db.labReviewCounterparty.findMany({where,skip,take,orderBy:[{name:'asc'},{id:'asc'}]}); total=await db.labReviewCounterparty.count({where});
     } else if(kind==='layers') {
       const where={name:contains};

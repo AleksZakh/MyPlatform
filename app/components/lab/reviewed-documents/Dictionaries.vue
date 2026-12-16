@@ -1,20 +1,20 @@
 <script setup lang="ts">
-import RrdRelations from './Relations.vue';
+import ObjectCard from './ObjectCard.vue';
 import HandbookSlidePanel from '../HandbookSlidePanel.vue';
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
-import { normalizeDictionaryText, type DictionaryKind, type DictionaryRow } from '~~/shared/lab-reviewed-documents/dictionaries';
+import { organizationLabel, normalizeDictionaryText, type DictionaryKind, type DictionaryRow } from '~~/shared/lab-reviewed-documents/dictionaries';
 import { REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
-const labels:Record<DictionaryKind,string>={contracts:'Договоры',counterparties:'Контрагенты',layers:'Слои / конструктивы',types:'Коды документов'};
+const labels:Record<DictionaryKind,string>={contracts:'Договоры',counterparties:'Организации РРД',layers:'Слои / конструктивы',types:'Коды документов'};
 const props=defineProps<{section:DictionaryKind|'relations'}>();
 const relationsMode=computed(()=>props.section==='relations');
-const title=computed(()=>relationsMode.value?'Связи справочников':labels[kind.value]);
+const title=computed(()=>relationsMode.value?'Карточки объектов РРД':labels[kind.value]);
 const permissionsReady=ref(false);
 let alive=true;
 const suggestions=ref<{id:number;label:string;isActive:boolean}[]>([]),similarChecked=ref(''),similarLimited=ref(false);
 const endpoint='/api/lab/reviewed-documents/dictionaries';
 const kind=computed<DictionaryKind>(()=>props.section==='relations'?'contracts':props.section),rows=ref<DictionaryRow[]>([]), total=ref(0), page=ref(1),pageSize=ref(25),search=ref('');
 const loading=ref(false), saving=ref(false), error=ref(''), notice=ref(''), canCreate=ref(false),canUpdate=ref(false);
-const blank=()=>({id:undefined as number|undefined,name:'',number:'',title:'',code:'',isActive:true,isSupplier:false,isContractor:false,manufacturerId:null as number|null});
+const blank=()=>({id:undefined as number|undefined,name:'',number:'',title:'',code:'',isActive:true,isSupplier:false,isContractor:false,isManufacturer:false,manufacturerId:null as number|null});
 const form=ref(blank()), editing=ref(false), linkContract=ref<DictionaryRow|null>(null), linked=ref<{objectId:number;object:{id:number;name:string;deletedAt:string|null}}[]>([]),linkPage=ref(1),linkTotal=ref(0);
 const formSignature=computed(()=>JSON.stringify({kind:kind.value,...form.value}));
 const similarityReady=computed(()=>similarChecked.value===formSignature.value);
@@ -27,7 +27,7 @@ const msg=(e:unknown)=>{const x=e as {data?:{message?:string;data?:{message?:str
 async function load(){const g=++generation;loading.value=true;error.value='';try{const r=await $fetch<{rows:DictionaryRow[];total:number}>(endpoint,{query:{kind:kind.value,search:search.value,page:page.value,pageSize:pageSize.value},retry:0});if(g!==generation)return;total.value=r.total;if(page.value>totalPages.value){page.value=totalPages.value;return;}rows.value=r.rows;}catch(e){if(g===generation){rows.value=[];error.value=msg(e);}}finally{if(g===generation)loading.value=false;}}
 function reset(){suggestions.value=[];similarChecked.value='';similarLimited.value=false;chosenManufacturerName.value='';clearTimeout(lookupTimer);editing.value=false;form.value=blank();choice.value=null;lookupSearch.value='';options.value=[];lookupTotal.value=0;lookupGeneration++;}
 function open(row?:DictionaryRow){linkGeneration++;linkContract.value=null;reset();editing.value=true;if(row)form.value={...blank(),...row,title:row.title??'',manufacturerId:row.manufacturerId??null};}
-const preview=computed(()=>{try{const values=kind.value==='contracts'?['number','title'] as const:kind.value==='types'?['name','code'] as const:['name'] as const;const normalized={...form.value};for(const key of values)normalized[key]=normalizeDictionaryText(normalized[key]);return {normalized,changed:values.some(k=>normalized[k]!==form.value[k]),error:''};}catch(e){return {normalized:null,changed:false,error:msg(e)};}});
+const preview=computed(()=>{try{const values=kind.value==='contracts'?['number','title'] as const:kind.value==='types'?['name','code'] as const:['name'] as const;const normalized={...form.value};for(const key of values)normalized[key]=kind.value==='counterparties'?organizationLabel(normalized[key]):normalizeDictionaryText(normalized[key]);return {normalized,changed:values.some(k=>normalized[k]!==form.value[k]),error:''};}catch(e){return {normalized:null,changed:false,error:msg(e)};}});
 async function save(){
   if(saving.value||!preview.value.normalized||preview.value.changed)return;
   saving.value=true;error.value='';notice.value='';
@@ -63,7 +63,7 @@ onBeforeUnmount(()=>{alive=false;generation++;lookupGeneration++;linkGeneration+
     <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>
     <p v-if="notice" role="status" class="text-success text-sm">{{ notice }}</p>
     <template v-if="relationsMode">
-      <RrdRelations v-if="permissionsReady" :can-update="canUpdate" />
+      <ObjectCard v-if="permissionsReady" />
       <p v-else role="status" class="text-sm">Проверка прав доступа…</p>
     </template>
     <template v-else>
@@ -79,14 +79,14 @@ onBeforeUnmount(()=>{alive=false;generation++;lookupGeneration++;linkGeneration+
             </div>
             <div class="dict-flags">
               <label><input v-model="form.isActive" type="checkbox" /> Активен</label>
-              <template v-if="kind==='counterparties'"><label><input v-model="form.isSupplier" type="checkbox" /> Поставщик смеси</label><label><input v-model="form.isContractor" type="checkbox" /> Подрядчик</label></template>
+              <template v-if="kind==='counterparties'"><label><input v-model="form.isSupplier" type="checkbox" /> Поставщик смеси</label><label><input v-model="form.isContractor" type="checkbox" /> Подрядчик</label><label><input v-model="form.isManufacturer" :disabled="!!form.manufacturerId" type="checkbox" /> Производитель материала</label></template>
             </div>
             <template v-if="kind==='counterparties'">
-              <p class="dict-current-link">Связанный производитель: <strong>{{ chosenManufacturerName || (form.manufacturerId ? 'ID '+form.manufacturerId : 'не указан') }}</strong></p>
+              <p class="dict-current-link">Соответствие во входном контроле (необязательно) — <strong>{{ chosenManufacturerName || (form.manufacturerId ? 'ID '+form.manufacturerId : 'не указан') }}</strong></p>
               <div class="dict-lookup">
                 <label>Поиск производителя<input v-model="lookupSearch" placeholder="Поиск в общем справочнике" /></label>
                 <label>Результаты<select v-model="choice"><option :value="null">Выберите производителя</option><option v-for="o in options" :key="o.id" :value="o.id">{{ o.name }}</option></select></label>
-                <div class="dict-actions"><UButton type="button" size="sm" :disabled="choice===null" @click="form.manufacturerId=choice;chosenManufacturerName=options.find(o=>o.id===choice)?.name||''">Связать</UButton><UButton type="button" size="sm" color="neutral" variant="outline" :disabled="form.manufacturerId===null" @click="form.manufacturerId=null;chosenManufacturerName=''">Снять связь</UButton></div>
+                <div class="dict-actions"><UButton type="button" size="sm" :disabled="choice===null" @click="form.isManufacturer=true;form.manufacturerId=choice;chosenManufacturerName=options.find(o=>o.id===choice)?.name||''">Связать</UButton><UButton type="button" size="sm" color="neutral" variant="outline" :disabled="form.manufacturerId===null" @click="form.manufacturerId=null;chosenManufacturerName=''">Снять связь</UButton></div>
               </div>
               <p v-if="lookupTotal>50" class="text-sm text-muted">Уточните поиск</p>
             </template>
@@ -115,7 +115,7 @@ onBeforeUnmount(()=>{alive=false;generation++;lookupGeneration++;linkGeneration+
         <p v-if="loading" class="p-3">Загрузка…</p>
         <table v-else class="w-full text-sm">
           <thead><tr><th v-if="kind==='types'">Код</th><th>{{ kind==='contracts'?'Договор':'Название' }}</th><th v-if="kind==='counterparties'">Роли</th><th>Состояние</th><th>Действия</th></tr></thead>
-          <tbody><tr v-for="row in rows" :key="row.id"><td v-if="kind==='types'">{{ row.code }}</td><td class="dict-name">{{ row.number||row.name }}<span v-if="row.title"> — {{ row.title }}</span></td><td v-if="kind==='counterparties'">{{ [row.isSupplier?'Поставщик':null,row.isContractor?'Подрядчик':null].filter(Boolean).join(', ') }}</td><td>{{ row.isActive?'Активен':'Неактивен' }}</td><td><div class="flex flex-wrap gap-1"><UButton v-if="canUpdate" size="xs" color="neutral" variant="ghost" icon="lucide:pencil" :disabled="saving" @click="open(row)">Изменить</UButton><UButton v-if="kind==='contracts'" size="xs" color="neutral" variant="ghost" :disabled="saving" @click="openLinks(row)">Объекты</UButton></div></td></tr></tbody>
+          <tbody><tr v-for="row in rows" :key="row.id"><td v-if="kind==='types'">{{ row.code }}</td><td class="dict-name">{{ row.number||row.name }}<span v-if="row.title"> — {{ row.title }}</span></td><td v-if="kind==='counterparties'">{{ [row.isSupplier?'Поставщик':null,row.isContractor?'Подрядчик':null,row.isManufacturer?'Производитель':null].filter(Boolean).join(', ') }}</td><td>{{ row.isActive?'Активен':'Неактивен' }}</td><td><div class="flex flex-wrap gap-1"><UButton v-if="canUpdate" size="xs" color="neutral" variant="ghost" icon="lucide:pencil" :disabled="saving" @click="open(row)">Изменить</UButton><UButton v-if="kind==='contracts'" size="xs" color="neutral" variant="ghost" :disabled="saving" @click="openLinks(row)">Объекты</UButton></div></td></tr></tbody>
         </table>
         <p v-if="!loading&&!rows.length" class="p-3 text-muted">Записей не найдено.</p>
       </div>

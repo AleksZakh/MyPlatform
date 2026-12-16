@@ -4,7 +4,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { writeAuditEvent, computeAuditDelta, buildCreateAuditDelta } from '~~/server/utils/auditLog';
 import { isStatisticsOwner } from '~~/server/services/usage-owner';
 import { REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
-import { normalizeDictionaryText, type DictionaryKind } from '~~/shared/lab-reviewed-documents/dictionaries';
+import { organizationLabel, normalizeDictionaryText, type DictionaryKind } from '~~/shared/lab-reviewed-documents/dictionaries';
 
 export function invalid(message: string, statusCode=400): never { throw createError({statusCode, message, data:{message}}); }
 export function idOf(v: unknown): number {
@@ -65,16 +65,24 @@ export async function saveDictionary(db:Prisma.TransactionClient, kind:Dictionar
   }
   const name=textOf(body.name);
   if(kind==='counterparties') {
+    if(organizationLabel(name)!==name)return invalid('Подтвердите оформление наименования организации.');
     const isSupplier=bool(body.isSupplier),isContractor=bool(body.isContractor);
-    if(!isSupplier&&!isContractor)return invalid('Выберите хотя бы одну роль организации.');
+    const isManufacturer=body.isManufacturer===undefined?body.manufacturerId!=null:bool(body.isManufacturer);
+    if(!isSupplier&&!isContractor&&!isManufacturer)return invalid('Выберите хотя бы одну роль организации.');
     const manufacturerId=body.manufacturerId==null?null:idOf(body.manufacturerId);
     if(manufacturerId&&!await db.manufacturer.findFirst({where:{id:manufacturerId,deletedAt:null}}))return invalid('Производитель недоступен.');
     const before=id?await db.labReviewCounterparty.findUnique({where:{id}}):null;
     if(id&&!before)return invalid('Контрагент не найден.',404);
     if(before?.isSupplier&&!isSupplier && (await db.labReviewedDocument.count({where:{supplierId:id!}})||await db.labReviewSupplierManufacturer.count({where:{supplierId:id!}})))return invalid('Роль поставщика уже используется.',409);
     if(before?.isContractor&&!isContractor&&await db.labReviewedDocument.count({where:{contractorId:id!}}))return invalid('Роль подрядчика уже используется.',409);
-    const data={name,isActive,isSupplier,isContractor,manufacturerId};
-    if(await db.labReviewCounterparty.findFirst({where:{name:{equals:name,mode:'insensitive'},...(id?{id:{not:id}}:{})}}))return invalid('Такой контрагент уже существует.',409);
+    if(manufacturerId&&!isManufacturer)return invalid('Для связи с производителем нужна роль производителя.');
+    if(before?.isManufacturer&&!isManufacturer&&await db.labReviewedDocumentMaterial.findFirst({where:{manufacturerId:id!},select:{id:true}}))return invalid('Роль производителя уже используется.',409);
+    const removed=[before?.isManufacturer&&!isManufacturer?'manufacturers':'',before?.isSupplier&&!isSupplier?'suppliers':'',before?.isContractor&&!isContractor?'contractors':''].filter(Boolean);
+    if(removed.length&&await db.rrdObjectPreference.findFirst({where:{organizationId:id!,role:{in:removed}},select:{objectId:true}}))return invalid('Сначала снимите соответствующую роль в карточке объекта.',409);
+    if(manufacturerId&&await db.rrdSecondaryManufacturer.findUnique({where:{manufacturerId}}))return invalid('Этот производитель уже сопоставлен при переносе РРД.',409);
+    if(id&&!isManufacturer&&before?.isManufacturer&&await db.rrdSecondaryManufacturer.count({where:{organizationId:id}}))return invalid('Есть соответствия с производителями входного контроля.',409);
+    const data={name,isActive,isSupplier,isContractor,isManufacturer,manufacturerId,isLegacyCopy:false};
+    if(await db.labReviewCounterparty.findFirst({where:{OR:[{name:{equals:name,mode:'insensitive'}},{aliases:{some:{alias:{equals:name,mode:'insensitive'}}}}],...(id?{id:{not:id}}:{})}}))return invalid('Такой контрагент уже существует.',409);
     const after=id?await db.labReviewCounterparty.update({where:{id},data}):await db.labReviewCounterparty.create({data});
     return {before,after,entity:'LabReviewCounterparty'};
   }

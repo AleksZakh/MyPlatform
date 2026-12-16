@@ -12,13 +12,13 @@ export async function countRrdReferences(db:Prisma.TransactionClient, kind:Share
     ]);
   } else if(kind==='manufacturer') {
     [links,documents]=await Promise.all([
-      Promise.all([db.labReviewSupplierManufacturer.count({where:{manufacturerId:id}}),db.labReviewMaterialManufacturer.count({where:{manufacturerId:id}}),db.labReviewCounterparty.count({where:{manufacturerId:id}})]),
-      db.labReviewedDocumentMaterial.count({where:{manufacturerId:id,document:{is:{archivedAt:null}}}}),
+      Promise.all([db.labReviewSupplierManufacturer.count({where:{manufacturerId:id}}),db.labReviewMaterialManufacturer.count({where:{manufacturerId:id}}),db.labReviewCounterparty.count({where:{manufacturerId:id}}),db.rrdSecondaryManufacturer.count({where:{manufacturerId:id}})]),
+      db.labReviewedDocumentMaterial.count({where:{manufacturer:{OR:[{manufacturerId:id},{secondarySources:{some:{manufacturerId:id}}}]},document:{is:{archivedAt:null}}}}),
     ]);
   } else {
     [links,documents]=await Promise.all([
-      Promise.all([db.labReviewContractObject.count({where:{objectId:id}}),db.labReviewObjectCounterparty.count({where:{objectId:id}})]),
-      db.labReviewedDocument.count({where:{objectId:id,archivedAt:null}}),
+      Promise.all([db.labReviewContractObject.count({where:{objectId:id}}),db.labReviewObjectCounterparty.count({where:{objectId:id}}),db.rrdObjectPreference.count({where:{objectId:id}})]),
+      db.labReviewedDocument.count({where:{OR:[{objectId:id},{additionalObjects:{some:{objectId:id}}}],archivedAt:null}}),
     ]);
   }
   return {links:links.reduce((a,b)=>a+b,0),documents};

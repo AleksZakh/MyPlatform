@@ -31,7 +31,7 @@ export async function readReview<T>(event:H3Event,db:PrismaClient,read:()=>Promi
   catch(e:unknown){const code=(e as {code?:string})?.code;if(['P2028','P2024','P2037'].includes(code||'')){console.warn('[RRD DB]',{phase,target,code,elapsedMs:Date.now()-start});return fail('База данных временно занята. Повторите загрузку.',503);}throw e;}
 }
 /** A configured hint narrows a lookup, never changes the document's validity. No active links => unfiltered. */
-export async function reviewOptions(db:Prisma.TransactionClient,kind:ReviewLookup,search:string,page:number,filters:{objectId?:number;contractId?:number;typeId?:number;supplierId?:number;materialId?:number;all:boolean}){
+export async function reviewOptions(db:Prisma.TransactionClient,kind:ReviewLookup,search:string,page:number,filters:{contractorId?:number;manufacturerId?:number;objectId?:number;contractId?:number;typeId?:number;supplierId?:number;materialId?:number;all:boolean}){
   const {objectId,contractId,typeId,supplierId,materialId,all}=filters;
   const contains={contains:search,mode:'insensitive' as const};
   const paging={skip:(page-1)*25,take:26};const orderBy=[{name:'asc' as const},{id:'asc' as const}];
@@ -42,9 +42,9 @@ export async function reviewOptions(db:Prisma.TransactionClient,kind:ReviewLooku
   }
   if(kind==='suppliers'||kind==='contractors'){
     const role=kind==='suppliers'?{isSupplier:true}:{isContractor:true};
-    const base={isActive:true,...role};const hint=objectId&&!all?{objects:{some:{objectId}}}:null;
+    const base={isActive:true,...role};const hint=objectId&&!all&&!(kind==='suppliers'&&filters.contractorId)?{objects:{some:{objectId}}}:null;
     filtered=!!hint&&!!await db.labReviewCounterparty.findFirst({where:{...base,...hint},select:{id:true}});
-    rows=await db.labReviewCounterparty.findMany({where:{...base,name:contains,...(filtered?hint:{})},select:nameSelect,orderBy,...paging});
+    rows=await db.labReviewCounterparty.findMany({where:{...base,OR:[{name:contains},{aliases:{some:{alias:contains}}}],...(filtered?hint:{}),...(!all&&objectId?{preferences:{none:{objectId,role:kind,hidden:true}}}:{})},select:nameSelect,orderBy,...paging});
   }
   if(kind==='layers')rows=await db.labReviewConstructionLayer.findMany({where:{isActive:true,name:contains},select:nameSelect,orderBy,...paging});
   if(kind==='types')rows=(await db.labReviewDocumentType.findMany({where:{isActive:true,OR:[{name:contains},{code:contains}]},select:{...nameSelect,code:true},orderBy:[{code:'asc'},{id:'asc'}],...paging})).map(x=>({...x,name:`${x.code} — ${x.name}`}));
@@ -54,12 +54,13 @@ export async function reviewOptions(db:Prisma.TransactionClient,kind:ReviewLooku
     rows=await db.material.findMany({where:{deletedAt:null,name:contains,...(filtered?hint:{})},select:nameSelect,orderBy,...paging});
   }
   if(kind==='manufacturers'){
-    const supplierHint=supplierId&&!all?{reviewedDocumentSuppliers:{some:{supplierId}}}:null;
-    const materialHint=materialId&&!all?{reviewedDocumentMaterials:{some:{materialId}}}:null;
-    const useSupplier=!!supplierHint&&!!await db.manufacturer.findFirst({where:{deletedAt:null,...supplierHint},select:{id:true}});
-    const useMaterial=!!materialHint&&!!await db.manufacturer.findFirst({where:{deletedAt:null,...materialHint},select:{id:true}});
-    filtered=useSupplier||useMaterial;
-    rows=await db.manufacturer.findMany({where:{deletedAt:null,name:contains,...(useSupplier?supplierHint:{}),...(useMaterial?materialHint:{})},select:nameSelect,orderBy,...paging});
+    // A missing triple must not be fabricated by crossing independent historical pairs.
+    const manual=!all&&supplierId&&!materialId?{reviewedDocumentSuppliers:{some:{supplierId}}}:
+      !all&&materialId&&!supplierId?{reviewedDocumentMaterials:{some:{materialId}}}:null;
+    const base={isActive:true,isManufacturer:true,...(!all&&objectId?{preferences:{none:{objectId,role:kind,hidden:true}}}:{})};
+    const source=manual?{OR:[{manufacturer:{is:manual}},{secondarySources:{some:{manufacturer:{is:manual}}}}]}:undefined;
+    filtered=!!source&&!!await db.labReviewCounterparty.findFirst({where:{...base,...source},select:{id:true}});
+    rows=await db.labReviewCounterparty.findMany({where:{...base,OR:[{name:contains},{aliases:{some:{alias:contains}}}],...(filtered&&source?{AND:[source]}:{})},select:nameSelect,orderBy,...paging});
   }
   return {rows:rows.slice(0,25),hasNext:rows.length>25,filtered};
 }
@@ -67,7 +68,7 @@ export async function reviewOptions(db:Prisma.TransactionClient,kind:ReviewLooku
 export async function validateReview(db:Prisma.TransactionClient,input:ReviewCreateInput,actorId:number,eligible:readonly number[],previous?:ReviewCreateInput){
   if(!await db.user.findFirst({where:{id:actorId,status:'ACTIVE',deletedAt:null},select:{id:true}}))return fail('Учётная запись автора недоступна.',403);
   if(input.reviewerIds.some(id=>!previous?.reviewerIds.includes(id)&&!eligible.includes(id)))return fail('Проверяющий отсутствует в актуальном списке ОЛК.',409,'reviewerIds');
-  const {reviewerIds,materials,incomingDate,...fields}=input;
+  const {reviewerIds,materials,incomingDate,additionalObjectId,...fields}=input;
   const date=normalizeReviewDate(incomingDate,reviewCurrentYear());if(!date)return fail('Некорректная дата.',400,'incomingDate');
   const {objectId,contractId,supplierId,contractorId,constructionLayerId,documentTypeId}=fields;
   if(objectId!==previous?.objectId&&!await db.testObject.findFirst({where:{id:objectId,deletedAt:null},select:{id:true}}))return fail('Объект недоступен.',409,'objectId');
@@ -76,12 +77,16 @@ export async function validateReview(db:Prisma.TransactionClient,input:ReviewCre
   if(supplierId&&supplierId!==previous?.supplierId&&!await db.labReviewCounterparty.findFirst({where:{id:supplierId,isActive:true,isSupplier:true},select:{id:true}}))return fail('Поставщик недоступен.',409,'supplierId');
   if(constructionLayerId&&constructionLayerId!==previous?.constructionLayerId&&!await db.labReviewConstructionLayer.findFirst({where:{id:constructionLayerId,isActive:true},select:{id:true}}))return fail('Конструктив недоступен.',409,'constructionLayerId');
   const type=await db.labReviewDocumentType.findFirst({where:{id:documentTypeId,...(documentTypeId===previous?.documentTypeId?{}:{isActive:true})},select:{id:true,code:true}});if(!type)return fail('Код документа недоступен.',409,'documentTypeId');
-  if(type.code==='БСТ'&&fields.mixtureDescription&&(fields.mixtureDescription!==previous?.mixtureDescription||documentTypeId!==previous?.documentTypeId)){const normalized=normalizeReviewBst(fields.mixtureDescription);if(!normalized)return fail('Для БСТ укажите В, П, метод F1 или F2, затем через пробел марку и W. Например: В25 П4 F1 300 W8. Слитое обозначение требует уточнения.',400,'mixtureDescription');fields.mixtureDescription=normalized;}
+  if(additionalObjectId){
+    if(type.code!=='ТР'||additionalObjectId===objectId)return fail('Второй объект разрешён для ТР и должен отличаться от основного.',400,'additionalObjectId');
+    if(!await db.testObject.findFirst({where:{id:additionalObjectId,deletedAt:null},select:{id:true}}))return fail('Второй объект недоступен.',409,'additionalObjectId');
+  }
+  if(type.code==='БСТ' &&fields.mixtureDescription&&(fields.mixtureDescription!==previous?.mixtureDescription||documentTypeId!==previous?.documentTypeId)){const normalized=normalizeReviewBst(fields.mixtureDescription);if(!normalized)return fail('Для БСТ укажите В, П, метод F1 или F2, затем через пробел марку и W. Например: В25 П4 F1 300 W8. Слитое обозначение требует уточнения.',400,'mixtureDescription');fields.mixtureDescription=normalized;}
   const newReviewers=reviewerIds.filter(id=>!previous?.reviewerIds.includes(id));
   if(newReviewers.length&&await db.user.count({where:{id:{in:newReviewers},authType:'DOMAIN',status:'ACTIVE',deletedAt:null}})!==newReviewers.length)return fail('Один из проверяющих недоступен.',409,'reviewerIds');
   const materialIds=[...new Set(materials.flatMap(x=>x.materialId&&!previous?.materials.some(m=>m.materialId===x.materialId)?[x.materialId]:[]))],manufacturerIds=[...new Set(materials.flatMap(x=>x.manufacturerId&&!previous?.materials.some(m=>m.manufacturerId===x.manufacturerId)?[x.manufacturerId]:[]))];
   if(materialIds.length&&await db.material.count({where:{id:{in:materialIds},deletedAt:null}})!==materialIds.length)return fail('Один из материалов недоступен.',409,'materials');
-  if(manufacturerIds.length&&await db.manufacturer.count({where:{id:{in:manufacturerIds},deletedAt:null}})!==manufacturerIds.length)return fail('Один из производителей недоступен.',409,'materials');
+  if(manufacturerIds.length&&await db.labReviewCounterparty.count({where:{id:{in:manufacturerIds},isManufacturer:true,isActive:true}})!==manufacturerIds.length)return fail('Один из производителей недоступен.',409,'materials');
   return {fields,date,type,reviewerIds,materials};
 }
 export async function createReview(event:H3Event,db:Prisma.TransactionClient,input:ReviewCreateInput,actorId:number,eligible:readonly number[],previousDocumentId?:number){
@@ -93,7 +98,7 @@ export async function createReview(event:H3Event,db:Prisma.TransactionClient,inp
   const documentTypeId=fields.documentTypeId;
   // Atomic increment; no count()+1, no read of MAX, rollback with the document on audit failure.
   const seq=await db.labReviewSequence.update({where:{documentTypeId},data:{lastNumber:{increment:1}},select:{lastNumber:true}});
-  const row=await db.labReviewedDocument.create({data:{...fields,...(previousDocumentId!==undefined?{previousDocumentId}:{}),incomingDate:new Date(`${date.iso}T00:00:00.000Z`),sequenceNumber:seq.lastNumber,createdById:actorId,updatedById:actorId,reviewers:{create:reviewerIds.map(userId=>({userId}))},materials:{create:materials.map((x,i)=>({...x,position:i+1}))}},select:{id:true,sequenceNumber:true}});
-  await recordReview(event,db,'CREATE',previousDocumentId!==undefined?`Повторное рассмотрение РРД № ${previousDocumentId}: ${row.sequenceNumber} ${type.code}`:`Создан документ РРД: ${row.sequenceNumber} ${type.code}`,previousDocumentId!==undefined?'rrd.record.repeat.create':'rrd.record.create',row.id,{...fields,...(previousDocumentId!==undefined?{previousDocumentId}:{}),incomingDate:date.iso,sequenceNumber:row.sequenceNumber,createdById:actorId,reviewerIds,materials});
+  const row=await db.labReviewedDocument.create({data:{...fields,...(input.additionalObjectId?{additionalObjects:{create:{objectId:input.additionalObjectId}}}:{}),...(previousDocumentId!==undefined?{previousDocumentId}:{}),incomingDate:new Date(`${date.iso}T00:00:00.000Z`),sequenceNumber:seq.lastNumber,createdById:actorId,updatedById:actorId,reviewers:{create:reviewerIds.map(userId=>({userId}))},materials:{create:materials.map((x,i)=>({...x,position:i+1}))}},select:{id:true,sequenceNumber:true}});
+  await recordReview(event,db,'CREATE',previousDocumentId!==undefined?`Повторное рассмотрение РРД № ${previousDocumentId}: ${row.sequenceNumber} ${type.code}`:`Создан документ РРД: ${row.sequenceNumber} ${type.code}`,previousDocumentId!==undefined?'rrd.record.repeat.create':'rrd.record.create',row.id,{...fields,additionalObjectId:input.additionalObjectId??null,...(previousDocumentId!==undefined?{previousDocumentId}:{}),incomingDate:date.iso,sequenceNumber:row.sequenceNumber,createdById:actorId,reviewerIds,materials});
   return {...row,code:type.code};
 }

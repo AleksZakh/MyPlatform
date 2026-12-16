@@ -24,12 +24,13 @@ export async function reviewReport(db:PrismaClient,period:ReportPeriod):Promise<
       UNION ALL SELECT 'month', to_char(f."incomingDate",'YYYY-MM'), to_char(f."incomingDate",'MM.YYYY'), f.id,f.status,false FROM filtered f
       UNION ALL SELECT 'types', t.id::text, t.code || ' — ' || t.name,f.id,f.status,false FROM filtered f JOIN lab_review_document_types t ON t.id=f."documentTypeId"
       UNION ALL SELECT 'objects', o.id::text,o.name,f.id,f.status,false FROM filtered f JOIN test_objects o ON o.id=f."objectId"
+      UNION ALL SELECT 'objects', o.id::text,o.name,f.id,f.status,false FROM filtered f JOIN rrd_additional_objects a ON a."documentId"=f.id JOIN test_objects o ON o.id=a."objectId"
       UNION ALL SELECT 'contracts', COALESCE(c.id::text,'none'),COALESCE(c.number,'Без договора'),f.id,f.status,false FROM filtered f LEFT JOIN lab_review_contracts c ON c.id=f."contractId"
       UNION ALL SELECT 'suppliers', COALESCE(c.id::text,'none'),COALESCE(c.name,'Не указан'),f.id,f.status,false FROM filtered f LEFT JOIN lab_review_counterparties c ON c.id=f."supplierId"
       UNION ALL SELECT 'contractors', c.id::text,c.name,f.id,f.status,false FROM filtered f JOIN lab_review_counterparties c ON c.id=f."contractorId"
       UNION ALL SELECT 'reviewers', u.id::text,COALESCE(u."fullName",u.login,u.id::text),f.id,f.status,false FROM filtered f JOIN lab_reviewed_document_reviewers r ON r."documentId"=f.id JOIN app_users u ON u.id=r."userId"
       UNION ALL SELECT 'materials', m.id::text,m.name,f.id,f.status,true FROM filtered f JOIN lab_reviewed_document_materials l ON l."documentId"=f.id JOIN materials m ON m.id=l."materialId"
-      UNION ALL SELECT 'manufacturers', m.id::text,m.name,f.id,f.status,true FROM filtered f JOIN lab_reviewed_document_materials l ON l."documentId"=f.id JOIN manufacturers m ON m.id=l."manufacturerId"
+      UNION ALL SELECT 'manufacturers', m.id::text,m.name,f.id,f.status,true FROM filtered f JOIN lab_reviewed_document_materials l ON l."documentId"=f.id JOIN lab_review_counterparties m ON m.id=l."manufacturerId"
     )
     SELECT kind,key,name, COUNT(DISTINCT id) AS documents,
       COUNT(DISTINCT id) FILTER (WHERE status='RECOMMENDED') AS recommended,

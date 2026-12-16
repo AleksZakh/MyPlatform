@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ObjectCard from './ObjectCard.vue';
+const showObjects=ref(false);
 import CreateReview from './CreateReview.vue';
 import ReviewDetails from './ReviewDetails.vue';
 import TemporaryAccess from './TemporaryAccess.vue';
@@ -62,6 +64,7 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
       <div class="rrd-heading"><Icon name="streamline-freehand-color:office-stamp-document" size="22" aria-hidden="true"/><h1>{{ REVIEWED_DOCUMENTS_TITLE }}</h1></div>
       <div class="rrd-tools">
         <UButton v-if="fullView" icon="lucide:plus" color="primary" @click="showCreate=true">Создать запись</UButton>
+        <UButton v-if="fullView" icon="lucide:building" color="neutral" variant="outline" @click="showObjects=true">Карточки объектов</UButton>
         <UButton icon="lucide:refresh-cw" color="neutral" variant="outline" :disabled="loading" @click="refresh">Обновить</UButton>
         <UButton icon="lucide:filter" :color="showFilters||activeFilters?'primary':'neutral'" variant="outline" :aria-expanded="showFilters" @click="showFilters=!showFilters">Фильтры{{ activeFilters?` (${activeFilters})`:'' }}</UButton>
         <UButton icon="lucide:settings-2" color="neutral" variant="outline" :disabled="!layoutKey" @click="settings">Столбцы</UButton>
@@ -98,6 +101,9 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
     <div class="rrd-pagination"><span>Всего: {{ total }}</span><span v-if="total&&!loading">Показано {{ (page-1)*pageSize+1 }}–{{ Math.min(page*pageSize,total) }}</span><label>На странице: <select v-model.number="pageSize" :disabled="loading" @change="sizeChanged"><option v-for="n in [10,25,50]" :key="n" :value="n">{{ n }}</option></select></label><UButton size="xs" variant="outline" :disabled="loading||page<=1" @click="go(page-1)">Назад</UButton><span>{{ page }} / {{ pages }}</span><UButton size="xs" variant="outline" :disabled="loading||page>=pages" @click="go(page+1)">Вперёд</UButton></div>
     <ReviewStatistics v-if="showStatistics&&fullView" @close="showStatistics=false"/>
     <TemporaryAccess v-if="showAccess" @close="showAccess=false;accessStatus()"/>
+    <UModal v-if="fullView&&showObjects" v-model:open="showObjects" title="Карточки объектов РРД" :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1150px] h-[88dvh] flex flex-col',body:'min-h-0 flex-1 overflow-auto'}">
+      <template #body><ObjectCard @changed="load"/></template>
+    </UModal>
     <CreateReview v-if="showCreate" @close="showCreate=false" @saved="saved"/>
     <CreateReview v-if="repeatId!==null" :key="`repeat-${repeatId}`" :repeat-id="repeatId" @close="repeatId=null" @saved="saved"/>
     <CreateReview v-if="editId!==null" :key="`edit-${editId}`" :edit-id="editId" @close="editId=null" @saved="updated"/>

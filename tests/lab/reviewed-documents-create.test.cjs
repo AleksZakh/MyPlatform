@@ -19,7 +19,13 @@ test('contract-object mismatch rejected before allocation',async()=>{const f=fix
 test('archived material rejects save before sequence increment',async()=>{const f=fixture();f.db.material.count=async()=>0;await assert.rejects(f.service.createReview(event(),f.db,common.parseReviewCreate(body(),2026),7,[7,8]),{statusCode:409});assert.deepEqual(f.order,[]);});
 test('no relation falls back to full material lookup; explicit show all also unfiltered',async()=>{const f=fixture();f.db.material.findFirst=async()=>null;await f.service.reviewOptions(f.db,'materials','',1,{typeId:3,all:false});assert.equal(f.calls.at(-1).where.reviewedDocumentTypes,undefined);await f.service.reviewOptions(f.db,'materials','',2,{typeId:3,all:true});assert.equal(f.calls.at(-1).skip,25);});
 test('configured material hint narrows lookup; contract object link remains mandatory even show all',async()=>{const f=fixture();await f.service.reviewOptions(f.db,'materials','',1,{typeId:3,all:false});assert.deepEqual(f.calls.at(-1).where.reviewedDocumentTypes,{some:{documentTypeId:3}});await f.service.reviewOptions(f.db,'objects','',1,{contractId:2,all:true});assert.equal(f.calls.at(-1).where.reviewedDocumentContracts.some.contractId,2);});
-test('manufacturer filters intersect only when available',async()=>{const f=fixture();await f.service.reviewOptions(f.db,'manufacturers','',1,{supplierId:3,materialId:4,all:false});assert.deepEqual(f.calls.at(-1).where.reviewedDocumentSuppliers,{some:{supplierId:3}});assert.deepEqual(f.calls.at(-1).where.reviewedDocumentMaterials,{some:{materialId:4}});});
+test('manufacturer fallback only lists active RRD organizations and never crosses independent pairs',async()=>{
+ const f=fixture();await f.service.reviewOptions(f.db,'manufacturers','',1,{supplierId:3,materialId:4,all:false})
+ const w=f.calls.at(-1).where
+ assert.equal(w.isManufacturer,true);assert.equal(w.isActive,true)
+ assert.equal(w.manufacturer,undefined);assert.equal(w.reviewedDocumentSuppliers,undefined)
+});
+
 test('read outside transaction, audit before response',async()=>{const f=fixture(),order=[];const db={$transaction:async(cb,opts)=>{order.push('begin');assert.equal(opts.timeout,15000);await cb(f.db);order.push('commit');}};await f.service.readReview(event(),db,async()=>{order.push('read');return 1},'test','rrd.record.list');assert.deepEqual(order,['read','begin','commit']);});
 test('create endpoint verifies VIEW + CREATE before any database write, explicit header',async()=>{const f=fixture(),permissions=[];const handler=load('server/api/lab/reviewed-documents/records.post.ts',{'h3':h3,'~~/server/utils/prisma':{prisma:{$transaction:()=>assert.fail('write')}},'~~/server/services/access-control.service':{requirePermission:async(e,k,a)=>{permissions.push(a);if(a==='CREATE')throw h3.createError({statusCode:403});return {userId:7}}},'~~/shared/lab-reviewed-documents/catalog':catalog,'~~/shared/lab-reviewed-documents/create':common,'~~/server/services/lab/reviewed-documents/records':f.service}).default;await assert.rejects(handler(event()),{statusCode:403});assert.deepEqual(permissions,['VIEW','CREATE']);await assert.rejects(handler({...event(),headers:{}}),{statusCode:403});});
 test('all new scripts transpile; read projection excludes materials and manufacturers',()=>{for(const p of ['app/components/lab/reviewed-documents/CreateReview.vue','app/components/lab/reviewed-documents/ReviewLookup.vue','app/components/lab/reviewed-documents/ReviewWorkspace.vue'])compile(read(p).match(/<script setup[^>]*>([\s\S]*?)<\/script>/)[1],p+'.ts');for(const p of ['form.get','options.get','records.get','records.post'])compile(read(`server/api/lab/reviewed-documents/${p}.ts`),p+'.ts');const list=read('server/api/lab/reviewed-documents/records.get.ts'),projection=read('server/services/lab/reviewed-documents/registry.ts');assert.doesNotMatch(projection,/materials:\s*true|manufacturerId:\s*true|createdById:\s*true/);assert.match(projection,/materials:fullView\?/);assert.match(list,/CREATE'\s*,\s*\{auditDenial:false\}/);});
@@ -28,3 +34,20 @@ test('BST normalizes order, Latin letters and distinct frost method/grade; compa
 
 test('list never requests material data without CREATE, does for explicit editors',async()=>{for(const allowed of [false,true]){const f=fixture();let selected;const db={labReviewedDocument:{findMany:async ({select})=>{selected=select;return []},count:async()=>0}};const handler=load('server/api/lab/reviewed-documents/records.get.ts',{'h3':h3,'~~/server/utils/prisma':{prisma:db},'~~/server/services/access-control.service':{requirePermission:async(e,k,a,opts)=>{if(a==='CREATE'){assert.equal(opts.auditDenial,false);if(!allowed)throw h3.createError({statusCode:403});}return {userId:7}}},'~~/shared/lab-reviewed-documents/catalog':catalog,'~~/server/services/lab/reviewed-documents/records':{readReview:async(e,db,read)=>read()},'~~/server/services/lab/reviewed-documents/registry':load('server/services/lab/reviewed-documents/registry.ts',{'h3':h3,'~~/shared/lab-reviewed-documents/date':date,'~~/shared/lab-reviewed-documents/registry':load('shared/lab-reviewed-documents/registry.ts')})}).default;const r=await handler({context:{}});assert.equal(r.fullView,allowed);if(allowed)assert.equal(selected.materials.select.manufacturer.select.name,true);else assert.equal(selected.materials,false);assert.equal(selected.createdById,undefined);}});
 test('audit error propagates from write so outer transaction can roll back',async()=>{const f=fixture();f.db.usageEvent.create=async()=>{throw Error('audit unavailable')};await assert.rejects(f.service.createReview(event(),f.db,common.parseReviewCreate(body(),2026),7,[7,8]),/audit unavailable/);assert.deepEqual(f.order,['sequence','create','audit']);});
+
+test('11 components are retained and a second object must be distinct',()=>{
+  const raw={...body(),materials:Array.from({length:11},(_,i)=>({materialId:i+1,manufacturerId:5}))};
+  assert.equal(common.parseReviewCreate(raw,2026).materials.length,11);
+  assert.throws(()=>common.parseReviewCreate({...raw,additionalObjectId:raw.objectId},2026));
+});
+test('TR stores two objects with one number, other codes refuse a second object',async()=>{
+  const f=fixture(),input=common.parseReviewCreate({...body(),additionalObjectId:22},2026);
+  await assert.rejects(f.service.createReview(event(),f.db,input,7,[7,8]),{statusCode:400});
+  assert.equal(f.order.length,0);
+  f.db.labReviewDocumentType.findFirst=async()=>({id:3,code:'ТР'});
+  await f.service.createReview(event(),f.db,input,7,[7,8]);
+  assert.equal(f.writes.length,1);
+  assert.equal(f.writes[0].objectId,1);
+  assert.deepEqual(f.writes[0].additionalObjects,{create:{objectId:22}});
+  assert.equal(f.writes[0].additionalObjectId,undefined);
+});

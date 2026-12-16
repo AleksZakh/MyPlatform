@@ -57,10 +57,10 @@ const items = [
   { label: 'Производители', icon: 'streamline-ultimate:factory-building-1', slot: 'manufacturers', value: 'manufacturers' },
   { label: 'Объекты', icon: 'streamline-freehand-color:worldwide-web-location-pin', slot: 'objects', value: 'objects' },
   { label: 'Договоры', icon: 'lucide:file-text', slot: 'contracts', value: 'contracts' },
-  { label: 'Контрагенты', icon: 'lucide:building-2', slot: 'counterparties', value: 'counterparties' },
+  { label: 'Организации РРД', icon: 'lucide:building-2', slot: 'counterparties', value: 'counterparties' },
   { label: 'Слои / конструктивы', icon: 'lucide:layers', slot: 'layers', value: 'layers' },
   { label: 'Коды документов', icon: 'lucide:tags', slot: 'types', value: 'types' },
-  { label: 'Связи справочников', icon: 'lucide:link', slot: 'relations', value: 'relations' },
+  { label: 'Карточки объектов РРД', icon: 'lucide:building', slot: 'relations', value: 'relations' },
 ];
 </script>
 
