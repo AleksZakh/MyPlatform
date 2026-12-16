@@ -4,7 +4,7 @@ import HandbookSlidePanel from '../HandbookSlidePanel.vue';
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { organizationLabel, normalizeDictionaryText, type DictionaryKind, type DictionaryRow } from '~~/shared/lab-reviewed-documents/dictionaries';
 import { REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
-const labels:Record<DictionaryKind,string>={contracts:'Договоры',counterparties:'Организации РРД',layers:'Слои / конструктивы',types:'Коды документов'};
+const labels:Record<DictionaryKind,string>={contracts:'Договоры',counterparties:'Организации',layers:'Слои / конструктивы',types:'Коды документов'};
 const props=defineProps<{section:DictionaryKind|'relations'}>();
 const relationsMode=computed(()=>props.section==='relations');
 const title=computed(()=>relationsMode.value?'Карточки объектов РРД':labels[kind.value]);

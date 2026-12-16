@@ -5,6 +5,7 @@ import ReviewDetails from './ReviewDetails.vue'
 import CreateReview from './CreateReview.vue'
 import {REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as DICT} from '~~/shared/lab-reviewed-documents/catalog'
 import type {ReviewOption} from '~~/shared/lab-reviewed-documents/create'
+const props=defineProps<{fixedObject?:ReviewOption}>()
 const tabs={documents:'Документы и составы',layers:'Слои и конструктивы',reviewers:'Проверяющие',contracts:'Договоры',contractors:'Подрядчики',suppliers:'Поставщики смеси',manufacturers:'Производители',components:'Материалы и производители'}
 type Tab=keyof typeof tabs
 type Row={id:number;name:string;detail?:string;count:number;pinned:boolean;hidden:boolean}
@@ -22,10 +23,12 @@ const message=(e:any)=>e?.data?.data?.message||e?.data?.message||e?.message||'О
 let generation=0
 onBeforeUnmount(()=>{generation++})
 onMounted(async()=>{
+  if(props.fixedObject)selectObject(props.fixedObject)
   const check=async(resource:string,action:string)=>{
     try{return (await $fetch<{allowed:boolean}>('/api/access/check',{query:{resource,action},retry:0})).allowed}catch{return false}
   }
   canUpdate.value=await check(DICT,'VIEW')&&await check(DICT,'UPDATE')
+  if(props.fixedObject)return
   canViewInfo.value=await check('lab.test-objects','VIEW')
   canEditInfo.value=canViewInfo.value&&await check('lab.test-objects','UPDATE')
 })
@@ -77,9 +80,9 @@ function refresh(){detail.value=undefined;form.value=false;emit('changed');void 
 </script>
 <template>
   <section class="object-card">
-    <ReviewLookup :model-value="object" :disabled="saving" kind="objects" label="Объект строительства" @update:model-value="selectObject"/>
+    <ReviewLookup v-if="!fixedObject" :model-value="object" :disabled="saving" kind="objects" label="Объект строительства" @update:model-value="selectObject"/>
     <template v-if="object">
-      <div class="bar"><strong class="grow">{{ object.name }}</strong>
+      <div class="bar"><strong class="grow">{{ fixedObject ? 'Реестр рассмотренной документации' : object.name }}</strong>
         <UButton v-if="canViewInfo" color="neutral" variant="outline" :disabled="saving" @click="info?info=null:basics()">{{info?'Закрыть сведения':'Основные сведения'}}</UButton>
         <UButton icon="lucide:plus" :disabled="saving" @click="editor()">Добавить запись</UButton>
       </div>
@@ -128,7 +131,7 @@ function refresh(){detail.value=undefined;form.value=false;emit('changed');void 
         <UButton size="xs" :disabled="busy||!more" @click="load(page+1)">Далее</UButton>
       </div>
       <ReviewDetails v-if="detail" :id="detail" @close="detail=undefined" @archived="refresh" @edit="editor($event)" @repeat="editor($event,true)"/>
-      <CreateReview v-if="form" :initial-object="object" :edit-id="edit" :repeat-id="repeat" @close="form=false" @saved="refresh"/>
+      <CreateReview v-if="form" :initial-object="fixedObject || object" :edit-id="edit" :repeat-id="repeat" @close="form=false" @saved="refresh"/>
     </template>
   </section>
 </template>

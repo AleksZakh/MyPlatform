@@ -30,7 +30,7 @@ export async function storeReviewPdf(name:string,data:Buffer){
  catch(e){if(handle){await handle.close().catch(()=>{});await unlink(p).catch(()=>{});}throw createError({statusCode:503,message:'Не удалось сохранить PDF в хранилище РРД.'});}
 }
 export async function loadReviewPdf(meta:{storageKey:string|null;sizeBytes:bigint|null;sha256:string|null}){
- if(!meta.storageKey||!keyPattern.test(meta.storageKey)||!meta.sizeBytes||meta.sizeBytes>BigInt(MAX_REVIEW_PDF_BYTES)||meta.sizeBytes<1n||!meta.sha256||!/^([a-f0-9]{64})$/.test(meta.sha256))throw createError({statusCode:404,message:'PDF недоступен.'});
+ if(!meta.storageKey||!keyPattern.test(meta.storageKey)||!meta.sizeBytes||meta.sizeBytes>BigInt(MAX_REVIEW_PDF_BYTES)||meta.sizeBytes<BigInt(1)||!meta.sha256||!/^([a-f0-9]{64})$/.test(meta.sha256))throw createError({statusCode:404,message:'PDF недоступен.'});
  const root=await checkedRoot();let h;try{h=await open(path.join(root,meta.storageKey),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);const s=await h.stat();if(!s.isFile()||(s.mode&0o077)!==0||BigInt(s.size)!==meta.sizeBytes)throw Error('size');const data=await h.readFile();if(BigInt(data.length)!==meta.sizeBytes||createHash('sha256').update(data).digest('hex')!==meta.sha256)throw Error('hash');return data;}catch{throw createError({statusCode:404,message:'PDF отсутствует или повреждён.'});}finally{await h?.close();}
 }
 export function reviewPdfDisposition(name:string){return `attachment; filename="document.pdf"; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())}`;}

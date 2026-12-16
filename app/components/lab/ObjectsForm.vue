@@ -14,11 +14,11 @@
           </p>
 
           <h1 class="page-title">
-            Объекты отбора проб
+            Объекты
           </h1>
 
           <p class="page-subtitle">
-            Выберите объект, чтобы открыть его карточку и места отбора проб.
+            {{ canReview ? 'В карточке объекта доступны места отбора проб и рассмотренные документы.' : 'Выберите объект, чтобы открыть его карточку и места отбора проб.' }}
           </p>
         </div>
 
@@ -96,6 +96,7 @@
                 Места отбора
               </th>
 
+              <th v-if="canReview">Документы</th>
               <th class="actions-column">
                 Действия
               </th>
@@ -105,7 +106,7 @@
           <tbody>
             <tr v-if="objects.length === 0">
               <td
-                colspan="4"
+                :colspan="canReview ? 5 : 4"
                 class="empty-cell"
               >
                 Объекты не найдены
@@ -174,6 +175,11 @@
                 </button>
               </td>
 
+              <td v-if="canReview">
+                <UButton size="xs" color="neutral" variant="outline" icon="lucide:files"
+                  :aria-label="'Открыть РРД для объекта ' + object.name"
+                  @dblclick.stop @click.stop="openObjectCard(object, 'review')">РРД</UButton>
+              </td>
               <td class="actions-cell">
                 <button
                   type="button"
@@ -294,7 +300,7 @@
 
           <div class="min-w-0">
             <p class="summary-caption">
-              Объект отбора проб
+              Объект
             </p>
 
             <h1 class="summary-title">
@@ -357,12 +363,22 @@
           </span>
 
           <span class="meta-value">
-            {{ totalLocationsCount }}
+            {{ area === 'review' ? selectedObject._count?.locations ?? 0 : totalLocationsCount }}
           </span>
         </div>
       </div>
 
 
+      <nav v-if="canReview" class="flex flex-wrap gap-2 mb-3 shrink-0" aria-label="Разделы карточки объекта">
+        <UButton size="sm" :aria-pressed="area==='locations'" :variant="area==='locations'?'solid':'outline'"
+          icon="lucide:map-pin" @click="showSampling">Места отбора проб</UButton>
+        <UButton size="sm" :aria-pressed="area==='review'" :variant="area==='review'?'solid':'outline'"
+          icon="lucide:files" @click="area='review'">РРД</UButton>
+      </nav>
+      <div v-if="canReview && area==='review' && selectedObject" class="min-h-0 flex-1 overflow-auto pr-1">
+        <ObjectCard :key="selectedObject.id" :fixed-object="{id:selectedObject.id, name:selectedObject.name}" />
+      </div>
+      <template v-else>
       <div class="section-header">
         <div>
           <h2 class="section-title">
@@ -575,6 +591,7 @@
           />
         </div>
       </footer>
+      </template>
     </section>
 
 
@@ -820,6 +837,9 @@
 </template>
 
 <script setup lang="ts">
+import ObjectCard from './reviewed-documents/ObjectCard.vue'
+const props = defineProps<{canReview?:boolean}>()
+
 // space-delete-reason-v1
 import { useDeletePermission } from '~/composables/useDeletePermission';
 import { requestDeletionReason } from '~/composables/useDeletionReason';
@@ -835,6 +855,7 @@ import {
 } from 'vue'
 
 
+const area = ref<'locations'|'review'>('locations')
 type SortOrder =
   | 'asc'
   | 'desc'
@@ -1105,7 +1126,9 @@ function nextObjectPage() {
 
 async function openObjectCard(
   object: ObjectRow,
+  start: 'locations'|'review' = 'locations',
 ) {
+  area.value = props.canReview ? start : 'locations'
   selectedObject.value =
     object
 
@@ -1118,9 +1141,13 @@ async function openObjectCard(
   locationSearch.value =
     ''
 
-  await loadLocations(
-    object.id,
-  )
+  if (area.value === 'locations') await loadLocations(object.id)
+}
+
+function showSampling() {
+  if (area.value === 'locations') return
+  area.value = 'locations'
+  if (selectedObject.value) void loadLocations(selectedObject.value.id)
 }
 
 

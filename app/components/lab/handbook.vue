@@ -21,17 +21,14 @@
     <template #materials>
       <ResourceGate v-if="activeTab === 'materials'" resource="lab.materials"><LabMaterialsForm /></ResourceGate>
     </template>
-    <template #manufacturers>
-      <ResourceGate v-if="activeTab === 'manufacturers'" resource="lab.manufacturers"><LabManufacturersForm /></ResourceGate>
+    <template #organizations>
+      <SharedHandbookSection v-if="activeTab === 'organizations'" section="organizations" />
     </template>
     <template #objects>
-      <ResourceGate v-if="activeTab === 'objects'" resource="lab.test-objects"><LabObjectsForm /></ResourceGate>
+      <SharedHandbookSection v-if="activeTab === 'objects'" section="objects" />
     </template>
     <template #contracts>
       <ResourceGate v-if="activeTab === 'contracts'" :resource="RESOURCE"><RrdDictionaries section="contracts" /></ResourceGate>
-    </template>
-    <template #counterparties>
-      <ResourceGate v-if="activeTab === 'counterparties'" :resource="RESOURCE"><RrdDictionaries section="counterparties" /></ResourceGate>
     </template>
     <template #layers>
       <ResourceGate v-if="activeTab === 'layers'" :resource="RESOURCE"><RrdDictionaries section="layers" /></ResourceGate>
@@ -39,14 +36,12 @@
     <template #types>
       <ResourceGate v-if="activeTab === 'types'" :resource="RESOURCE"><RrdDictionaries section="types" /></ResourceGate>
     </template>
-    <template #relations>
-      <ResourceGate v-if="activeTab === 'relations'" :resource="RESOURCE"><RrdDictionaries section="relations" /></ResourceGate>
-    </template>
   </UTabs>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import SharedHandbookSection from './reviewed-documents/SharedHandbookSection.vue';
 import RrdDictionaries from '~/components/lab/reviewed-documents/Dictionaries.vue';
 import ResourceGate from '~/components/access/ResourceGate.vue';
 import { REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
@@ -54,13 +49,11 @@ const activeTab = ref('plp');
 const items = [
   { label: 'ПЛП', icon: 'lucide:truck', slot: 'plp', value: 'plp' },
   { label: 'Материалы', icon: 'streamline-freehand-color:module-building-blocks', slot: 'materials', value: 'materials' },
-  { label: 'Производители', icon: 'streamline-ultimate:factory-building-1', slot: 'manufacturers', value: 'manufacturers' },
+  { label: 'Организации', icon: 'streamline-ultimate:factory-building-1', slot: 'organizations', value: 'organizations' },
   { label: 'Объекты', icon: 'streamline-freehand-color:worldwide-web-location-pin', slot: 'objects', value: 'objects' },
   { label: 'Договоры', icon: 'lucide:file-text', slot: 'contracts', value: 'contracts' },
-  { label: 'Организации РРД', icon: 'lucide:building-2', slot: 'counterparties', value: 'counterparties' },
   { label: 'Слои / конструктивы', icon: 'lucide:layers', slot: 'layers', value: 'layers' },
   { label: 'Коды документов', icon: 'lucide:tags', slot: 'types', value: 'types' },
-  { label: 'Карточки объектов РРД', icon: 'lucide:building', slot: 'relations', value: 'relations' },
 ];
 </script>
 

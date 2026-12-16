@@ -1,0 +1,46 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const {planObjects}=require('../../scripts/rrd/objects-2025.cjs')
+const doc=(object,key='recipe')=>({object,key})
+const road='Капитальный ремонт автомобильной дороги 00 ОП МЗ 000-273 «Черниговка – Новополтавка – Семеновка – Басань» км 0+000 - км 9+100'
+const first={id:101,name:'КР 00 ОП МЗ 000-273 км 0+000-км 9+100',fullName:road.replaceAll(' – ','-').replace(/«|»/g,''),deletedAt:null}
+const second={id:102,name:'А/Д 00 ОП МЗ 000-273 км 9+100-км 32+983',fullName:'Автомобильная дорога 00 ОП МЗ 000-273 Черниговка-Новополтавка-Семеновка-Басань км 9+100- км 32+983',deletedAt:null}
+const variant=road.replace('Новополтавка','Но-вополтавка')
+const uncertain=road.replace('000-273','00-273').replace('0+000 - км 9+100','9+100 - км 32+983')
+test('full names and wrapped route variants reuse the same sampling object',()=>{
+ const p=planObjects([doc(road),doc(variant,'2')],[first,second],[])
+ assert.deepEqual(p.conflicts,[])
+ assert.equal(p.create.length,0)
+ assert.equal(p.map.get(variant),101)
+ assert.equal(p.map.get(road),101)
+ assert.equal(p.report[0].documents,2)
+})
+test('two differently spelled names can need only one new object',()=>{
+ const plan=planObjects([doc(road),doc(variant,'2')],[],[])
+ assert.equal(plan.create.length,1)
+ assert.equal(plan.map.get(variant),plan.map.get(road))
+ assert.equal(plan.synonyms.get(road).length,2)
+})
+test('route numbers and kilometre ranges alone never cause an automatic merge',()=>{
+ const plan=planObjects([doc(uncertain)],[first,second],[])
+ assert.equal(plan.pending[uncertain],null)
+ assert.equal(plan.conflicts.length,1)
+ assert.deepEqual(plan.conflicts[0].ids,[102])
+ assert.equal(plan.create.length,0)
+ const manual=planObjects([doc(uncertain)],[first,second],[],{[uncertain]:102})
+ assert.equal(manual.map.get(uncertain),102)
+ assert.equal(planObjects([doc(uncertain)],[first,second],[],{[uncertain]:'NEW'}).create.length,1)
+})
+test('archived, duplicated, unknown and contradictory IDs are not silently accepted',()=>{
+ assert.equal(planObjects([doc(road)],[{...first,deletedAt:new Date()}],[]).conflicts.length,1)
+ assert.equal(planObjects([doc(road)],[first,{...first,id:108}],[]).conflicts.length,1)
+ assert.equal(planObjects([doc(road)],[first],[],{[road]:506}).conflicts.length,1)
+ assert.throws(()=>planObjects([doc(road)],[first],[],{typo:102}))
+ const p=planObjects([{...doc(road),extraObjects:[uncertain]}],[first,second],[],{[uncertain]:101})
+ assert.match(p.conflicts.at(-1).reason,/разными/)
+})
+test('previously imported document keeps its chosen ID on rechecking',()=>{
+ const result=planObjects([doc(uncertain)],[first,second],[{sourceKey:'recipe',objectId:102,additionalObjects:[]}])
+ assert.equal(result.map.get(uncertain),102)
+ assert.equal(result.create.length,0)
+})

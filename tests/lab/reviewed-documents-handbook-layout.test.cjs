@@ -30,14 +30,24 @@ function fixture(section, allowed=true) {
   const state=new Function('require','exports','defineProps','$fetch',code+'\nreturn {kind,title,relationsMode,canCreate,canUpdate,permissionsReady,open,reset,form,editing,save};')(n=>mocks[n],{},()=>({section}),fetch);
   return {state,calls,mount:()=>Promise.all(mounted.map(f=>f())),unmount:()=>unmounted.forEach(f=>f())};
 }
-test('all nine menu sections are separate tabs and preserve access gates',()=>{
-  for(const key of ['plp','materials','manufacturers','objects','contracts','counterparties','layers','types','relations']){
+test('seven handbook entries share organization and object cards without altering other access gates',()=>{
+  for(const key of ['plp','materials','contracts','layers','types']){
     assert.match(handbook,new RegExp(`slot: '${key}', value: '${key}'`));
     assert.match(handbook,new RegExp(`<template #${key}>\\s*<ResourceGate v-if="activeTab === '${key}'"`));
   }
-  for(const key of ['contracts','counterparties','layers','types','relations'])assert.match(handbook,new RegExp(`:resource="RESOURCE"><RrdDictionaries section="${key}"`));
-  assert.doesNotMatch(handbook,/rrdDictionaries|max-w-27/);
-  assert.doesNotMatch(dict,/v-for="k in dictionaryKinds"|@click="relationsMode=/);
+  for(const key of ['objects','organizations']){
+    assert.equal(handbook.split(`slot: '${key}'`).length,2);
+    assert.ok(handbook.includes(`<SharedHandbookSection v-if="activeTab === '${key}'" section="${key}"`));
+  }
+  assert.doesNotMatch(handbook,/slot: '(relations|counterparties|manufacturers)'/);
+  const shared=read(base+'reviewed-documents/SharedHandbookSection.vue')
+  assert.match(shared,/allowed\(RRD,'CREATE'\)/);
+  assert.match(shared,/lab && review/);
+  assert.match(shared,/allowed\(DICT\)/);
+  assert.match(shared,/lab.test-objects/);
+  assert.match(shared,/lab.manufacturers/);
+  assert.match(read(base+'ObjectsForm.vue'),/fixed-object="\{id:selectedObject.id/);
+  assert.match(read(base+'reviewed-documents\/ObjectCard.vue'),/v-if="!fixedObject"/);
 });
 test('sidebar uses bounded width, wrapping labels and no horizontal scrollbar',()=>{
   assert.match(handbook,/width: 210px/);assert.match(handbook,/flex: 0 0 210px/);
