@@ -3,10 +3,10 @@ import type {RegistryChoiceField,RegistryFilterOption} from '~~/shared/lab-revie
 const props=defineProps<{field:RegistryChoiceField;label:string;modelValue:string;choice?:string}>();
 const emit=defineEmits<{'update:modelValue':[string];'update:choice':[string];apply:[]}>();
 const open=ref(false),query=ref(''),rows=ref<RegistryFilterOption[]>([]),page=ref(1),hasNext=ref(false),busy=ref(false),error=ref(''),warning=ref(''),source=ref<'reference'|'text'>('reference');let generation=0;
-const dual=computed(()=>props.field==='basis'||props.field==='layer');
+const dual=computed(()=>props.field==='basis'||props.field==='layer'||props.field==='reviewers');
 function message(e:any){return e?.data?.data?.message||e?.data?.message||e?.message||'Не удалось загрузить значения.';}
 async function load(p=1){const g=++generation;busy.value=true;error.value='';warning.value='';rows.value=[];hasNext.value=false;try{const result=await $fetch<{rows:RegistryFilterOption[];hasNext:boolean;warning?:string}>('/api/lab/reviewed-documents/filter-options',{query:{field:props.field,search:query.value,page:p,source:source.value},retry:0});if(g!==generation)return;rows.value=result.rows;hasNext.value=result.hasNext;page.value=p;warning.value=result.warning||'';}catch(e){if(g===generation)error.value=message(e);}finally{if(g===generation)busy.value=false;}}
-watch(open,v=>{if(v){query.value=props.choice?'':props.modelValue.slice(0,200);source.value=props.choice?.startsWith('text:')&&dual.value?'text':'reference';page.value=1;void load();}else{generation++;busy.value=false;rows.value=[];}});
+watch(open,v=>{if(v){query.value=props.choice?'':props.modelValue.slice(0,200);source.value=(props.choice?.startsWith('text:')||props.choice?.startsWith('history:'))&&dual.value?'text':'reference';page.value=1;void load();}else{generation++;busy.value=false;rows.value=[];}});
 function changeSource(s:'reference'|'text'){if(source.value===s)return;source.value=s;void load();}
 function input(e:Event){emit('update:choice','');emit('update:modelValue',(e.target as HTMLInputElement).value.slice(0,200));}
 function choose(o:RegistryFilterOption){emit('update:modelValue',o.label);emit('update:choice',o.value);open.value=false;}
@@ -22,7 +22,7 @@ onBeforeUnmount(()=>{generation++;});
         <UButton type="button" color="neutral" variant="outline" size="sm" icon="lucide:chevron-down" :aria-label="`Список: ${label}`" :aria-expanded="open"/>
         <template #content>
           <div class="filter-options" :aria-label="`Значения: ${label}`">
-            <div v-if="dual" class="filter-option-tools"><UButton type="button" size="xs" :variant="source==='reference'?'solid':'outline'" @click="changeSource('reference')">{{field==='basis'?'Договоры':'Справочник'}}</UButton><UButton type="button" size="xs" :variant="source==='text'?'solid':'outline'" @click="changeSource('text')">{{field==='basis'?'Гарантийные письма':'Ручной ввод'}}</UButton></div>
+            <div v-if="dual" class="filter-option-tools"><UButton type="button" size="xs" :variant="source==='reference'?'solid':'outline'" @click="changeSource('reference')">{{field==='basis'?'Договоры':field==='reviewers'?'Сотрудники':'Справочник'}}</UButton><UButton type="button" size="xs" :variant="source==='text'?'solid':'outline'" @click="changeSource('text')">{{field==='basis'?'Гарантийные письма':field==='reviewers'?'Без учётной записи':'Ручной ввод'}}</UButton></div>
             <form class="filter-option-tools" @submit.prevent="load(1)"><input v-model="query" maxlength="200" :aria-label="`Поиск в списке: ${label}`" placeholder="Поиск…"/><UButton type="submit" size="sm" icon="lucide:search" :disabled="busy">Найти</UButton></form>
             <p v-if="warning" class="filter-option-hint" role="status">{{warning}}</p><p v-if="busy" role="status">Загрузка…</p><p v-else-if="error" role="alert" class="text-red-600 dark:text-red-400">{{error}}</p>
             <div v-else class="filter-option-list"><button v-for="o in rows" :key="o.value" type="button" :class="{'filter-option-selected':choice===o.value}" @click="choose(o)">{{o.label}}</button><p v-if="!rows.length">Нет подходящих значений.</p></div>

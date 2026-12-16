@@ -735,6 +735,7 @@ model User {
   reviewedDocumentsEdited LabReviewedDocument[] @relation("LabReviewEditor")
   reviewedDocumentsArchived LabReviewedDocument[] @relation("LabReviewArchiver")
   reviewedDocumentsChecked LabReviewedDocumentReviewer[]
+  historicalReviewerLinks RrdHistoricalReviewer[]
   reviewedDocumentAttachments LabReviewedDocumentAttachment[]
   reviewedDocumentTemporaryGrants LabReviewTemporaryAccess[] @relation("LabReviewGrantUser")
   reviewedDocumentGrantsIssued LabReviewTemporaryAccess[] @relation("LabReviewGrantIssuer")
@@ -3019,7 +3020,22 @@ model LabReviewSequence {
   @@map("lab_review_sequences")
 }
 
+/// A spelling from one historical register is never a portal account.
+model RrdHistoricalReviewer {
+  id Int @id @default(autoincrement())
+  source String @db.Text
+  name String @db.Text
+  linkedUserId Int?
+  linkedUser User? @relation(fields: [linkedUserId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "rrd_history_user_fk")
+  documents LabReviewedDocument[]
+  @@unique([source, name], map: "rrd_history_source_name")
+  @@index([linkedUserId], map: "rrd_history_user_idx")
+  @@map("rrd_historical_reviewers")
+}
+
 model LabReviewedDocument {
+  pendingReviewerId Int?
+  pendingReviewer RrdHistoricalReviewer? @relation(fields: [pendingReviewerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "rrd_pending_reviewer_fk")
   additionalObjects RrdAdditionalObject[]
   sourceKey String? @unique(map: "rrd_source_key") @db.Text
   id Int @id @default(autoincrement())
@@ -3074,6 +3090,7 @@ model LabReviewedDocument {
   @@index([updatedById], map: "lab_reviewed_documents_updatedById_idx")
   @@index([archivedById], map: "lab_reviewed_documents_archivedById_idx")
   @@index([archivedAt], map: "lab_reviewed_documents_archivedAt_idx")
+  @@index([pendingReviewerId], map: "rrd_pending_reviewer_idx")
   @@map("lab_reviewed_documents")
 }
 

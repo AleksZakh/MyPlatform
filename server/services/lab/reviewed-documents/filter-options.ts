@@ -32,6 +32,13 @@ export async function registryFilterOptions(db:PrismaClient,field:RegistryChoice
     }
     case 'code':{const used={documents:{some:document}};const list=await db.labReviewDocumentType.findMany({where:{AND:[full?{OR:[{isActive:true},used]}:used,{OR:[{name:match},{code:match}]}]},select:{id:true,name:true,code:true},orderBy:[{code:'asc'},{id:'asc'}],...paging});rows=refs(list.map(x=>({id:x.id,name:`${x.code} — ${x.name}`})));break;}
     case 'reviewers':{
+      if(source==='text'){
+        const history=await db.rrdHistoricalReviewer.findMany({
+          where:{name:match,documents:{some:document}},select,orderBy:nameOrder,...paging
+        });
+        rows=history.map(r=>({value:'history:'+r.id,label:r.name}));
+        break;
+      }
       // Partial viewers see historical reviewers only. Full viewers can also select the verified central OLC roster.
       const used={reviewedDocumentsChecked:{some:{document}}};
       const list=await db.user.findMany({where:{AND:[full&&currentReviewerIds.length?{OR:[used,{id:{in:[...currentReviewerIds]}}]}:used,{OR:[{fullName:match},{login:match}]}]},select:{id:true,fullName:true,login:true},orderBy:[{fullName:'asc'},{id:'asc'}],...paging});rows=refs(list.map(x=>({id:x.id,name:x.fullName?(x.login?`${x.fullName} (${x.login})`:x.fullName):x.login||String(x.id)})));break;

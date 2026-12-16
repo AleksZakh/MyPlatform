@@ -9,5 +9,5 @@ import {editSnapshot,mergeReviewers} from '~~/server/services/lab/reviewed-docum
 export default defineEventHandler(async event=>{
   setHeader(event,'Cache-Control','private, no-store');if(event.context.externalSessionRevoked)throw createError({statusCode:401});await requirePermission(event,RESOURCE,'VIEW');await requirePermission(event,RESOURCE,'CREATE');await requirePermission(event,RESOURCE,'UPDATE');
   const id=recordId(getRouterParam(event,'id'));
-  return readReview(event,prisma,async()=>{const snapshot=await editSnapshot(prisma,id);return {snapshot,reviewers:mergeReviewers(await reviewerOptions(prisma),snapshot.reviewers),year:reviewCurrentYear()};},`Открытие редактирования РРД № ${id}`,'rrd.record.edit',id);
+  return readReview(event,prisma,async()=>{const snapshot=await editSnapshot(prisma,id);return {snapshot,reviewers:snapshot.historicalName?[]:mergeReviewers(await reviewerOptions(prisma),snapshot.reviewers),year:reviewCurrentYear()};},`Открытие редактирования РРД № ${id}`,'rrd.record.edit',id);
 });

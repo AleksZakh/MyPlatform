@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HistoricalReviewers from './HistoricalReviewers.vue';
 import type {TemporaryGrant} from '~~/shared/lab-reviewed-documents/temporary-access';
 const emit=defineEmits<{close:[]}>();
 const data=ref<{today:string;candidateWarning:string|null;candidates:{id:number;name:string;eligible:boolean;reason:string|null}[];rows:TemporaryGrant[];limit:number}|null>(null),busy=ref(false),error=ref(''),editing=ref<TemporaryGrant|null>(null),userId=ref<number|null>(null),startsOn=ref(''),endsOn=ref('');
@@ -16,8 +17,10 @@ function save(){if(!userId.value||!startsOn.value||!endsOn.value||(!editing.valu
 function revoke(row:TemporaryGrant){if(window.confirm(`Досрочно отозвать замещение сотрудника ${row.userName}?`))void submit({operation:'revoke',id:row.id,version:row.version});}
 </script>
 <template>
- <UModal :open="true" :dismissible="false" :close="false" title="Настройки доступа — временное замещение РРД" :ui="{content:'space-lab-dialog sm:max-w-[1000px] max-h-[85dvh] flex flex-col',body:'min-h-0 overflow-auto p-0 sm:p-0'}">
+ <UModal :open="true" :dismissible="false" :close="false" title="Настройки доступа РРД" :ui="{content:'space-lab-dialog sm:max-w-[1000px] max-h-[85dvh] flex flex-col',body:'min-h-0 overflow-auto p-0 sm:p-0'}">
   <template #body><div class="rrd-access-body">
+   <HistoricalReviewers/>
+   <h3 class="text-sm font-semibold">Временное замещение</h3>
    <p class="text-sm">Временный полный доступ к РРД предоставляется сотруднику центрального ОЛК с базовыми правами создания и просмотра. Даты включительные, по московскому времени. Права других разделов не меняются.</p>
    <p v-if="error" role="alert" class="text-red-600 dark:text-red-400">{{error}}</p>
    <p v-if="busy&&!data" role="status">Загрузка…</p>

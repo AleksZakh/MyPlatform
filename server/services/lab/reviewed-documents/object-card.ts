@@ -9,7 +9,7 @@ type Line={id:number;name:string;detail:string|null;count:number;pinned:boolean;
 export async function objectCard(db:Prisma.TransactionClient,id:number,section:Section,page:number,search:string,focus?:{kind:Section;id:number}){
   const object=await db.testObject.findFirst({where:{id,deletedAt:null},select:{id:true,name:true}});
   if(!object)throw createError({statusCode:404,message:'Объект недоступен.'});
-  const scope=sql`SELECT id,"objectId","contractId","contractorId","supplierId","incomingDate","incomingNumber","sequenceNumber",
+  const scope=sql`SELECT id,"pendingReviewerId","objectId","contractId","contractorId","supplierId","incomingDate","incomingNumber","sequenceNumber",
     "constructionLayerId","constructionLayerText","mixtureDescription","compositionNumber",status,"documentTypeId" FROM lab_reviewed_documents
     WHERE ("objectId"=${id}::int OR id IN
        (SELECT "documentId" FROM rrd_additional_objects WHERE "objectId"=${id}::int)) AND "archivedAt" IS NULL`;
@@ -23,7 +23,9 @@ export async function objectCard(db:Prisma.TransactionClient,id:number,section:S
       items=sql`SELECT u.id,coalesce(nullif(u."fullName",''),u.login,u.id::text) AS name,NULL::text detail,
         count(*)::int AS count,false pinned,false hidden
         FROM docs d JOIN lab_reviewed_document_reviewers r ON r."documentId"=d.id
-        JOIN app_users u ON u.id=r."userId" GROUP BY u.id`;break;
+        JOIN app_users u ON u.id=r."userId" GROUP BY u.id
+        UNION ALL SELECT -h.id,h.name,'Без учётной записи'::text,count(*)::int,false,false
+        FROM docs d JOIN rrd_historical_reviewers h ON h.id=d."pendingReviewerId" GROUP BY h.id`;break;
     case 'layers':
       items=sql`SELECT min(d.id) id,coalesce(l.name,d."constructionLayerText",'Не указан') AS name,NULL::text detail,
         count(*)::int AS count,false pinned,false hidden
@@ -46,7 +48,7 @@ export async function objectCard(db:Prisma.TransactionClient,id:number,section:S
           case 'suppliers':filter=sql`WHERE d."supplierId"=${key}::int`;break;
           case 'contractors':filter=sql`WHERE d."contractorId"=${key}::int`;break;
           case 'contracts':filter=sql`WHERE d."contractId"=${key}::int AND d."objectId"=${id}::int`;break;
-          case 'reviewers':filter=sql`WHERE EXISTS(SELECT FROM lab_reviewed_document_reviewers r
+          case 'reviewers':filter=key<0?sql`WHERE d."pendingReviewerId"=${-key}::int`:sql`WHERE EXISTS(SELECT FROM lab_reviewed_document_reviewers r
             WHERE r."documentId"=d.id AND r."userId"=${key}::int)`;break;
           case 'manufacturers':filter=sql`WHERE EXISTS(SELECT FROM lab_reviewed_document_materials l
             WHERE l."documentId"=d.id AND l."manufacturerId"=${key}::int)`;break;

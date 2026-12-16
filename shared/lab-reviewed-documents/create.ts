@@ -56,14 +56,16 @@ export function reviewValidationData(e:unknown):{message:string;fieldErrors?:Rev
   return {message,...(fieldErrors?{fieldErrors}:{})};
 }
 
-export function parseReviewCreate(raw:unknown, year=reviewCurrentYear(), sessionUserId?:number):ReviewCreateInput {
+export function parseReviewCreate(raw:unknown, year=reviewCurrentYear(), sessionUserId?:number,preserveHistorical=false):ReviewCreateInput {
   const fail=(message:string):never=>{throw new Error(message)};
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('Некорректная карточка.');
   // Old clients may still send a selection. Only an authenticated server argument sets the reviewer for creation.
   const r:Record<string,unknown>=sessionUserId===undefined ? raw as Record<string,unknown> : {...raw,reviewerIds:[sessionUserId]};
   const allowed=['objectId','additionalObjectId','contractId','guaranteeLetterNumber','incomingDate','incomingNumber','supplierId','contractorId','constructionLayerId','constructionLayerText','mixtureDescription','documentTypeId','compositionNumber','status','note','reviewerIds','materials'];
   if(Object.keys(r).some(k=>!allowed.includes(k)))return fail('Передано недопустимое поле.');
-  const fieldErrors=collectReviewFieldErrors(r,year);
+  // Only PATCH may submit an empty list. The transaction checks the stored history.
+  const keep=preserveHistorical&&Array.isArray(r.reviewerIds)&&r.reviewerIds.length===0;
+  const fieldErrors=collectReviewFieldErrors(r,year,{autoReviewer:keep});
   if(Object.keys(fieldErrors).length)throw Object.assign(new Error(Object.values(fieldErrors)[0]),{fieldErrors});
   const id=(v:unknown):number=>typeof v==='number'&&Number.isInteger(v)&&v>0&&v<=2147483647?v:fail('Выберите позицию справочника.');
   const optId=(v:unknown)=>v==null?null:id(v);
@@ -75,7 +77,7 @@ export function parseReviewCreate(raw:unknown, year=reviewCurrentYear(), session
   const date=typeof r.incomingDate==='string'?normalizeReviewDate(r.incomingDate,year):null;
   if(!date)return fail('Укажите корректную дату входящего письма.');
   if(r.status!=='RECOMMENDED'&&r.status!=='NOT_RECOMMENDED')return fail('Выберите результат рассмотрения.');
-  if(!Array.isArray(r.reviewerIds)||!r.reviewerIds.length||r.reviewerIds.length>100)return fail('Выберите проверяющих (не более 100).');
+  if(!Array.isArray(r.reviewerIds)||(!keep&&!r.reviewerIds.length)||r.reviewerIds.length>100)return fail('Выберите проверяющих (не более 100).');
   const reviewerIds=[...new Set(r.reviewerIds.map(id))];
   if(!Array.isArray(r.materials)||r.materials.length>200)return fail('Некорректный список материалов (технический предел 200 строк).');
   const materials=r.materials.map((v:unknown):ReviewLine=>{

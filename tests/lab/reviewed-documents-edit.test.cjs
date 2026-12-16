@@ -33,3 +33,50 @@ test('authorized archive endpoint uses version from request, no hard delete',asy
 test('new client scripts transpile and drag handles do not wrap editable inputs',()=>{for(const file of ['CreateReview','ReviewDetails','ReviewWorkspace']){const s=read('app/components/lab/reviewed-documents/'+file+'.vue');compile(s.match(/<script setup[^>]*>([\s\S]*?)<\/script>/)[1],file+'.ts');}const s=read('app/components/lab/reviewed-documents/ReviewWorkspace.vue');assert.match(s,/rrd-drag-handle.*:draggable/);assert.match(s,/@drop="dropColumn/);assert.match(s,/reorderRegistryLayout\(draft.value/);assert.match(s,/@dragend="clearDrag"/);assert.match(s,/@click="move\(i,-1\)"/);});
 
 test('BST edit preserves untouched historical spelling but validates and normalizes changed frost values',async()=>{const f=fixture(),input=await getInput(f);await f.service.updateReview(event(),f.db,11,3,{...input,note:'Уточнение'},7,[]);assert.equal(f.writes[0][1].data.mixtureDescription,input.mixtureDescription);const g=fixture(),ginput=await getInput(g);await g.service.updateReview(event(),g.db,11,3,{...ginput,mixtureDescription:'B25 W8 П4 F₂300'},7,[]);assert.equal(g.writes[0][1].data.mixtureDescription,'В25 П4 F2 300 W8');const h=fixture(),hinput=await getInput(h);await assert.rejects(h.service.updateReview(event(),h.db,11,3,{...hinput,mixtureDescription:'В25 П4 F2300 W8'},7,[]),{statusCode:400});assert.equal(h.writes.length,0);});
+test('Excel-only signature survives ordinary edits, cannot be replaced through the form',async()=>{
+ const f=fixture()
+ f.row.reviewers=[]
+ f.row.pendingReviewer={name:'Сотрудник А. Б.'}
+ const snapshot=await f.service.editSnapshot(f.db,11)
+ assert.equal(snapshot.historicalName,f.row.pendingReviewer.name)
+ const {input}=edit.parseReviewEdit({version:3,input:snapshot.input})
+ assert.deepEqual(input.reviewerIds,[])
+ await assert.rejects(f.service.updateReview(event(),f.db,11,3,{...input,reviewerIds:[7]},7,[7]),{statusCode:409})
+ await f.service.updateReview(event(),f.db,11,3,{...input,note:'Текст'},7,[])
+ assert.equal(f.writes.length,1)
+ assert.ok(!('pendingReviewerId' in f.writes[0][1].data))
+})
+test('empty IDs need stored history and cannot be forged via create or patch',async()=>{
+ const f=fixture(),input={...await getInput(f),reviewerIds:[]}
+ assert.throws(()=>create.parseReviewCreate(input))
+ assert.throws(()=>edit.parseReviewEdit({version:3,input:{...input,pendingReviewerId:8}}))
+ await assert.rejects(f.service.updateReview(event(),f.db,11,3,input,7,[]),{statusCode:409})
+ assert.equal(f.writes.length,0)
+})
+test('history ID has its own filter namespace',()=>{
+ assert.deepEqual(reg.registryQuery({reviewersChoice:'history:18'},false).where.AND,[{pendingReviewerId:18}])
+ for(const q of [{reviewersChoice:'history:0'},{reviewersChoice:'history:-1'},{contractorChoice:'history:8'}])
+   assert.throws(()=>reg.registryQuery(q,true),{statusCode:400})
+})
+const hservice=load(srv+'historical-reviewers.ts',{'h3':h3,'./records':{}})
+test('bulk association requires explicit account, source and current count',()=>{
+ const valid={id:2,count:14,userId:44}
+ assert.deepEqual(hservice.linkInput(valid),valid)
+ for(const invalid of [null,{},[],{...valid,id:0},{...valid,userId:1.5},{...valid,count:'14'},{...valid,actorId:17}]){
+   assert.throws(()=>hservice.linkInput(invalid),{statusCode:400})
+ }
+})
+test('bulk association endpoints reject a temporary manager and revoked sessions',async()=>{
+ for (const method of ['get','post']){
+   let checks=0
+   const fn=load(api+'historical-reviewers.'+method+'.ts',{
+    'h3':h3,'~~/server/utils/prisma':{prisma:{}},
+    ['~~/'+srv+'temporary-access']:{requirePermanentAdmin:async()=>{checks++;throw h3.createError({statusCode:403})}},
+    ['~~/'+srv+'records']:{},['~~/'+srv+'edit']:{},['~~/'+srv+'historical-reviewers']:hservice}).default
+   await assert.rejects(fn({context:{externalSessionRevoked:true}}),{statusCode:401})
+   if(method==='post')await assert.rejects(fn({...event(),headers:{}}),{statusCode:403})
+   assert.equal(checks,0)
+   await assert.rejects(fn(event()),{statusCode:403})
+   assert.equal(checks,1)
+ }
+})

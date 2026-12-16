@@ -12,6 +12,6 @@ export default defineEventHandler(async event=>{
   await requirePermission(event,RESOURCE,'VIEW');await requirePermission(event,RESOURCE,'CREATE');const actor=await requirePermission(event,RESOURCE,'UPDATE');if(event.context.usageActor?.id!==actor.userId)throw createError({statusCode:401});
   const id=recordId(getRouterParam(event,'id'));let body;try{body=parseReviewEdit(await readBody(event));}catch(e){const data=reviewValidationData(e);throw createError({statusCode:400,message:data.message,data});}
   if(body.input.materials.some(line=>line.manufacturerId!=null)&&getHeader(event,'x-space-rrd-org')!=='1')throw createError({statusCode:409,message:'Изменился справочник организаций. Обновите страницу и повторно выберите производителя.'});
-  const eligible=(await reviewerOptions(prisma)).map(r=>r.id);
+  const eligible=body.input.reviewerIds.length?(await reviewerOptions(prisma)).map(r=>r.id):[];
   return reviewWrite(prisma,tx=>updateReview(event,tx,id,body.version,body.input,actor.userId,eligible));
 });
