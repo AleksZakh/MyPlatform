@@ -10,6 +10,6 @@ export default defineEventHandler(async event=>{
   if(getHeader(event,'x-space-rrd')!=='1')throw createError({statusCode:403});
   await requirePermission(event,RESOURCE,'VIEW');const actor=await requirePermission(event,RESOURCE,'CREATE');
   if(event.context.usageActor?.id!==actor.userId)throw createError({statusCode:401});
-  let input;try{input=parseReviewCreate(await readBody(event));}catch(e){const data=reviewValidationData(e);throw createError({statusCode:400,message:data.message,data});}
+  let input;try{input=parseReviewCreate(await readBody(event),undefined,actor.userId);}catch(e){const data=reviewValidationData(e);throw createError({statusCode:400,message:data.message,data});}
   return readReview(event,prisma,()=>duplicateCandidates(prisma,input),'Проверка возможных дублей РРД','rrd.record.duplicates');
 });

@@ -64,11 +64,13 @@ export async function reviewOptions(db:Prisma.TransactionClient,kind:ReviewLooku
   }
   return {rows:rows.slice(0,25),hasNext:rows.length>25,filtered};
 }
-/** Called only inside the serializable write transaction, with reviewer membership prechecked outside it. */
+/** Called only inside the serializable write transaction, with roster membership prechecked only for manual changes on edit. */
 export async function validateReview(db:Prisma.TransactionClient,input:ReviewCreateInput,actorId:number,eligible:readonly number[],previous?:ReviewCreateInput){
   if(!await db.user.findFirst({where:{id:actorId,status:'ACTIVE',deletedAt:null},select:{id:true}}))return fail('Учётная запись автора недоступна.',403);
-  if(input.reviewerIds.some(id=>!previous?.reviewerIds.includes(id)&&!eligible.includes(id)))return fail('Проверяющий отсутствует в актуальном списке ОЛК.',409,'reviewerIds');
-  const {reviewerIds,materials,incomingDate,additionalObjectId,...fields}=input;
+  if(previous&&input.reviewerIds.some(id=>!previous.reviewerIds.includes(id)&&!eligible.includes(id)))return fail('Проверяющий отсутствует в актуальном списке ОЛК.',409,'reviewerIds');
+  const {reviewerIds:selection,materials,incomingDate,additionalObjectId,...fields}=input;
+  // New and repeat records belong to the signed-in creator, independently of the cached AD list.
+  const reviewerIds=previous?selection:[actorId];
   const date=normalizeReviewDate(incomingDate,reviewCurrentYear());if(!date)return fail('Некорректная дата.',400,'incomingDate');
   const {objectId,contractId,supplierId,contractorId,constructionLayerId,documentTypeId}=fields;
   if(objectId!==previous?.objectId&&!await db.testObject.findFirst({where:{id:objectId,deletedAt:null},select:{id:true}}))return fail('Объект недоступен.',409,'objectId');
@@ -82,19 +84,20 @@ export async function validateReview(db:Prisma.TransactionClient,input:ReviewCre
     if(!await db.testObject.findFirst({where:{id:additionalObjectId,deletedAt:null},select:{id:true}}))return fail('Второй объект недоступен.',409,'additionalObjectId');
   }
   if(type.code==='БСТ' &&fields.mixtureDescription&&(fields.mixtureDescription!==previous?.mixtureDescription||documentTypeId!==previous?.documentTypeId)){const normalized=normalizeReviewBst(fields.mixtureDescription);if(!normalized)return fail('Для БСТ укажите В, П, метод F1 или F2, затем через пробел марку и W. Например: В25 П4 F1 300 W8. Слитое обозначение требует уточнения.',400,'mixtureDescription');fields.mixtureDescription=normalized;}
-  const newReviewers=reviewerIds.filter(id=>!previous?.reviewerIds.includes(id));
+  const newReviewers=previous?reviewerIds.filter(id=>!previous.reviewerIds.includes(id)):[];
   if(newReviewers.length&&await db.user.count({where:{id:{in:newReviewers},authType:'DOMAIN',status:'ACTIVE',deletedAt:null}})!==newReviewers.length)return fail('Один из проверяющих недоступен.',409,'reviewerIds');
   const materialIds=[...new Set(materials.flatMap(x=>x.materialId&&!previous?.materials.some(m=>m.materialId===x.materialId)?[x.materialId]:[]))],manufacturerIds=[...new Set(materials.flatMap(x=>x.manufacturerId&&!previous?.materials.some(m=>m.manufacturerId===x.manufacturerId)?[x.manufacturerId]:[]))];
   if(materialIds.length&&await db.material.count({where:{id:{in:materialIds},deletedAt:null}})!==materialIds.length)return fail('Один из материалов недоступен.',409,'materials');
   if(manufacturerIds.length&&await db.labReviewCounterparty.count({where:{id:{in:manufacturerIds},isManufacturer:true,isActive:true}})!==manufacturerIds.length)return fail('Один из производителей недоступен.',409,'materials');
   return {fields,date,type,reviewerIds,materials};
 }
-export async function createReview(event:H3Event,db:Prisma.TransactionClient,input:ReviewCreateInput,actorId:number,eligible:readonly number[],previousDocumentId?:number){
+export async function createReview(event:H3Event,db:Prisma.TransactionClient,input:ReviewCreateInput,actorId:number,previousDocumentId?:number){
+  if(!Number.isSafeInteger(actorId)||actorId<1||event.context.usageActor?.id!==actorId)return fail('Не удалось подтвердить учётную запись автора.',401);
   if(previousDocumentId!==undefined){
     const previous=await db.labReviewedDocument.findFirst({where:{id:previousDocumentId,archivedAt:null},select:{objectId:true,documentTypeId:true}});
     if(!previous||previous.objectId!==input.objectId||previous.documentTypeId!==input.documentTypeId)return fail('Предыдущее рассмотрение недоступно или относится к другому объекту / коду документа.');
   }
-  const {fields,date,type,reviewerIds,materials}=await validateReview(db,input,actorId,eligible);
+  const {fields,date,type,reviewerIds,materials}=await validateReview(db,input,actorId,[]);
   const documentTypeId=fields.documentTypeId;
   // Atomic increment; no count()+1, no read of MAX, rollback with the document on audit failure.
   const seq=await db.labReviewSequence.update({where:{documentTypeId},data:{lastNumber:{increment:1}},select:{lastNumber:true}});

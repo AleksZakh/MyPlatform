@@ -16,7 +16,7 @@ export function reviewCurrentYear(now=new Date()):number {
 /** Stable field keys are used by the form and by server-side validation errors. */
 export type ReviewField = keyof ReviewCreateInput | 'attachments';
 export type ReviewFieldErrors = Partial<Record<ReviewField,string>>;
-export type ReviewFormContext = {basis?:'none'|'contract'|'letter';layerMode?:'none'|'dictionary'|'text';documentCode?:string;allowUnchangedMixture?:boolean};
+export type ReviewFormContext = {autoReviewer?:boolean;basis?:'none'|'contract'|'letter';layerMode?:'none'|'dictionary'|'text';documentCode?:string;allowUnchangedMixture?:boolean};
 export function collectReviewFieldErrors(r:Record<string,unknown>,year=reviewCurrentYear(),context:ReviewFormContext={}):ReviewFieldErrors {
   const errors:ReviewFieldErrors={};
   const id=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>0&&v<=2147483647;
@@ -34,7 +34,7 @@ export function collectReviewFieldErrors(r:Record<string,unknown>,year=reviewCur
   if(id(r.contractId)&&!blank(r.guaranteeLetterNumber))errors.guaranteeLetterNumber='Укажите только одно основание рассмотрения.';
   if(typeof r.incomingDate!=='string'||!normalizeReviewDate(r.incomingDate,year))errors.incomingDate='Укажите корректную дату входящего письма.';
   text('incomingNumber',500,'Номер входящего письма',true);
-  if(!Array.isArray(r.reviewerIds)||!r.reviewerIds.length||r.reviewerIds.length>100||!r.reviewerIds.every(id))errors.reviewerIds='Выберите проверяющих (не более 100).';
+  if(!context.autoReviewer&&(!Array.isArray(r.reviewerIds)||!r.reviewerIds.length||r.reviewerIds.length>100||!r.reviewerIds.every(id)))errors.reviewerIds='Выберите проверяющих (не более 100).';
   if(!id(r.contractorId))errors.contractorId='Выберите подрядчика.';
   if(r.supplierId!=null&&!id(r.supplierId))errors.supplierId='Выберите поставщика.';
   if(context.layerMode==='dictionary'&&!id(r.constructionLayerId)||r.constructionLayerId!=null&&!id(r.constructionLayerId))errors.constructionLayerId='Выберите конструктив.';
@@ -56,10 +56,11 @@ export function reviewValidationData(e:unknown):{message:string;fieldErrors?:Rev
   return {message,...(fieldErrors?{fieldErrors}:{})};
 }
 
-export function parseReviewCreate(raw:unknown, year=reviewCurrentYear()):ReviewCreateInput {
+export function parseReviewCreate(raw:unknown, year=reviewCurrentYear(), sessionUserId?:number):ReviewCreateInput {
   const fail=(message:string):never=>{throw new Error(message)};
   if(!raw||typeof raw!=='object'||Array.isArray(raw))return fail('Некорректная карточка.');
-  const r=raw as Record<string,unknown>;
+  // Old clients may still send a selection. Only an authenticated server argument sets the reviewer for creation.
+  const r:Record<string,unknown>=sessionUserId===undefined ? raw as Record<string,unknown> : {...raw,reviewerIds:[sessionUserId]};
   const allowed=['objectId','additionalObjectId','contractId','guaranteeLetterNumber','incomingDate','incomingNumber','supplierId','contractorId','constructionLayerId','constructionLayerText','mixtureDescription','documentTypeId','compositionNumber','status','note','reviewerIds','materials'];
   if(Object.keys(r).some(k=>!allowed.includes(k)))return fail('Передано недопустимое поле.');
   const fieldErrors=collectReviewFieldErrors(r,year);
@@ -90,13 +91,13 @@ export function parseReviewCreate(raw:unknown, year=reviewCurrentYear()):ReviewC
 }
 
 /** Repeat metadata is accepted only by the create endpoint, never by editing. */
-export function parseReviewSubmission(raw:unknown, year=reviewCurrentYear()) {
+export function parseReviewSubmission(raw:unknown, year=reviewCurrentYear(), sessionUserId?:number) {
   if(raw&&typeof raw==='object'&&!Array.isArray(raw)&&Object.hasOwn(raw,'previousDocumentId')) {
     const {previousDocumentId,input,...extra}=raw as Record<string,unknown>;
     if(Object.keys(extra).length||typeof previousDocumentId!=='number'||!Number.isInteger(previousDocumentId)||previousDocumentId<1||previousDocumentId>2147483647)throw Error('Некорректная ссылка на предыдущее рассмотрение.');
-    return {input:parseReviewCreate(input,year),previousDocumentId};
+    return {input:parseReviewCreate(input,year,sessionUserId),previousDocumentId};
   }
-  return {input:parseReviewCreate(raw,year),previousDocumentId:undefined};
+  return {input:parseReviewCreate(raw,year,sessionUserId),previousDocumentId:undefined};
 }
 
 /** Method and grade are separate: require a space after a plain 1/2, or an explicit subscript. */
