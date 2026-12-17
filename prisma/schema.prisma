@@ -820,6 +820,8 @@ model User {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  ointoMaintenanceSchedules OintoMaintenanceSchedule[]
+  ointoMaintenanceRecords OintoMaintenanceRecord[]
   @@index([status])
   @@index([authType])
   @@index([departmentId])
@@ -2577,6 +2579,7 @@ model OintoMaintenanceType {
   version Int @default(1)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  schedules OintoMaintenanceSchedule[]
   @@index([isActive, name])
   @@map("ointo_maintenance_types")
 }
@@ -2666,6 +2669,7 @@ model OintoAsset {
   assignments OintoAssetAssignment[]
   parentLinks OintoAssetComposition[] @relation("OintoCompositionChild")
   childLinks OintoAssetComposition[] @relation("OintoCompositionParent")
+  maintenanceSchedules OintoMaintenanceSchedule[]
   @@index([catalogItemId])
   @@index([accountingAssetId])
   @@map("ointo_assets")
@@ -2742,6 +2746,8 @@ model OintoAssetAttachment {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   asset OintoAsset @relation(fields: [assetId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   blob OintoFileBlob @relation(fields: [blobSha256], references: [sha256], onDelete: Restrict, onUpdate: Cascade)
+  maintenanceDocuments OintoMaintenanceDocument[]
+  @@unique([id, assetId], map: "ointo_attachment_id_asset_uq")
   @@unique([assetId, legacyFileId, sourceCell, kind], map: "ointo_asset_attachment_origin_uq")
   @@index([assetId, kind, id], map: "ointo_asset_attachment_asset_kind_idx")
   @@index([blobSha256], map: "ointo_asset_attachment_blob_idx")
@@ -3202,4 +3208,83 @@ model RrdSecondaryManufacturer {
   organization LabReviewCounterparty @relation(fields:[organizationId],references:[id],onDelete:Restrict,onUpdate:Restrict)
   @@index([organizationId],map:"rrd_secondary_org")
   @@map("rrd_secondary_manufacturers")
+}
+
+// ОИТО. На одну единицу допускаются разные виды обслуживания.
+// Период [effectiveFrom, effectiveTo). Пересечения запрещены в PostgreSQL.
+model OintoMaintenanceSchedule {
+  id               Int       @id @default(autoincrement())
+  assetId          Int
+  typeId           Int
+  intervalMonths   Int?
+  effectiveFrom    DateTime  @db.Date
+  effectiveTo      DateTime? @db.Date
+  initialDueDate   DateTime? @db.Date
+  isSuspended      Boolean   @default(false)
+  suspensionReason String?   @db.Text
+  note             String?   @db.Text
+  authorUserId     Int?
+  importRunId      String?   @db.Uuid
+  sourceKey        String?   @unique @db.VarChar(255)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  version          Int       @default(1)
+  asset            OintoAsset @relation(fields: [assetId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  type             OintoMaintenanceType @relation(fields: [typeId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  author           User? @relation(fields: [authorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  records          OintoMaintenanceRecord[]
+
+  @@unique([id, assetId], map: "ointo_ms_id_asset_uq")
+  @@index([assetId, typeId, effectiveFrom])
+  @@index([typeId, effectiveTo])
+  @@index([initialDueDate])
+  @@index([authorUserId])
+  @@index([importRunId])
+  @@map("ointo_maintenance_schedules")
+}
+
+// Новый факт или исправление. Отсутствующий результат не означает успешную поверку.
+model OintoMaintenanceRecord {
+  id                Int      @id @default(autoincrement())
+  scheduleId        Int
+  assetId           Int
+  performedDate     DateTime @db.Date
+  referenceNumber   String?  @db.Text
+  organization      String?  @db.Text
+  result            String?  @db.Text
+  validUntil        DateTime? @db.Date
+  nextDueDate       DateTime? @db.Date
+  note              String?  @db.Text
+  authorUserId      Int?
+  importRunId       String?  @db.Uuid
+  sourceKey         String?  @unique @db.VarChar(255)
+  supersedesId      Int?     @unique
+  correctionReason  String?  @db.Text
+  createdAt         DateTime @default(now()) @db.Timestamptz(3)
+  schedule          OintoMaintenanceSchedule @relation(fields: [scheduleId, assetId], references: [id, assetId], onDelete: Restrict, onUpdate: Restrict)
+  author            User? @relation(fields: [authorUserId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  supersedes        OintoMaintenanceRecord? @relation("OitoCorrection", fields: [supersedesId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  correctedBy       OintoMaintenanceRecord? @relation("OitoCorrection")
+  documents         OintoMaintenanceDocument[]
+
+  @@unique([id, assetId], map: "ointo_mr_id_asset_uq")
+  @@index([scheduleId, performedDate, id])
+  @@index([assetId, performedDate])
+  @@index([nextDueDate])
+  @@index([authorUserId])
+  @@index([importRunId])
+  @@map("ointo_maintenance_records")
+}
+
+// Один assetId в обоих внешних ключах защищает границу карточки.
+model OintoMaintenanceDocument {
+  recordId     Int
+  attachmentId Int
+  assetId      Int
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  record       OintoMaintenanceRecord @relation(fields: [recordId, assetId], references: [id, assetId], onDelete: Restrict, onUpdate: Restrict)
+  attachment   OintoAssetAttachment @relation(fields: [attachmentId, assetId], references: [id, assetId], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([recordId, attachmentId])
+  @@index([attachmentId, assetId])
+  @@map("ointo_maintenance_documents")
 }
