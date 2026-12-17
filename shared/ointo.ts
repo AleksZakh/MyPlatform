@@ -1,5 +1,5 @@
 /** Stable section identity; no separate department or user records. */
-export const OINTO_TITLE = 'Отдел инженерно-технического обеспечения';
+export const OINTO_TITLE = 'Отдел инженерно-технического обеспечения (ОИТО)';
 export const OINTO_PATH = '/departments/ointo';
 export const OINTO_RESOURCE = 'ointo.section';
 export const OINTO_SECTIONS = [

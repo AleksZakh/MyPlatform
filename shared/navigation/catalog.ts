@@ -6,7 +6,7 @@ export interface NavigationData { isSystemAdmin?: boolean; tools: NavigationItem
 // A future department page registers its route here and uses its stable Department.key.
 export const departmentPages = [
   { key: 'hr', label: 'Отдел кадров', to: '/departments/hr' },
-  { key: 'it', label: 'IT и разработка', to: '/departments/it' },
+  { key: 'it', label: 'Отдел информационных технологий (ОИТ)', to: '/departments/it' },
   { key: 'diagnostic', label: 'Диагностика', to: '/departments/diagnostic' },
   { key: 'lab', label: 'Лабораторный контроль', to: '/departments/lab' },
   { key: 'upts', label: 'УПТС', to: '/departments/upts' },

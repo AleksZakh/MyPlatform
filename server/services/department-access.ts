@@ -9,7 +9,7 @@ import {getDomainGroupContext,emptyDomainGroupContext,type DomainGroupContext} f
 import {accessError,parseAccessId} from './access-input';
 import {requireDepartmentManager,parseScope} from './department-access-guard';
 import {ACCESS_ACTIONS,type AccessSubjectKind} from '../../shared/types/access-management';
-import {scopeRows,scopeChanges,isRrdResource,liveCapabilities,type ScopeRequest,type ScopedSnapshot,type ScopePlan,type DepartmentScope} from '../../shared/access/live-policy';
+import {oitoSupports,oitoKeys,scopeRows,scopeChanges,isRrdResource,liveCapabilities,type ScopeRequest,type ScopedSnapshot,type ScopePlan,type DepartmentScope} from '../../shared/access/live-policy';
 export function parseKind(value:unknown):AccessSubjectKind {
  if(typeof value!=='string'||!['user','spaceGroup','department','domainGroup'].includes(value))accessError(400,'INVALID_KIND','Выберите получателя.');
  return value as AccessSubjectKind;
@@ -24,6 +24,8 @@ export function parseScopeRequest(value:unknown):ScopeRequest {
  if(!rights.view&&Object.values(rights).some(Boolean))accessError(400,'VIEW_REQUIRED','Для остальных действий нужен просмотр.');
  if(rights.restore&&!rights.delete)accessError(400,'DELETE_REQUIRED','Для восстановления договоров нужно право удаления.');
  if(v.denied!==null&&(!Array.isArray(v.denied)||kind!=='user'||v.denied.some(a=>!ACCESS_ACTIONS.includes(a))||new Set(v.denied).size!==v.denied.length))accessError(400,'INVALID_DENIAL','Неверные персональные запреты.');
+ if(scope==='ointo' && (rights.delete || rights.restore || v.denied?.includes('DELETE')))
+  accessError(400,'INVALID_RIGHTS','В ОИТО нет удаления и восстановления.');
  return {scope,kind,ids,rights,denied:v.denied};
 }
 async function membership(event:H3Event,kind:AccessSubjectKind,id:number){
@@ -48,10 +50,12 @@ function planned(s:ScopedSnapshot,input:ScopeRequest):ScopePlan['subjects'][numb
  if(s.subject.isSystemAdmin)accessError(400,'SYSTEM_ADMIN_TARGET','Права системного администратора задаются конфигурацией, а не шаблоном отдела.');
  if(s.directoryWarning)accessError(409,'DIRECTORY_UNAVAILABLE',s.directoryWarning+' Изменения не применены.');
  if(!s.data.some(r=>r.key===input.scope+'.access-admin'&&r.isActive))accessError(503,'MIGRATION_REQUIRED','Примените миграцию управления доступом подразделений.');
+ if(input.scope==='ointo' && oitoKeys.some(key=>!s.data.some(row=>row.key===key)))
+  accessError(503,'MIGRATION_REQUIRED','Проверьте регистрацию ресурсов ОИТО.');
  const changes=scopeChanges(s.data,input.rights).map(c=>({...c,name:s.data.find(r=>r.id===c.resourceId)!.name}));
  for(const c of changes)if(c.granted&&!s.data.find(r=>r.id===c.resourceId)!.actions[c.action].canGrant)accessError(400,'TARGET_INACTIVE','Нельзя выдавать права отключённому получателю или ресурсу.');
  const rrdIds=new Set(s.data.filter(r=>isRrdResource(r.key)).map(r=>r.id));
- const denialsAfter=input.denied===null?s.denied:[...s.denied.filter(d=>rrdIds.has(d.resourceId)),...s.data.filter(r=>r.isActive&&!isRrdResource(r.key)).flatMap(r=>input.denied!.map(action=>({resourceId:r.id,action})))].sort((a,b)=>a.resourceId-b.resourceId||a.action.localeCompare(b.action));
+ const denialsAfter=input.denied===null?s.denied:[...s.denied.filter(d=>rrdIds.has(d.resourceId)),...s.data.filter(r=>r.isActive&&!isRrdResource(r.key)).flatMap(r=>input.denied!.filter(action=>input.scope!=='ointo'||oitoSupports(r.key,action)).map(action=>({resourceId:r.id,action})))].sort((a,b)=>a.resourceId-b.resourceId||a.action.localeCompare(b.action));
  return {id:s.subject.id,name:s.subject.name,revision:s.revision,changes,denialsBefore:s.denied,denialsAfter,warnings:[
   ...(s.data.some(r=>ACCESS_ACTIONS.some(a=>r.actions[a].inheritedGranted||r.actions[a].domainGroups.length||r.actions[a].spaceGroups?.length))?['Наследуемые права сохраняются. Отзыв прямого назначения не отменяет доступ через группы.']:[]),
   ...(denialsAfter.length?['Персональные запреты имеют приоритет над разрешениями.']:[]),
@@ -84,13 +88,13 @@ export async function departmentPlan(event:H3Event,input:ScopeRequest,revisions?
    if(added.length)await (model as any).createMany({data:added.map(c=>({[fk]:p.id,resourceId:c.resourceId,action:c.action,grantedByLogin:actor.user.login}))});
    const denialChange=JSON.stringify(p.denialsBefore)!==JSON.stringify(p.denialsAfter);
    if(input.kind==='user'&&input.denied!==null&&denialChange){
-    const resources=await tx.accessResource.findMany({where:{key:{startsWith:input.scope+'.'}},select:{id:true,key:true}});
+    const resources=await tx.accessResource.findMany({where:{key:input.scope==='ointo'?{in:[...oitoKeys]}:{startsWith:input.scope+'.'}},select:{id:true,key:true}});
     const ids=resources.filter(r=>!isRrdResource(r.key)).map(r=>r.id);
     await tx.userPermissionDeny.deleteMany({where:{userId:p.id,resourceId:{in:ids}}});
     const denials=p.denialsAfter.filter(d=>ids.includes(d.resourceId));
     if(denials.length)await tx.userPermissionDeny.createMany({data:denials.map(d=>({...d,userId:p.id}))});
    }
-   if(p.changes.length||denialChange)await writeAuditEvent({event,db:tx,category:'ADMIN',action:'UPDATE',result:'SUCCESS',resourceKey:input.scope+'.access-admin',entityType:'DepartmentAccess',actorUserId:actor.user.id,actorLogin:actor.user.login,actorEmail:actor.user.email||actor.user.login||`user:${actor.user.id}`,actorAuthType:actor.user.authType,targetUserId:input.kind==='user'?p.id:undefined,note:`Права подразделения: ${input.scope} — ${p.name}`,changes:{subject:{before:{kind:input.kind,id:p.id},after:{kind:input.kind,id:p.id}},permissions:{before:p.changes.map(c=>({resourceId:c.resourceId,action:c.action,granted:!c.granted})),after:p.changes.map(c=>({resourceId:c.resourceId,action:c.action,granted:c.granted}))},denials:{before:p.denialsBefore,after:p.denialsAfter}}});
+   if(p.changes.length||denialChange)await writeAuditEvent({event,db:tx,category:'ADMIN',action:'UPDATE',result:'SUCCESS',resourceKey:input.scope+'.access-admin',entityType:'DepartmentAccess',actorUserId:actor.user.id,actorLogin:actor.user.login,actorEmail:actor.user.email||actor.user.login||`user:${actor.user.id}`,actorAuthType:actor.user.authType,targetUserId:input.kind==='user'?p.id:undefined,note:`Права подразделения: ${input.scope==='ointo'?'ОИТО':input.scope} — ${p.name}`,changes:{subject:{before:{kind:input.kind,id:p.id},after:{kind:input.kind,id:p.id}},permissions:{before:p.changes.map(c=>({resourceId:c.resourceId,action:c.action,granted:!c.granted})),after:p.changes.map(c=>({resourceId:c.resourceId,action:c.action,granted:c.granted}))},denials:{before:p.denialsBefore,after:p.denialsAfter}}});
   }
   return {subjects,count:subjects.reduce((n,p)=>n+p.changes.length+(JSON.stringify(p.denialsBefore)!==JSON.stringify(p.denialsAfter)?1:0),0)} satisfies ScopePlan;
  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable,maxWait:5000,timeout:20000}).catch(error=>{

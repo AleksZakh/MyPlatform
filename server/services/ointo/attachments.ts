@@ -44,7 +44,7 @@ export async function readAttachment(event:H3Event) {
   let opened:Awaited<ReturnType<typeof openBlob>>;
   try { opened=access.scanStatus==='NOT_SCANNED'?await openUnscannedBlob(link.blob):await openBlob(link.blob); }
   catch(error) {
-    if(error instanceof StorageError) throw createError({statusCode:503,message:'Хранилище ОИНТО недоступно или файл не прошёл проверку.',data:{code:error.code}});
+    if(error instanceof StorageError) throw createError({statusCode:503,message:'Хранилище ОИТО недоступно или файл не прошёл проверку.',data:{code:error.code}});
     throw error;
   }
   let stream:ReturnType<typeof opened.handle.createReadStream>|undefined;

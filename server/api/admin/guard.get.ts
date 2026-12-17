@@ -28,7 +28,7 @@ export default defineEventHandler(
       if(!actor.isSystemAdmin)throw createError({statusCode:403,message:'Недостаточно прав. Обратитесь к администратору.'});
     }
     if(['/admin/access','/admin/access-roles'].includes(page)){
-      for(const scope of ['lab','diagnostic'] as const){try{await requireDepartmentManager(event,scope,true);return {success:true,allowed:true};}catch(e:any){if(e.statusCode!==403)throw e;}}
+      for(const scope of ['lab','diagnostic','ointo'] as const){try{await requireDepartmentManager(event,scope,true);return {success:true,allowed:true};}catch(e:any){if(e.statusCode!==403)throw e;}}
       throw createError({statusCode:403,message:'Недостаточно прав. Обратитесь к администратору.'});
     }
     const permission =

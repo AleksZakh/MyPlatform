@@ -13,7 +13,7 @@ export default defineEventHandler(async event => {
     useRuntimeConfig(event).adminLogins, false, membership))
   const canView = (key: string) => snapshot.data.some(r => r.key === key && r.actions.VIEW.effectiveGranted)
   const departments = await prisma.department.findMany({ where: { isActive: true }, select: { key: true, name: true }, orderBy: { name: 'asc' } })
-  const departmentManager = ['lab.access-admin','diagnostic.access-admin'].some(key => snapshot.data.some(r => r.key===key && r.actions.UPDATE.effectiveGranted))
+  const departmentManager = ['lab.access-admin','diagnostic.access-admin','ointo.access-admin'].some(key => snapshot.data.some(r => r.key===key && r.actions.UPDATE.effectiveGranted))
   const tools = (canView('admin.center') || departmentManager) ? toolPages.filter(t => t.to === '/admin/access' && departmentManager ? true : t.to === '/admin/statistics' ? isStatisticsOwner(actor.user) : t.adminOnly ? actor.isSystemAdmin : !!t.resource && canView(t.resource))
     .map(({ label, to, description, icon }) => ({ label, to, description, icon })) : []
   const sections: NavigationData['sections'] = [{ label: 'Главная', to: '/' }, { label: 'Пользователи online', to: '/online' }]

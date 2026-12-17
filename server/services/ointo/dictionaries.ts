@@ -60,7 +60,8 @@ export async function listDictionaries(event: H3Event) {
     const kind = dictionaryKind(getRouterParam(event,'kind'));
     const { q, page, archived } = parseDictionaryQuery(getQuery(event));
     const textCondition = kind === 'catalog' ? Prisma.sql` OR strpos(lower(coalesce(d."shortName",'')), lower(${q})) > 0 OR strpos(lower(coalesce(d.model,'')), lower(${q})) > 0 OR strpos(lower(coalesce(m.name,'')), lower(${q})) > 0` : Prisma.empty;
-    const where = Prisma.sql`WHERE (${archived} OR d."isActive") AND (${q} = '' OR strpos(lower(d.name),lower(${q})) > 0 OR strpos(lower(d.code),lower(${q})) > 0 ${textCondition})`;
+    const searchName = kind==='orgDepartments'||kind==='territories' ? Prisma.sql`CASE WHEN btrim(d.name) ~ '^[Оо][Ии][Нн][Тт][Оо]$' THEN 'ОИТО' WHEN d.code IN ('LEGACY-DEPT-329844F06CE314A0CC383D7F','LEGACY-TERR-329844F06CE314A0CC383D7F') AND btrim(d.name) ~ '^[Оо][Ии][Тт][Оо]$' THEN 'ОИТО (архив, уточнить)' ELSE d.name END` : Prisma.sql`d.name`;
+    const where = Prisma.sql`WHERE (${archived} OR d."isActive") AND (${q} = '' OR strpos(lower(${searchName}),lower(${q})) > 0 OR strpos(lower(d.code),lower(${q})) > 0 ${textCondition})`;
     return await prisma.$transaction(async tx => {
       const [count] = await tx.$queryRaw<{total: bigint}[]>`SELECT count(*) AS total FROM ${table(kind)} d ${joins(kind)} ${where}`;
       const data = await tx.$queryRaw<OintoDictionaryRow[]>`SELECT d.* ${labels(kind)} FROM ${table(kind)} d ${joins(kind)} ${where} ORDER BY d.name, d.id LIMIT ${PAGE_SIZE} OFFSET ${(page-1)*PAGE_SIZE}`;
@@ -152,7 +153,7 @@ export async function saveDictionary(event: H3Event, edit: boolean) {
       const after = await one(tx,kind,saved.id);
       if (!after) throw new Error('OINTO: saved record missing');
       const snapshot = (r: OintoDictionaryRow) => Object.fromEntries(fields.map(k=>[k,(r as unknown as Record<string,unknown>)[k]]));
-      await writeAuditEvent({event,db:tx,category:'DATA',result:'SUCCESS',action:before?'UPDATE':'CREATE',resourceKey:RESOURCE,entityType:config[kind].entity,entityId:after.id,actorUserId:permission.userId,actorLogin:permission.login,note:`ОИНТО: ${before ? (data.isActive ? 'изменение' : 'архивирование') : 'создание'} — ${after.name}`,changes:before?computeAuditDelta(snapshot(before),snapshot(after)):buildCreateAuditDelta(snapshot(after),fields)});
+      await writeAuditEvent({event,db:tx,category:'DATA',result:'SUCCESS',action:before?'UPDATE':'CREATE',resourceKey:RESOURCE,entityType:config[kind].entity,entityId:after.id,actorUserId:permission.userId,actorLogin:permission.login,note:`ОИТО: ${before ? (data.isActive ? 'изменение' : 'архивирование') : 'создание'} — ${after.name}`,changes:before?computeAuditDelta(snapshot(before),snapshot(after)):buildCreateAuditDelta(snapshot(after),fields)});
       return {data:after};
     }, {timeout:15000,maxWait:5000});
   } catch(e) { return handleError(e); }

@@ -9,7 +9,10 @@ export function useLiveDepartmentAccess(){
  const loading=ref(false),reading=ref(false),busy=ref(false),error=ref(''),notice=ref('');
  const rights=ref<ScopeRights>({...liveRoles[0]!.rights}),denialMode=ref<'keep'|'replace'>('keep'),denied=ref<AccessActionName[]>([]);
  const plan=ref<ScopePlan|null>(null),plannedInput=ref<ScopeRequest|null>(null);
- const role=computed(()=>liveRoles.find(r=>liveCapabilities.every(c=>r.rights[c.key]===rights.value[c.key]))?.key||'custom');
+ const oitoRefresh=ref(0);
+ const availableRoles=computed(()=>scope.value==='ointo'?liveRoles.filter(r=>r.key!=='moderator'):liveRoles);
+ const availableCaps=computed(()=>scope.value==='ointo'?liveCapabilities.filter(c=>c.key!=='delete'&&c.key!=='restore'):liveCapabilities);
+ const role=computed(()=>availableRoles.value.find(r=>availableCaps.value.every(c=>r.rights[c.key]===rights.value[c.key]))?.key||'custom');
  let sequence=0,readSequence=0,timer:ReturnType<typeof setTimeout>|undefined,disposed=false;
  const headers={'x-space-access-change':'1'};
  const message=(e:any)=>e?.data?.data?.message||e?.data?.message||'Не удалось выполнить операцию. Обновите данные и повторите.';
@@ -27,7 +30,7 @@ export function useLiveDepartmentAccess(){
   finally{if(token===readSequence&&!disposed)reading.value=false;}
  }
  function toggle(id:number){if(busy.value)return;if(selected.value.includes(id))selected.value=selected.value.filter(i=>i!==id);else if(scope.value==='other')selected.value=[id];else if(selected.value.length<10)selected.value=[...selected.value,id];else error.value='Для одной операции выберите не более 10 получателей.';}
- function setRole(key:string){const r=liveRoles.find(r=>r.key===key);if(r)rights.value={...r.rights};}
+ function setRole(key:string){const r=liveRoles.find(r=>r.key===key);if(r)rights.value=scope.value==='ointo'?{...r.rights,delete:false,restore:false}:{...r.rights};}
  function setRight(key:keyof ScopeRights,value:boolean){rights.value[key]=value;if(!value&&key==='view')for(const c of liveCapabilities)rights.value[c.key]=false;else if(value)rights.value.view=true;if(key==='restore'&&value)rights.value.delete=true;if(key==='delete'&&!value)rights.value.restore=false;}
  async function preview(){
   if(scope.value==='other'||reading.value||!selected.value.length)return;
@@ -38,10 +41,11 @@ export function useLiveDepartmentAccess(){
  async function apply(){
   if(!plan.value||!plannedInput.value||busy.value)return;
   busy.value=true;error.value='';
-  try{await $fetch('/api/admin/access/department-apply',{method:'POST',headers,body:{...plannedInput.value,revisions:Object.fromEntries(plan.value.subjects.map(s=>[s.id,s.revision]))}});invalidate();notice.value='Права сохранены в БД. Все изменения записаны в журнал событий.';await read();}
+  try{await $fetch('/api/admin/access/department-apply',{method:'POST',headers,body:{...plannedInput.value,revisions:Object.fromEntries(plan.value.subjects.map(s=>[s.id,s.revision]))}});invalidate();if(scope.value==='ointo')oitoRefresh.value++;notice.value='Права сохранены в БД. Все изменения записаны в журнал событий.';await read();}
   catch(e){error.value=message(e);invalidate();}finally{busy.value=false;}
  }
  async function init(){loading.value=true;try{metadata.value=await $fetch<{scopes:{key:DepartmentScope;name:string}[];isSystemAdmin:boolean}>('/api/admin/access/departments');if(!metadata.value?.scopes.length&&!metadata.value?.isSystemAdmin){error.value='Нет полномочий для управления доступом подразделений.';return;}scope.value=metadata.value!.scopes[0]?.key||'other';await load();}catch(e){error.value=message(e);}finally{loading.value=false;}}
+ watch(scope,(next,prev)=>{if(next==='ointo'||prev==='ointo'){setRole('observer');denied.value=[];denialMode.value='keep';invalidate();notice.value='';}});
  watch([scope,kind],()=>{if(!metadata.value)return;clearTimeout(timer);sequence++;readSequence++;snapshots.value=[];selected.value=[];invalidate();denialMode.value='keep';void load();});
  watch(search,()=>{sequence++;readSequence++;selected.value=[];snapshots.value=[];invalidate();clearTimeout(timer);timer=setTimeout(load,250);});
  watch(selected,()=>{void read();});
@@ -49,5 +53,5 @@ export function useLiveDepartmentAccess(){
  watch(kind,v=>{if(route.query.kind!==v)void router.replace({query:{...route.query,kind:v}});});
  watch(()=>route.query.kind,v=>{if(['user','department','domainGroup','spaceGroup'].includes(String(v)))kind.value=v as AccessSubjectKind;});
  onMounted(init);onBeforeUnmount(()=>{disposed=true;sequence++;readSequence++;clearTimeout(timer);});
- return {scope,kind,metadata,subjects,selected,snapshots,search,hasMore,loading,reading,busy,error,notice,rights,role,denialMode,denied,plan,plannedInput,load,read,toggle,setRole,setRight,preview,apply,init};
+ return {oitoRefresh,availableRoles,availableCaps,scope,kind,metadata,subjects,selected,snapshots,search,hasMore,loading,reading,busy,error,notice,rights,role,denialMode,denied,plan,plannedInput,load,read,toggle,setRole,setRight,preview,apply,init};
 }

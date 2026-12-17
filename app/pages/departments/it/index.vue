@@ -4,5 +4,5 @@ import UnderConstruction from '~/components/coming-soon/UnderConstruction.vue';
 </script>
 
 <template>
-  <UnderConstruction section="ИТ и разработка" />
+  <UnderConstruction section="Отдел информационных технологий (ОИТ)" />
 </template>

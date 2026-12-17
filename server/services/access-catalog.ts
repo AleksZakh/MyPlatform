@@ -6,6 +6,7 @@ import { REVIEWED_DOCUMENTS_RESOURCE, REVIEWED_DOCUMENTS_AUDIT_RESOURCE, REVIEWE
 /** Explicit operations for non-table resources. Extend here when adding a feature. */
 const featureActions: Readonly<Record<string, readonly AccessActionName[]>> = {
   [OINTO_RESOURCE]: ['VIEW'],
+  'ointo.access-admin': ['VIEW', 'UPDATE'],
   'ointo.dictionaries': ['VIEW', 'CREATE', 'UPDATE'],
   'ointo.registry': ['VIEW', 'CREATE', 'UPDATE'],
   'upts.access-admin': ['VIEW', 'UPDATE'],

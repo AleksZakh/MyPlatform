@@ -1,15 +1,16 @@
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import type { AccessActionName, AccessChange, AccessSnapshot, AccessSubjectKind, AccessRow } from '~~/shared/types/access-management'
 
-export function useAccessMatrix(kind: AccessSubjectKind, id: number, resourceKeys?: readonly string[]) {
+export function useAccessMatrix(kind: AccessSubjectKind, id: number, resourceKeys?: readonly string[], excludeDepartments = false) {
   // An explicit resource set has its own draft and saving state. Keep the full
   // server revision, but never retain or submit rows outside the selected set.
   const scopeKeys = resourceKeys ? new Set(resourceKeys) : null
-  const stateId = `${kind}:${id}${scopeKeys ? ':resources:' + JSON.stringify([...scopeKeys].sort()) : ''}`
+  const stateId = `${kind}:${id}${excludeDepartments ? ':general' : ''}${scopeKeys ? ':resources:' + JSON.stringify([...scopeKeys].sort()) : ''}`
   function scopedSnapshot(response: AccessSnapshot): AccessSnapshot {
-    if (!scopeKeys) return response
-    const data = response.data.filter(row => scopeKeys.has(row.key))
-    return { ...response, data, summary: {
+    if (!scopeKeys && !excludeDepartments) return response
+    const data = response.data.filter(row => scopeKeys ? scopeKeys.has(row.key) : !/^(lab|diagnostic|upts|ointo)\./.test(row.key))
+    const actions = scopeKeys?.has('ointo.section') ? response.actions.filter(a=>a!=='DELETE') : response.actions
+    return { ...response, actions, data, summary: {
       totalResources: data.length,
       directPermissions: data.reduce((n, row) => n + response.actions.filter(a => row.actions[a].directGranted).length, 0),
       effectivePermissions: data.reduce((n, row) => n + response.actions.filter(a => row.actions[a].effectiveGranted).length, 0),

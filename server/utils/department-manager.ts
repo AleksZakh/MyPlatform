@@ -35,33 +35,37 @@ function normalizeDepartmentText(value: string | null | undefined): string {
     .replace(/\s+/g, ' ').trim();
 }
 
-const ointoNames = new Set([
-  normalizeDepartmentText(OINTO_TITLE),
-  'отдел инженерно-технического обеспечения (оинто)',
-  'оинто (отдел инженерно-технического обеспечения)',
-  'оинто',
+// Classify only explicit, unambiguous AD department labels. This never grants access.
+const engineering = 'отдел инженерно-технического обеспечения';
+const information = 'отдел информационных технологий';
+const informationLegacy = 'отдел информационно-технического обеспечения';
+const namedForms = (name:string,abbr:string) => [name, name+' ('+abbr+')', abbr+' ('+name+')'];
+const engineeringNames = new Set([
+  normalizeDepartmentText(OINTO_TITLE), 'оинто',
+  ...namedForms(engineering,'оинто'), ...namedForms(engineering,'оито'),
+  'управление транспортно-технического обеспечения, '+engineering,
 ]);
-const ointoHeadPositions = new Set([
-  'начальник отдела', 'руководитель отдела',
-  'начальник оинто', 'руководитель оинто',
-  'начальник отдела инженерно-технического обеспечения',
-  'руководитель отдела инженерно-технического обеспечения',
-  'начальник отдела инженерно-технического обеспечения (оинто)',
-  'руководитель отдела инженерно-технического обеспечения (оинто)',
+const itNames = new Set([
+  'оит', ...namedForms(information,'оит'), ...namedForms(informationLegacy,'оито'),
+  ...namedForms(informationLegacy,'оит'),
 ]);
 
 type OintoDirectoryUser = Pick<DirectoryUser, 'department' | 'position' | 'fullName' | 'accountDisabled'>;
-
-/** Never guess the head by seniority or choose one of several candidates. */
-export function resolveOintoDirectory(users: readonly OintoDirectoryUser[]): {
-  manager: { name: string; avatar: string } | null;
-  employeeCount: number | null;
-} {
-  const members = users.filter(user => ointoNames.has(normalizeDepartmentText(user.department)));
-  const active = members.filter(user => !user.accountDisabled);
-  const heads = active.filter(user => user.fullName?.trim() && ointoHeadPositions.has(normalizeDepartmentText(user.position)));
+function directorySummary(users:readonly OintoDirectoryUser[], names:ReadonlySet<string>, headTitles:string[]){
+  const members=users.filter(u=>names.has(normalizeDepartmentText(u.department)));
+  const active=members.filter(u=>!u.accountDisabled);
+  const titles=new Set(['начальник отдела','руководитель отдела',
+    ...headTitles.map(title=>title.replace(/^отдел /,'отдела ')).flatMap(title=>['начальник '+title,'руководитель '+title])]);
+  const heads=active.filter(u=>u.fullName?.trim() && titles.has(normalizeDepartmentText(u.position)));
   return {
-    manager: heads.length === 1 ? { name: heads[0]!.fullName.trim().replace(/\s+/g, ' '), avatar: '' } : null,
-    employeeCount: members.length ? active.length : null,
+    manager:heads.length===1?{name:heads[0]!.fullName.trim().replace(/\s+/g,' '),avatar:''}:null,
+    employeeCount:members.length?active.length:null,
   };
+}
+
+export function resolveOintoDirectory(users:readonly OintoDirectoryUser[]){
+  return directorySummary(users,engineeringNames,['оинто','оито',...engineeringNames]);
+}
+export function resolveItDirectory(users:readonly OintoDirectoryUser[]){
+  return directorySummary(users,itNames,['оито',...itNames]);
 }

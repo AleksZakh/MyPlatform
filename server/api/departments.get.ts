@@ -1,7 +1,7 @@
 // Other department metadata is unchanged; ULK has a dedicated short-lived AD group snapshot.
 import { defineEventHandler } from 'h3';
 import { adCache } from '../utils/adCache';
-import { resolveDepartmentManager, resolveOintoDirectory } from '../utils/department-manager';
+import { resolveDepartmentManager, resolveOintoDirectory, resolveItDirectory } from '../utils/department-manager';
 import { resolveLabDirectory } from '../services/lab-department-directory.service';
 import { REVIEWED_DOCUMENTS_TITLE, REVIEWED_DOCUMENTS_TAB } from '../../shared/lab-reviewed-documents/catalog';
 import { OINTO_TITLE, OINTO_PATH, OINTO_SECTIONS } from '../../shared/ointo';
@@ -9,6 +9,7 @@ export default defineEventHandler(async event => {
   const [cachedUsers, lab] = await Promise.all([adCache.getUsers(), resolveLabDirectory(event)]);
   const uptsManager = resolveDepartmentManager(cachedUsers, 'Евгений Миронычев');
   const ointo = resolveOintoDirectory(cachedUsers);
+  const technology = resolveItDirectory(cachedUsers);
   return [
     {
       id: 'hr',
@@ -24,11 +25,11 @@ export default defineEventHandler(async event => {
     },
     {
       id: 'it',
-      name: 'IT и Разработка',
+      name: 'Отдел информационных технологий (ОИТ)',
       slug: '/departments/it',
       icon: 'streamline-freehand-color:desktop-computer-pc',
-      manager: { name: 'Михаил Руденко', avatar: '' },
-      employeeCount: 45,
+      manager: technology.manager,
+      employeeCount: technology.employeeCount,
       quickLinks: [
         { label: 'Техподдержка', url: '/departments/it/ticket' },
         { label: 'База знаний', url: '/departments/it/wiki' },

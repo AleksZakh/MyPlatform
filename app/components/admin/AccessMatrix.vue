@@ -4,11 +4,12 @@ import type { AccessActionName, AccessRow, AccessSnapshot, AccessSubjectKind } f
 import { useAccessMatrix } from '~/composables/useAccessMatrix'
 
 const props = defineProps<{ kind: AccessSubjectKind; subjectId: number; excludeDepartments?: boolean; resourcePrefix?: string; resourceKeys?: readonly string[] }>()
-const emit = defineEmits<{ updated: [snapshot: AccessSnapshot] }>()
+const emit = defineEmits<{ updated: [snapshot: AccessSnapshot]; saved: [] }>()
 // Parent keys this component by subject: in-flight responses never update another subject.
 const { snapshot, loading, saving, error, notice, needsReload, search, onlyAssigned,
-  group, groups, rows: allRows, labels, load, toggle, toggleAll, selected, canSet, dirtyCount, apply, reset } = useAccessMatrix(props.kind, props.subjectId, props.resourceKeys)
-const rows=computed(()=>props.resourcePrefix?allRows.value.filter(r=>r.key.startsWith(props.resourcePrefix!)):props.excludeDepartments?allRows.value.filter(r=>!r.key.startsWith('lab.')&&!r.key.startsWith('diagnostic.')&&!r.key.startsWith('upts.')):allRows.value)
+  group, groups, rows: allRows, labels, load, toggle, toggleAll, selected, canSet, dirtyCount, apply, reset } = useAccessMatrix(props.kind, props.subjectId, props.resourceKeys, props.excludeDepartments)
+const rows=computed(()=>props.resourcePrefix?allRows.value.filter(r=>r.key.startsWith(props.resourcePrefix!)):props.excludeDepartments?allRows.value.filter(r=>!r.key.startsWith('lab.')&&!r.key.startsWith('diagnostic.')&&!r.key.startsWith('upts.')&&!r.key.startsWith('ointo.')):allRows.value)
+watch(saving, (current,previous)=>{ if(previous && !current && !error.value && !dirtyCount.value) emit('saved') })
 watch(snapshot, value => { if (value) emit('updated', value) })
 
 function sourceText(row: AccessRow, action: AccessActionName): string {
