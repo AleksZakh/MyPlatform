@@ -1,19 +1,71 @@
 <script setup lang="ts">
-import { toRef } from 'vue'
+import { ref, toRef, watch } from 'vue'
 import type { StructureMember } from '~~/shared/types/structure-member'
-import { useDepartmentMemberPicker, memberKey } from '~/composables/useDepartmentMemberPicker'
+import { useDepartmentMemberPicker, memberKey, memberLogin } from '~/composables/useDepartmentMemberPicker'
 import { formatStructureMemberName } from '~/utils/format-structure-member-name'
-const props = defineProps<{ members: StructureMember[]; busy: boolean; progress: string; compact?: boolean }>()
+const props = defineProps<{ members: StructureMember[]; busy: boolean; progress: string; compact?: boolean; targetName?: string }>()
 const emit = defineEmits<{ add: [items: StructureMember[]] }>()
-const { rows, selected, department, departmentSearch, search, loading, error, warning, visibleDepartments,
+const { rows, selected, globalSearch, searching, matches, department, departmentSearch, search, loading, error, warning, visibleDepartments,
   departmentRows, visibleRows, included, checked, state, toggle, chosen, load } = useDepartmentMemberPicker(toRef(props, 'members'), toRef(props, 'busy'))
+const globalInput = ref<HTMLInputElement | null>(null)
+const results = ref<HTMLElement | null>(null)
+watch(globalSearch, () => { if (results.value) results.value.scrollTop = 0 })
+function clearSearch() {
+  globalSearch.value = ''
+  globalInput.value?.focus()
+}
+function accountState(m: StructureMember) {
+  if (m.cachedOnly) return m.accountDisabled ? 'Отключён в AD' : 'Только кэш AD'
+  return m.status === 'ACTIVE' ? 'Активен' : 'Вход не разрешён'
+}
+function addOne(member: StructureMember) {
+  if (!props.busy && !loading.value && !included(member)) emit('add', [member])
+}
 </script>
 <template>
   <div class="member-picker" :class="{ 'member-picker--compact': compact }">
     <div class="picker-bar"><strong>Подбор сотрудников</strong><span>В каталоге: {{ rows.length }}</span><button :disabled="busy || loading" @click="load">Обновить список</button></div>
-    <p>Отметьте сотрудников или весь отдел. Выбор отдела добавляет его текущих сотрудников; будущие сотрудники автоматически не включаются.</p>
     <p v-if="loading" role="status">Загрузка сотрудников…</p><p v-if="error" role="alert">{{ error }}</p><p v-if="warning" role="status">{{ warning }}</p>
-    <div class="picker-columns">
+    <div class="directory-search">
+      <label class="directory-input">
+        <span>Поиск по всем отделам</span>
+        <input ref="globalInput" v-model="globalSearch" placeholder="ФИО, логин или ID сотрудника"
+          autocomplete="off" maxlength="160" :disabled="busy" @keydown.esc.prevent="clearSearch"
+          @keydown.enter.prevent />
+      </label>
+      <button v-if="globalSearch" type="button" :disabled="busy" @click="clearSearch">Очистить</button>
+    </div>
+    <template v-if="searching">
+      <div class="directory-summary">
+        <span role="status">Найдено сотрудников — {{ matches.length }}</span>
+        <strong :title="targetName">{{ targetName?.trim() ? 'Группа «' + targetName.trim() + '»' : 'Новая группа' }}</strong>
+      </div>
+      <div ref="results" class="directory-results" role="region" aria-label="Результаты поиска по всем отделам">
+        <p v-if="!matches.length && !loading && !error" class="directory-empty">
+          Сотрудники не найдены. Проверьте фамилию, логин или ID.
+        </p>
+        <ul v-else>
+          <li v-for="m in matches" :key="memberKey(m)" class="directory-row">
+            <div class="directory-person">
+              <strong>{{ m.name }}</strong>
+              <small>{{ [memberLogin(m), !m.cachedOnly && m.id > 0 ? 'ID ' + m.id : ''].filter(Boolean).join(' · ') }}</small>
+              <small>{{ m.departmentName || 'Без отдела' }}</small>
+            </div>
+            <div class="directory-action">
+              <small>{{ accountState(m) }}</small>
+              <span v-if="included(m)" class="directory-included">Уже в составе</span>
+              <button v-else type="button" class="primary" :disabled="busy || loading"
+                :aria-label="'Добавить ' + m.name + ' (' + memberLogin(m) + ') в группу ' + (targetName || '')"
+                @click="addOne(m)">Добавить</button>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <p v-if="chosen.length">В отделах отдельно отмечено сотрудников — {{ chosen.length }}. Кнопка «Добавить» добавит только одного человека.</p>
+      <p role="status">{{ progress || 'После добавления нажмите «Сохранить группу и состав».' }}</p>
+    </template>
+    <p v-show="!searching">Или выберите сотрудников по отделам. Галочка рядом с отделом отмечает всех его текущих сотрудников.</p>
+    <div v-show="!searching" class="picker-columns">
       <section aria-label="Отделы для подбора"><label>Отделы<input v-model="departmentSearch" placeholder="Найти отдел" :disabled="busy" /></label>
         <div class="department-list"><div v-for="d in visibleDepartments" :key="d" class="department-row" :class="{ current: department === d }">
           <input type="checkbox" :aria-label="`Выбрать сотрудников отдела ${d}`" :checked="state(departmentRows(d)).all" :indeterminate="state(departmentRows(d)).some" :disabled="busy || loading" @change="toggle(departmentRows(d), ($event.target as HTMLInputElement).checked)" />
@@ -26,8 +78,8 @@ const { rows, selected, department, departmentSearch, search, loading, error, wa
         </tbody></table><p v-if="!visibleRows.length && !loading">Сотрудники не найдены.</p></div>
       </section>
     </div>
-    <div class="picker-bar"><span>Выбрано новых: {{ chosen.length }}</span><button :disabled="busy || !chosen.length" @click="selected = new Set()">Снять выбор</button><button class="primary" :disabled="busy || loading || !chosen.length" @click="emit('add', [...chosen])">Добавить выбранных ({{ chosen.length }})</button><span role="status">{{ progress }}</span></div>
-    <p>Для сотрудников из кэша сразу создаются записи Space без разрешения входа. Затем сохраните состав группы. Созданные записи останутся и при отмене редактирования.</p>
+    <div v-show="!searching" class="picker-bar"><span>Выбрано новых: {{ chosen.length }}</span><button :disabled="busy || !chosen.length" @click="selected = new Set()">Снять выбор</button><button class="primary" :disabled="busy || loading || !chosen.length" @click="emit('add', [...chosen])">Добавить выбранных ({{ chosen.length }})</button><span role="status">{{ progress }}</span></div>
+    <p>При добавлении из кэша AD сразу создаётся запись Space без права входа. Она останется и при отмене изменений группы.</p>
   </div>
 </template>
 <style scoped>
@@ -107,4 +159,27 @@ table { width:100%; border-collapse:collapse; text-align:left; }th,td { padding:
     min-height: 230px;
   }
 }
+.directory-search, .directory-summary {
+  display:flex; align-items:flex-end; gap:8px; min-width:0;
+}
+.directory-summary { justify-content:space-between; align-items:center; flex-wrap:wrap; gap:3px 10px; }
+.directory-summary strong { max-width:100%; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.member-picker .directory-input { flex:1; min-width:0; gap:4px; margin:0; }
+.member-picker .directory-input > span { font-weight:600; }
+.member-picker .directory-input input { box-sizing:border-box; }
+.member-picker .directory-input input:focus { outline:2px solid var(--space-accent, #2563b8); outline-offset:1px; }
+.directory-results {
+  height:330px; min-height:85px; overflow:auto; overscroll-behavior:contain;
+  border:1px solid var(--space-line, #dce4ed); border-radius:5px;
+}
+.member-picker--compact > .directory-results { flex:1 1 0; height:auto; }
+.directory-results ul { padding:0; margin:0; list-style:none; }
+.directory-results .directory-empty { padding:12px; margin:0; }
+.directory-row { display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; padding:8px 10px; }
+.directory-row + .directory-row { border-top:1px solid var(--space-line, #e4eaf1); }
+.directory-person { flex:1 1 155px; min-width:0; overflow-wrap:anywhere; }
+.directory-person small, .directory-action small { margin-top:2px; }
+.directory-action { display:flex; align-items:flex-end; gap:4px; flex-direction:column; margin-left:auto; }
+.directory-included { color:var(--space-success, #15714f); font-weight:600; }
+.member-picker--compact:has(.directory-search) { overflow:auto; }
 </style>

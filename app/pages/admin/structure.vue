@@ -251,6 +251,7 @@ const {
 
             <div class="picker-host">
               <DepartmentMemberPicker
+                :target-name="name"
                 :key="`${groupId ?? 'new'}:${groupDraftVersion}`"
                 :members="members"
                 :busy="busy"
