@@ -7,10 +7,12 @@ import {bands,blankFilters,filterSchedules,options,prepare,type Entry,type Field
 import RegistryWorkspace from './RegistryWorkspace.vue'
 import TripDateInput from '../diagnostic/trips/TripDateInput.vue'
 
+import ReviewQueue from './ReviewQueue.vue'
 import ReminderPreview from './ReminderPreview.vue'
 import type {PersonalNotice} from '~~/shared/ointo-reminders'
 
 const route=useRoute(),router=useRouter()
+const reviewing=ref(false)
 const admin=ref(false),showPreview=ref(false)
 const notice=shallowRef<PersonalNotice|null>(null)
 const noticeId=computed(()=>typeof route.query.notice==='string'?route.query.notice:'')
@@ -52,7 +54,7 @@ async function load(){
   busy.value=true;error.value=''
   try{
     const data=await $fetch<ScheduleData & {canPreviewReminders?:boolean}>('/api/ointo/metrology',{retry:0})
-    const active=noticeId.value?(await $fetch<PersonalNotice[]>('/api/ointo/reminders',{retry:0})).find(x=>x.id===noticeId.value):null
+    const active=noticeId.value?(await $fetch<PersonalNotice[]>('/api/ointo/reminders',{query:{notice:noticeId.value},retry:0})).find(x=>x.id===noticeId.value):null
     if(current!==ticket)return
     admin.value=!!data.canPreviewReminders
     notice.value=active||null
@@ -99,9 +101,11 @@ defineExpose({canExport,exporting,download})
     <header class="line">
       <h1>Метрология</h1>
       <span v-if="baseDay" class="asof"><Icon name="lucide:calendar-days"/> На {{ fmt(baseDay) }}</span>
+      <button v-if="admin" type="button" @click="reviewing=true"><Icon name="lucide:clipboard-check"/> На проверку</button>
       <button v-if="admin" type="button" @click="showPreview=true"><Icon name="lucide:bell"/> Напоминания</button>
       <button type="button" aria-label="Обновить графики" title="Обновить графики" :disabled="busy" @click="load"><Icon name="lucide:refresh-cw"/></button>
     </header>
+    <ReviewQueue v-if="admin&&reviewing" @close="reviewing=false" @changed="load"/>
     <ReminderPreview v-if="admin&&showPreview" @close="showPreview=false"/>
     <div v-if="noticeId" class="line notice">
       <span v-if="busy">Загрузка сводки…</span>

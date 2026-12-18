@@ -14,7 +14,9 @@ const tabs = [
   { key: 'notifications', label: 'Уведомления', icon: 'i-lucide-bell' },
 ] as const;
 type ProfileTab = typeof tabs[number]['key'];
-const activeTab = ref<ProfileTab>('personal');
+const profileRoute = useRoute();
+const activeTab = ref<ProfileTab>(profileRoute.query.tab === 'notifications' ? 'notifications' : 'personal');
+watch(() => profileRoute.query.tab, tab => { if (tab === 'notifications') activeTab.value = 'notifications'; });
 
 function onTabKeydown(event: KeyboardEvent, index: number) {
   let next = index;
@@ -143,6 +145,13 @@ async function sendTestEmail() {
           <p class="profile-hint">Ошибки и предупреждения остаются видимыми. Счётчик непрочитанных сообщений не отключается. Для звука браузеру может потребоваться взаимодействие со страницей.</p>
           <!-- SPACE_AUTOMATIC_EMAIL_PREFERENCES_V1 -->
           <p class="profile-hint">Автоматические письма о рабочих событиях можно отключить. Уведомления в Space, тестовое письмо, письма для входа и восстановления доступа, а также отправленные вручную документы и ссылки не отключаются. Изменения действуют после нажатия «Применить».</p>
+          <fieldset :disabled="busy" class="profile-fields profile-notification-fields oito-notification-options">
+            <legend>ОИТО · Метрология</legend>
+            <label class="profile-checkbox"><input type="checkbox" v-model="draft.notifications.oitoBell">Показывать напоминания в Space</label>
+            <label class="profile-checkbox"><input type="checkbox" v-model="draft.notifications.oitoEmail">Получать напоминания по электронной почте</label>
+          </fieldset>
+          <p class="profile-hint">Напоминания о поверке, калибровке и аттестации приходят только при включённой рассылке и наличии доступа. Снимите обе отметки и нажмите «Применить», чтобы отключить их.</p>
+          <p v-if="!draft.notifications.emailNotifications" class="profile-hint">Автоматические письма отключены для всего Space. Письма ОИТО также не придут.</p>
           <div class="profile-mail-test">
             <div>
               <h3>Проверка электронной почты</h3>
@@ -240,4 +249,9 @@ html.dark:not([data-space-contrast="high"]) .space-profile .profile-error { colo
   .profile-settings-grid, .space-profile .profile-grid, .profile-notification-fields, .space-profile .profile-identity { grid-template-columns: minmax(0, 1fr); }
   .profile-mail-test { align-items: stretch; }
 }
+</style>
+
+<style scoped>
+.oito-notification-options{margin:16px 0 8px;padding:12px 0;border:0;border-top:1px solid var(--work-line,#b5c4d4)}
+.oito-notification-options legend{font-size:15px;font-weight:600;padding-right:12px}
 </style>

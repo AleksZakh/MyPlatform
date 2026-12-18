@@ -32,12 +32,14 @@ export const notificationsSchema = z.object({
   information: z.boolean().default(true), success: z.boolean().default(true),
   chatPopup: z.boolean().default(true), chatSound: z.boolean().default(false),
   emailNotifications: z.boolean().default(true),
+  oitoBell: z.boolean().default(true), oitoEmail: z.boolean().default(true),
 }).strict();
 // SPACE_AUTOMATIC_EMAIL_PREFERENCES_V1: PATCH must not silently enable email for older clients.
 const notificationPatchSchema = z.object({
   information: z.boolean().optional(), success: z.boolean().optional(),
   chatPopup: z.boolean().optional(), chatSound: z.boolean().optional(),
   emailNotifications: z.boolean().optional(),
+  oitoBell: z.boolean().optional(), oitoEmail: z.boolean().optional(),
 }).strict();
 const ids = z.array(z.string().min(1).max(120)).max(100);
 export const tableSchema = z.object({ visibleColumns: ids.min(1), columnOrder: ids }).strict().nullable();
@@ -51,9 +53,16 @@ export type UserPreferences = z.infer<typeof preferencesSchema>;
 export function defaultPreferences(): UserPreferences { return preferencesSchema.parse({}); }
 export function normalizePreferences(value: unknown): UserPreferences {
   const result = preferencesSchema.safeParse(value);
-  return result.success ? result.data : defaultPreferences();
+  if (result.success) return result.data;
+  const defaults = defaultPreferences();
+  // A malformed unrelated setting must never restore automatic mail or reminders.
+  const raw = (value as { notifications?: Record<string, unknown> } | null)?.notifications;
+  for (const key of ['emailNotifications', 'oitoBell', 'oitoEmail'] as const) {
+    if (raw?.[key] === false) defaults.notifications[key] = false;
+  }
+  return defaults;
 }
-export function allowNotification(settings: UserPreferences['notifications'], color?: string) {
+export function allowNotification(settings: Pick<UserPreferences['notifications'], 'success' | 'information'>, color?: string) {
   if (color === 'error' || color === 'warning') return true;
   return color === 'success' ? settings.success : settings.information;
 }

@@ -14,7 +14,7 @@ import { OINTO_REGISTRY_RESOURCE, REGISTRY_PAGE_SIZE, emptyAssignment, displayRe
 const props=defineProps<{cardOnly?:boolean}>()
 const emit=defineEmits<{changed:[]}>()
 const focusSchedule=ref<number>()
-async function openSchedule(assetId:number,scheduleId:number){
+async function openSchedule(assetId:number,scheduleId?:number){
   if(opening.value||editor.value)return
   focusSchedule.value=scheduleId
   error.value=''

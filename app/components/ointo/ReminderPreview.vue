@@ -38,7 +38,7 @@ onMounted(load)
       <template v-else>
         <h3>Получатели и примеры сводок</h3>
         <details v-for="person of plan.people" :key="person.name">
-          <summary><span>{{ person.name }}</span><span>Графиков — {{person.count}}</span><span>{{ states[person.status] }}</span><span>{{ states[person.mail]||'—' }}</span></summary>
+          <summary><span>{{ person.name }}</span><span>Графиков — {{person.count}}</span><span>{{ states[person.status] }}<small v-if="['PLANNED','SAVED','MUTED'].includes(person.status)" style="display:block">{{ person.bell?'В Space включено':'В Space отключено' }}</small></span><span>{{ person.mail?'Почта · '+states[person.mail]:'—' }}</span></summary>
           <pre>{{ person.example }}</pre>
         </details>
       </template>
