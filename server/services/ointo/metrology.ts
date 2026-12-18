@@ -1,5 +1,6 @@
+import { readServiceInput, saveDocuments } from './metro-documents'
 import { Prisma } from '@prisma/client'
-import { createError, getRouterParam, readBody, setHeader, type H3Event } from 'h3'
+import { createError, getRouterParam, setHeader, type H3Event } from 'h3'
 import { prisma } from '../../utils/prisma'
 import { writeAuditEvent, buildCreateAuditDelta } from '../../utils/auditLog'
 import { requirePermission } from '../access-control.service'
@@ -15,6 +16,7 @@ const conflict=(message:string):never=>{throw createError({statusCode:409,messag
 const bad=(message:string):never=>{throw createError({statusCode:400,message})}
 async function access(event:H3Event) {
   setHeader(event,'Cache-Control','private, no-store')
+  if(event.context.externalSessionRevoked)throw createError({statusCode:401})
   await requirePermission(event,'ointo.section','VIEW')
   await requirePermission(event,resource,'VIEW')
   try{return routeId(getRouterParam(event,'id'))}catch{return bad('Некорректный код карточки.')}
@@ -51,7 +53,9 @@ export async function getMetrology(event:H3Event):Promise<MetroData> {
     const schedules=await tx.ointoMaintenanceSchedule.findMany({where:{assetId},orderBy:[{effectiveFrom:'desc'},{id:'desc'}],
       include:{type:{select:{name:true}},records:{orderBy:[{performedDate:'desc'},{id:'desc'}],
         include:{author:{select:{fullName:true,login:true}},correctedBy:{select:{id:true}},documents:{select:{attachmentId:true}}}}}})
-    return {today:moscowDay(), types,periods:schedules.map(s=>({
+    const certificates=await tx.ointoAssetAttachment.findMany({where:{assetId,kind:'CERTIFICATE'},
+      orderBy:{id:'desc'},select:{id:true,originalName:true}})
+    return {today:moscowDay(), certificates, types,periods:schedules.map(s=>({
       id:s.id,typeId:s.typeId,name:s.type.name,version:s.version,intervalMonths:s.intervalMonths,
       effectiveFrom:iso(s.effectiveFrom),effectiveTo:optional(s.effectiveTo),initialDueDate:optional(s.initialDueDate),
       isSuspended:s.isSuspended,suspensionReason:s.suspensionReason,
@@ -66,7 +70,8 @@ export async function getMetrology(event:H3Event):Promise<MetroData> {
 export async function postMetrology(event:H3Event) {
   const assetId=await access(event)
   try{
-    const input=metroInput(await readBody<unknown>(event),moscowDay())
+    const request=await readServiceInput(event)
+    const input=metroInput(request.record,moscowDay())
     const action=input.supersedesId?'UPDATE':'CREATE'
     const actor=await requirePermission(event,resource,action)
     const performedDate=utc(input.performedDate)
@@ -106,7 +111,8 @@ export async function postMetrology(event:H3Event) {
         nextDueDate:input.nextDueDate?utc(input.nextDueDate):null,validUntil:input.validUntil?utc(input.validUntil):null,
         organization:input.organization,referenceNumber:input.referenceNumber,result:input.result,note:input.note,
         supersedesId:previousId,correctionReason:input.correctionReason,authorUserId:actor.userId}})
-      const delta={scheduleId,recordId:record.id,typeId:input.typeId,performedDate:input.performedDate,nextDueDate:input.nextDueDate,supersedesId:previousId}
+      const attachments=await saveDocuments(tx,assetId,record.id,previousId,request.ids,request.file)
+      const delta={attachments,scheduleId,recordId:record.id,typeId:input.typeId,performedDate:input.performedDate,nextDueDate:input.nextDueDate,supersedesId:previousId}
       await writeAuditEvent({event,db:tx,category:'DATA',result:'SUCCESS',action,resourceKey:resource,entityType:'OintoAsset',entityId:assetId,
         actorUserId:actor.userId,actorLogin:actor.login,note:previousId?'ОИТО. Исправление метрологической записи':'ОИТО. Метрологическое обслуживание',
         changes:buildCreateAuditDelta(delta,Object.keys(delta))})

@@ -11,12 +11,23 @@ import AssetAttachments from './AssetAttachments.vue';
 import type { AttachmentKind } from '~~/shared/ointo-attachments.mjs';
 import { OINTO_REGISTRY_RESOURCE, REGISTRY_PAGE_SIZE, emptyAssignment, displayRegistryDate, type AssignmentInput, type AccountingInput, type AccountingChoice, type RegistryRow, type RegistryPage, type RegistrySort, type RegistryRefKind } from '~~/shared/ointo-registry';
 
+const props=defineProps<{cardOnly?:boolean}>()
+const emit=defineEmits<{changed:[]}>()
+const focusSchedule=ref<number>()
+async function openSchedule(assetId:number,scheduleId:number){
+  if(opening.value||editor.value)return
+  focusSchedule.value=scheduleId
+  error.value=''
+  await open({id:assetId},true)
+  if(!editor.value)throw new Error(error.value||'Не удалось открыть карточку.')
+}
+defineExpose({openSchedule})
 const registryFormId=useId()
 const cardTabs=ref<HTMLElement>()
 const metroPanel=ref<InstanceType<typeof MetrologyPanel>|null>(null)
 const metroEditing=ref(false),metroSaving=ref(false),today=ref(moscowDay())
 let clock:ReturnType<typeof setInterval>|undefined
-onMounted(()=>{clock=setInterval(()=>{const d=moscowDay();if(d!==today.value){today.value=d;void load()}},60000)})
+onMounted(()=>{if(props.cardOnly)return;clock=setInterval(()=>{const d=moscowDay();if(d!==today.value){today.value=d;void load()}},60000)})
 onBeforeUnmount(()=>clearInterval(clock))
 const rows=ref<RegistryRow[]>([]),q=ref(''),page=ref(1),total=ref(0),sort=ref<RegistrySort>('name'),direction=ref<'asc'|'desc'>('asc'),mode=ref<'table'|'tree'>('table');
 const accountingFilter=ref('all'),compositionFilter=ref('all');
@@ -43,13 +54,13 @@ async function saveOrg(){const r=current.value;if(!r||saving.value||!canUpdate.v
 let generation=0,openGeneration=0,timer:ReturnType<typeof setTimeout>|undefined,alive=true;
 function message(e:unknown,fallback:string){const x=e as {data?:{data?:{message?:string};message?:string};statusMessage?:string};return x?.data?.data?.message||x?.data?.message||fallback;}
 async function permissions(){try{const [c,u]=await Promise.all(['CREATE','UPDATE'].map(action=>$fetch<{allowed:boolean}>('/api/access/check',{query:{resource:OINTO_REGISTRY_RESOURCE,action}})));if(alive){canCreate.value=!!c?.allowed;canUpdate.value=!!u?.allowed;}}catch{if(alive){canCreate.value=false;canUpdate.value=false;}}}
-async function load(){clearTimeout(timer);const g=++generation;busy.value=true;error.value='';try{
+async function load(){if(props.cardOnly){emit('changed');return}clearTimeout(timer);const g=++generation;busy.value=true;error.value='';try{
   const r=await $fetch<RegistryPage<RegistryRow>>('/api/ointo/registry',{query:{q:q.value,page:String(page.value),sort:sort.value,direction:direction.value,mode:mode.value,accountingFilter:accountingFilter.value,compositionFilter:compositionFilter.value,...(mode.value==='tree'&&parentId.value!==null?{parentId:String(parentId.value)}:{})}});
   if(g!==generation)return;total.value=r.total;if(page.value>Math.max(1,Math.ceil(r.total/r.pageSize))){page.value=Math.max(1,Math.ceil(r.total/r.pageSize));return;}rows.value=r.data;
 }catch(e){if(g===generation){rows.value=[];total.value=0;error.value=message(e,'Не удалось загрузить реестр.');}}finally{if(g===generation)busy.value=false;}}
 function schedule(){clearTimeout(timer);++generation;rows.value=[];busy.value=true;timer=setTimeout(load,180);}
 watch([q,sort,direction,mode,parentId,accountingFilter,compositionFilter],()=>{page.value=1;schedule();});watch(page,schedule);
-onMounted(()=>{void permissions();void load();});onBeforeUnmount(()=>{alive=false;++generation;++openGeneration;clearTimeout(timer);});
+onMounted(()=>{void permissions();if(!props.cardOnly)void load();});onBeforeUnmount(()=>{alive=false;++generation;++openGeneration;clearTimeout(timer);});
 function setMode(m:'table'|'tree'){mode.value=m;trail.value=[];q.value='';compositionFilter.value='all';accountingFilter.value='all';page.value=1;}
 function descend(r:RegistryRow){if(!r.childrenCount)return;trail.value=[...trail.value,{id:r.id,name:r.name}];q.value='';accountingFilter.value='all';compositionFilter.value='all';page.value=1;}
 function openComposition(r:RegistryRow){if(mode.value==='tree'){descend(r);return;}mode.value='tree';trail.value=[{id:r.id,name:r.name}];q.value='';accountingFilter.value='all';compositionFilter.value='all';page.value=1;}
@@ -57,7 +68,7 @@ function goLevel(n:number){trail.value=trail.value.slice(0,n);q.value='';page.va
 function clearFilters(){q.value='';accountingFilter.value='all';compositionFilter.value='all';page.value=1;}
 function toggleSort(s:RegistrySort){if(sort.value===s)direction.value=direction.value==='asc'?'desc':'asc';else{sort.value=s;direction.value='asc';}}
 function init(row:RegistryRow|null){metroEditing.value=false;metroSaving.value=false;orgEditing.value=false;current.value=row;formError.value='';cardTab.value='main';form.value={equipmentCode:row?.equipmentCode||'',catalogItemId:row?.catalogItemId??null,serialNumber:row?.serialNumber||'',note:row?.note||'',parentId:row?.parentId??(row===null&&mode.value==='tree'?parentId.value:null),accountingId:row?.accountingAssetId??null};accountMode.value=row?.accountingAssetId?'existing':'none';account.value={inventoryNumber:row?.inventoryNumber||'',initialCost:row?.initialCost??null,accountingDate:row?.accountingDate??null,category:row?.category??null,leased:row?.leased??null};dateText.value=row?.accountingDate?.slice(0,10)||'';assign.value=emptyAssignment();editor.value=true;}
-async function open(row:RegistryRow|null,metro=false){if(saving.value||opening.value)return;const g=++openGeneration;if(row===null){if(canCreate.value)init(null);return;}opening.value=true;try{const r=await $fetch<{data:RegistryRow}>(`/api/ointo/registry/${row.id}`);if(g===openGeneration&&alive){init(r.data);if(metro)cardTab.value='metrology';}}catch(e){if(g===openGeneration)error.value=message(e,'Не удалось открыть карточку.');}finally{if(g===openGeneration)opening.value=false;}}
+async function open(row:Pick<RegistryRow,'id'>|null,metro=false){if(saving.value||opening.value)return;const g=++openGeneration;if(row===null){if(canCreate.value)init(null);return;}opening.value=true;try{const r=await $fetch<{data:RegistryRow}>(`/api/ointo/registry/${row.id}`);if(g===openGeneration&&alive){init(r.data);if(metro)cardTab.value='metrology';}}catch(e){if(g===openGeneration)error.value=message(e,'Не удалось открыть карточку.');}finally{if(g===openGeneration)opening.value=false;}}
 function close(){if(!saving.value&&!metroSaving.value&&!metroEditing.value)editor.value=false;}
 async function save(){if((current.value&&cardTab.value==='assignment')||attachmentKind.value||saving.value||(!current.value&&!canCreate.value)||(current.value&&!canUpdate.value))return;if(!form.value.catalogItemId||!form.value.equipmentCode.trim()){formError.value='Введите код оборудования и выберите номенклатуру.';cardTab.value='main';return;}const id=current.value?.id;
   const common={catalogItemId:form.value.catalogItemId,serialNumber:form.value.serialNumber||null,note:form.value.note||null};
@@ -76,7 +87,7 @@ function readLabel(v:unknown){return v===null||v===undefined||v===''?'—':Strin
 function cost(v:string|null){if(v===null)return '—';const [a,b]=v.split('.');return `${a.replace(/\B(?=(\d{3})+(?!\d))/g,' ')}${b?','+b:''} ₽`;}
 </script>
 <template>
-  <section class="ointo-registry" aria-label="Реестр оборудования">
+  <section v-if="!cardOnly" class="ointo-registry" aria-label="Реестр оборудования">
     <div class="registry-tools work-actions">
       <input v-model="q" class="registry-search" type="search" maxlength="200" aria-label="Поиск оборудования" placeholder="Название, номер, код, сотрудник, дата…" />
       <select v-model="accountingFilter" aria-label="Бухгалтерский учёт"><option value="all">Все номера</option><option value="linked">С инв. номером</option><option value="none">Без инв. номера</option></select>
@@ -94,10 +105,11 @@ function cost(v:string|null){if(v===null)return '—';const [a,b]=v.split('.');r
       <p v-if="!rows.length&&!error" class="work-empty">{{ busy?'Загрузка…':q||accountingFilter!=='all'||compositionFilter!=='all'?'Нет записей по заданным условиям.':'Нет зарегистрированного оборудования.' }}</p>
     </div>
     <div class="work-actions registry-pages"><span class="work-muted">Записей{{ mode==='tree'?' на уровне':'' }}: {{ total }}</span><span class="registry-spacer"/><button type="button" :disabled="page<=1||busy" @click="page--">‹</button><span>{{ page }} / {{ pages }}</span><button type="button" :disabled="page>=pages||busy" @click="page++">›</button></div>
+  </section>
     <Modal v-if="editor" :title="current?.name||'Регистрация оборудования'" :subtitle="current?.equipmentCode||'Новая физическая единица'" icon="lucide:package" expandable :prevent-close="saving||metroEditing||metroSaving" wide grey-header compact-height full-height fixed-sections :content-height="740" @close="close">
       <div class="registry-form"><div ref="cardTabs" class="work-tabs" aria-label="Разделы карточки"><button type="button" :disabled="saving||metroEditing||metroSaving" :aria-pressed="cardTab==='main'" @click="cardTab='main'">Характеристики</button><button type="button" :disabled="saving||metroEditing||metroSaving" :aria-pressed="cardTab==='assignment'" @click="cardTab='assignment'">Ответственность и местонахождение</button><button type="button" :disabled="saving||metroEditing||metroSaving" :aria-pressed="cardTab==='composition'" @click="cardTab='composition'">Состав</button><template v-if="current"><button type="button" :disabled="saving||metroEditing||metroSaving" :aria-pressed="cardTab==='documents'" @click="cardTab='documents'">Документы</button><button type="button" :disabled="saving||metroEditing||metroSaving" :aria-pressed="cardTab==='photos'" @click="cardTab='photos'">Фотографии</button><button type="button" :disabled="saving||metroEditing||metroSaving" :aria-pressed="cardTab==='metrology'" @click="cardTab='metrology'">Метрология</button></template></div>
       <div :key="cardTab" class="registry-form-scroll">
-      <MetrologyPanel ref="metroPanel" v-if="current && cardTab==='metrology'" :asset-id="current.id" :can-create="canCreate" :can-update="canUpdate" :today="today" @saved="load" @editing="metroEditing=$event" @saving="metroSaving=$event"/>
+      <MetrologyPanel :focus-schedule="focusSchedule" ref="metroPanel" v-if="current && cardTab==='metrology'" :asset-id="current.id" :can-create="canCreate" :can-update="canUpdate" :today="today" @saved="load" @editing="metroEditing=$event" @saving="metroSaving=$event"/>
       <AssetAttachments v-else-if="current && attachmentKind" :key="current.id" :asset-id="current.id" :kind="attachmentKind" />
       <form v-else :id="registryFormId" class="work-form" @submit.prevent="save"><fieldset :disabled="saving||!writable">
         <template v-if="cardTab==='main'"><div class="work-two"><label>Код оборудования<input v-model="form.equipmentCode" :disabled="!!current" required maxlength="255" /></label><label>Заводской номер<input v-model="form.serialNumber" maxlength="255" /></label></div>
@@ -131,7 +143,6 @@ function cost(v:string|null){if(v===null)return '—';const [a,b]=v.split('.');r
         </template>
       </template>
     </Modal>
-  </section>
 </template>
 <style scoped>
 .ointo-registry{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0;min-width:0;overflow:hidden}.registry-tools{gap:6px}.registry-tools .registry-search{flex:1 1 270px;width:auto;max-width:480px;min-width:160px}.registry-tools select{width:auto;max-width:190px}.registry-spacer{flex:1}.registry-table{flex:1 1 auto;min-height:0;border:1px solid var(--work-line);border-radius:6px;scrollbar-width:thin}.registry-table th{position:sticky;top:0;background:var(--work-panel);z-index:1;white-space:nowrap}.registry-table th,.registry-table td{padding:5px 8px;font-size:12px;vertical-align:middle}/* OINTO registry: local column widths; narrow viewports scroll instead of shrinking columns. */

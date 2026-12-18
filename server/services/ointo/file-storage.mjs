@@ -131,3 +131,13 @@ export function disposition(name,extension,inline=false) {
   catch { utf8=fallback; }
   return `${inline&&isImage(extension)?'inline':'attachment'}; filename="${fallback}"; filename*=UTF-8''${utf8}`;
 }
+
+// Integrity check at upload time. Does not expose a reader or modify access settings.
+export async function verifyStoredPdf(meta, submitted) {
+  if(meta.extension!=='pdf'||!Buffer.isBuffer(submitted)||submitted.length!==Number(meta.bytes)) fail('INVALID_METADATA');
+  const {scanStatus}=scanAccess(meta);
+  const {handle}=await openAt(meta,process.env,scanStatus==='NOT_SCANNED');
+  try {
+    if(!(await handle.readFile()).equals(submitted))fail('BLOB_INTEGRITY_ERROR');
+  } finally { await handle.close(); }
+}

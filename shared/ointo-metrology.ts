@@ -11,7 +11,7 @@ export type Period = {
   effectiveFrom:string; effectiveTo:string|null; isSuspended:boolean; suspensionReason:string|null
   initialDueDate:string|null; records:MetroRecord[]
 }
-export type MetroData = {today:string; periods:Period[]; types:MetroType[]}
+export type MetroData = {certificates?:{id:number;originalName:string}[];today:string; periods:Period[]; types:MetroType[]}
 export type MetroInput = {
   scheduleId:number|null; version:number|null; typeId:number; intervalMonths:number|null
   performedDate:string; nextDueDate:string|null; validUntil:string|null; referenceNumber:string|null

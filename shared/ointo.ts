@@ -4,6 +4,7 @@ export const OINTO_PATH = '/departments/ointo';
 export const OINTO_RESOURCE = 'ointo.section';
 export const OINTO_SECTIONS = [
   { key: 'registry', label: 'Реестр оборудования', icon: 'lucide:database' },
+  { key: 'metrology', label: 'Метрология', icon: 'lucide:gauge' },
   { key: 'receipt', label: 'Поступление', icon: 'lucide:package-plus' },
   { key: 'issue', label: 'Выдача', icon: 'lucide:package-minus' },
   { key: 'inventory', label: 'Инвентаризация', icon: 'lucide:clipboard-list' },

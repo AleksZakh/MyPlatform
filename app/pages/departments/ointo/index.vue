@@ -2,10 +2,13 @@
 import { OINTO_PATH, OINTO_TITLE, OINTO_SECTIONS, ointoSection } from '~~/shared/ointo';
 import ResourceGate from '~/components/access/ResourceGate.vue';
 import DictionaryWorkspace from '~/components/ointo/DictionaryWorkspace.vue';
+import { ref } from 'vue';
+import ScheduleWorkspace from '~/components/ointo/ScheduleWorkspace.vue';
 import RegistryWorkspace from '~/components/ointo/RegistryWorkspace.vue';
 import { OINTO_REGISTRY_RESOURCE } from '~~/shared/ointo-registry';
 import { OINTO_DICTIONARIES_RESOURCE } from '~~/shared/ointo-dictionaries';
 
+const schedules=ref<InstanceType<typeof ScheduleWorkspace>|null>(null);
 const route = useRoute();
 const activeSection = computed(() => ointoSection(route.query.module));
 useHead({ title: `${OINTO_TITLE} — Space` });
@@ -29,7 +32,10 @@ useHead({ title: `${OINTO_TITLE} — Space` });
         </NuxtLink>
       </nav>
       <div class="upts-module-tools work-actions">
-        <span class="ointo-export-wrap" title="Экспорт в Excel будет доступен после реализации реестров">
+        <button v-if="activeSection==='metrology'" type="button" class="work-primary" :disabled="!schedules?.canExport" title="Выгрузить все отфильтрованные строки" @click="schedules?.download()">
+          <Icon name="vscode-icons:file-type-excel2" size="20" /> {{ schedules?.exporting?'Подготовка…':'В Excel' }}
+        </button>
+        <span v-else class="ointo-export-wrap" title="Экспорт в Excel будет доступен после реализации реестров">
           <button type="button" disabled aria-label="Экспорт в Excel" class="ointo-export">
             <Icon name="streamline-freehand-color:database-hand" size="24" />
             <Icon name="material-symbols:line-end-arrow-notch" />
@@ -39,7 +45,10 @@ useHead({ title: `${OINTO_TITLE} — Space` });
       </div>
     </header>
     <div class="upts-main ointo-content" :class="{ 'ointo-dictionaries-content': activeSection === 'dictionaries' || activeSection === 'registry' }">
-      <header class="upts-heading"><h1>{{ OINTO_TITLE }}</h1></header>
+      <ResourceGate v-if="activeSection==='metrology'" :resource="OINTO_REGISTRY_RESOURCE">
+        <ScheduleWorkspace ref="schedules" />
+      </ResourceGate>
+      <header v-else class="upts-heading"><h1>{{ OINTO_TITLE }}</h1></header>
       <ResourceGate v-if="activeSection === 'registry'" :resource="OINTO_REGISTRY_RESOURCE">
         <RegistryWorkspace />
       </ResourceGate>

@@ -16,3 +16,4 @@ export const MAX_PREVIEW_BYTES:number;
 export function attachmentPreviewKind(blob:ScanMetadata & {bytes:bigint|number|string;extension:string},env?:NodeJS.ProcessEnv):'IMAGE'|'PDF'|'DOWNLOAD';
 export function matchesPreviewSignature(extension:string,header:Buffer):boolean;
 export function checkPreviewSignature(handle:FileHandle,extension:string):Promise<void>;
+export function verifyStoredPdf(meta:ScanMetadata & {sha256:string;relativeKey:string;extension:string;bytes:bigint},submitted:Buffer):Promise<void>;

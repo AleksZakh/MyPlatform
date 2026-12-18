@@ -16,6 +16,13 @@ function closePreview(){selectedId.value=null;}
 function reload(){closePreview();brokenImages.value=[];void loader.load(props.assetId);}
 function imageFailed(id:number){if(!brokenImages.value.includes(id))brokenImages.value=[...brokenImages.value,id];}
 function url(row:AttachmentRow,preview=false){return contentUrl(props.assetId,row,preview);}
+function focusFile(id:number){
+  const row=all.value.find(r=>r.id===id)
+  if(!row){reload();return}
+  query.value=row.originalName
+  selectPreview(row)
+}
+defineExpose({focusFile})
 onMounted(reload);
 watch(()=>props.assetId,()=>{query.value='';reload();});
 watch(()=>props.kind,()=>{query.value='';closePreview();});
@@ -28,7 +35,7 @@ onBeforeUnmount(()=>loader.cancel());
       <div class="attachment-title"><Icon :name="kind==='PHOTO'?'lucide:images':kind==='CERTIFICATE'?'lucide:clipboard-check':'lucide:files'" aria-hidden="true"/><h3>{{ headings[kind] }}</h3><span v-if="state.status==='ready'" class="attachment-count">{{ all.length }}</span></div>
       <button type="button" :disabled="state.status==='loading'" @click="reload"><Icon name="lucide:refresh-cw" aria-hidden="true"/> Обновить</button>
     </header>
-    <p v-if="kind==='CERTIFICATE'" class="attachment-info work-muted">Сертификаты прикреплены к оборудованию. Соответствие документа конкретной записи обслуживания нужно сверить по номеру и дате.</p>
+    <p v-if="kind==='CERTIFICATE'" class="attachment-info work-muted">Здесь собраны все свидетельства прибора. В истории обслуживания показаны только документы, выбранные для конкретной записи.</p>
     <p v-if="state.status==='loading'" class="work-empty" role="status">Загрузка вложений…</p>
     <div v-else-if="state.status==='error'" class="work-error" role="alert">{{ state.error }}</div>
     <template v-else>
