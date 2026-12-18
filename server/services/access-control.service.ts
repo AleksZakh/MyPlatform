@@ -25,8 +25,8 @@ export type PermissionContext = {
 }
 
 export async function getAccessActor(event: H3Event, db: Prisma.TransactionClient = prisma) {
-  const session = await getUserSession(event)
-  const userId = accessSubject(event) ?? session?.user?.id
+  // A trusted read-only probe may run in a background job without a browser session.
+  const userId = accessSubject(event) ?? (await getUserSession(event))?.user?.id
   if (typeof userId !== 'number' || !Number.isSafeInteger(userId) || userId <= 0) {
     throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
   }

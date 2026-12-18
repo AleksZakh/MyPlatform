@@ -3,7 +3,7 @@ import { deadline } from './ointo-metrology'
 export type ScheduleRow = {
   id:number; assetId:number; name:string; equipmentCode:string; serialNumber:string|null
   inventoryNumber:string|null; department:string|null; territory:string|null; mol:string|null
-  molId:number|null; type:string; typeId:number; intervalMonths:number|null
+  holderId?:number|null; molId:number|null; type:string; typeId:number; intervalMonths:number|null
   performed:string|null; due:string|null; reference:string|null; suspended:boolean; linked:number
 }
 export type ScheduleData={today:string; rows:ScheduleRow[]}

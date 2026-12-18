@@ -7,8 +7,8 @@ import { schedulesForDay } from '../../services/ointo/schedules'
 export default defineEventHandler(async event=>{
   setHeader(event,'Cache-Control','private, no-store')
   if(event.context.externalSessionRevoked)throw createError({statusCode:401})
-  await requirePermission(event,'ointo.section','VIEW')
+  const actor=await requirePermission(event,'ointo.section','VIEW')
   await requirePermission(event,OINTO_REGISTRY_RESOURCE,'VIEW')
   const today=moscowDay()
-  return {today,rows:await schedulesForDay(today)}
+  return {canPreviewReminders:actor.isSystemAdmin,today,rows:await schedulesForDay(today)}
 })

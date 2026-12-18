@@ -55,6 +55,7 @@
     <!-- User -->
 
     <div class="space-topnav-account">
+      <ReminderBell v-if="loggedIn && user" :key="String(user.id)" />
       <ChatLauncher />
 
       <div
@@ -108,6 +109,7 @@
 
 
 <script setup lang="ts">
+import ReminderBell from '../ointo/ReminderBell.vue'
 import { departmentPages } from "~~/shared/navigation/catalog";
 
 import { useAuthStore, useIsLoadingStore } from '@/stores/auth.store';

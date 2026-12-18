@@ -7,6 +7,13 @@ import {bands,blankFilters,filterSchedules,options,prepare,type Entry,type Field
 import RegistryWorkspace from './RegistryWorkspace.vue'
 import TripDateInput from '../diagnostic/trips/TripDateInput.vue'
 
+import ReminderPreview from './ReminderPreview.vue'
+import type {PersonalNotice} from '~~/shared/ointo-reminders'
+
+const route=useRoute(),router=useRouter()
+const admin=ref(false),showPreview=ref(false)
+const notice=shallowRef<PersonalNotice|null>(null)
+const noticeId=computed(()=>typeof route.query.notice==='string'?route.query.notice:'')
 const registry=ref<InstanceType<typeof RegistryWorkspace>>()
 const filters=ref(blankFilters()),entries=shallowRef<Entry[]>([])
 const baseDay=ref(''),error=ref(''),busy=ref(true),exporting=ref(false),opening=ref(false)
@@ -14,8 +21,13 @@ const page=ref(1),size=ref(25),id=ref<number>(),viewport=ref<HTMLElement>()
 const fields:{key:Field;title:string}[]=[
   {key:'typeId',title:'Вид обслуживания'},{key:'department',title:'Подразделение'},
   {key:'territory',title:'Территория'},{key:'molId',title:'МОЛ'}]
+const scopedEntries=computed(()=>{
+  if(!noticeId.value)return entries.value
+  const due=new Map((notice.value?.items??[]).map(x=>[x.id,x.due]))
+  return entries.value.filter(x=>due.get(x.id)===x.due)
+})
 const choices=computed(()=>fields.map(f=>{
-  const values=options(entries.value,f.key)
+  const values=options(scopedEntries.value,f.key)
   const selected=filters.value[f.key]
   if(selected&&!values.some(x=>x.value===selected))values.push({value:selected,name:'Нет совпадений'})
   return {...f,values}
@@ -25,13 +37,13 @@ const dateError=computed(()=>{
   if(from&&!tripDay(from)||to&&!tripDay(to))return 'Проверьте даты периода. Формат дд.мм.гггг.'
   return from&&to&&from>to?'Конец периода должен быть не раньше начала.':''
 })
-const filtered=computed(()=>filterSchedules(dateError.value?[]:entries.value,filters.value))
+const filtered=computed(()=>filterSchedules(dateError.value?[]:scopedEntries.value,filters.value))
 const total=computed(()=>filtered.value.rows.length)
 const pages=computed(()=>Math.max(1,Math.ceil(total.value/size.value)))
 const start=computed(()=>(page.value-1)*size.value)
 const visible=computed(()=>filtered.value.rows.slice(start.value,start.value+size.value))
 const selected=computed(()=>visible.value.find(x=>x.id===id.value)||visible.value[0])
-const available=computed(()=>bands.filter(([key])=>key!=='pause'&&key!=='none'||entries.value.some(x=>x.status.tone===key)||filters.value.band===key))
+const available=computed(()=>bands.filter(([key])=>key!=='pause'&&key!=='none'||scopedEntries.value.some(x=>x.status.tone===key)||filters.value.band===key))
 const canExport=computed(()=>!!total.value&&!busy.value&&!exporting.value&&!dateError.value)
 let ticket=0,tick:ReturnType<typeof setInterval>|undefined
 async function load(){
@@ -39,17 +51,21 @@ async function load(){
   const keep=selected.value?.id
   busy.value=true;error.value=''
   try{
-    const data=await $fetch<ScheduleData>('/api/ointo/metrology',{retry:0})
+    const data=await $fetch<ScheduleData & {canPreviewReminders?:boolean}>('/api/ointo/metrology',{retry:0})
+    const active=noticeId.value?(await $fetch<PersonalNotice[]>('/api/ointo/reminders',{retry:0})).find(x=>x.id===noticeId.value):null
     if(current!==ticket)return
+    admin.value=!!data.canPreviewReminders
+    notice.value=active||null
     entries.value=prepare(data);baseDay.value=data.today
     const i=filtered.value.rows.findIndex(x=>x.id===keep)
     page.value=i<0?Math.min(page.value,pages.value):Math.floor(i/size.value)+1
     id.value=i<0?undefined:keep
   }catch{
-    if(current===ticket){entries.value=[];baseDay.value='';error.value='Не удалось загрузить графики. Проверьте доступ и обновите список.'}
+    if(current===ticket){admin.value=false;notice.value=null;showPreview.value=false;entries.value=[];baseDay.value='';error.value='Не удалось загрузить графики. Проверьте доступ и обновите список.'}
   }finally{if(current===ticket)busy.value=false}
 }
 function reset(){filters.value=blankFilters();page.value=1;error.value='';if(!entries.value.length)void load()}
+watch(noticeId,()=>{filters.value=blankFilters();page.value=1;notice.value=null;void load()})
 watch([filters,size],()=>{page.value=1;id.value=undefined;if(viewport.value)viewport.value.scrollTop=0},{deep:true})
 watch(page,()=>{if(viewport.value)viewport.value.scrollTop=0})
 onMounted(()=>{void load();tick=setInterval(()=>{if(!busy.value&&baseDay.value&&moscowDay()!==baseDay.value)void load()},60000)})
@@ -83,8 +99,16 @@ defineExpose({canExport,exporting,download})
     <header class="line">
       <h1>Метрология</h1>
       <span v-if="baseDay" class="asof"><Icon name="lucide:calendar-days"/> На {{ fmt(baseDay) }}</span>
+      <button v-if="admin" type="button" @click="showPreview=true"><Icon name="lucide:bell"/> Напоминания</button>
       <button type="button" aria-label="Обновить графики" title="Обновить графики" :disabled="busy" @click="load"><Icon name="lucide:refresh-cw"/></button>
     </header>
+    <ReminderPreview v-if="admin&&showPreview" @close="showPreview=false"/>
+    <div v-if="noticeId" class="line notice">
+      <span v-if="busy">Загрузка сводки…</span>
+      <span v-else-if="notice">Напоминание за {{ fmt(notice.day) }} · Актуальных графиков — {{ scopedEntries.length }}</span>
+      <span v-else>В этой сводке нет доступных графиков.</span>
+      <button type="button" @click="router.replace({path:'/departments/ointo',query:{module:'metrology'}})">Все графики</button>
+    </div>
     <nav aria-label="Отбор по сроку" class="bands">
       <button v-for="[key,label,icon] of available" :key="key" :data-tone="key" :aria-pressed="filters.band===key" @click="filters.band=key">
         <span class="mark"><Icon :name="'lucide:'+icon"/></span>
@@ -157,6 +181,7 @@ defineExpose({canExport,exporting,download})
 .schedule{--blue:var(--work-accent);--soft:color-mix(in srgb,var(--blue) 6%,var(--work-panel));--sub:var(--work-muted);--line:var(--work-line);--bg:var(--work-panel);display:flex;flex-direction:column;gap:12px;min-width:0;container-type:inline-size;font-size:13px}
 .schedule button,.asof,.line,.period,footer,.hero,aside h2,.next div{display:flex;align-items:center;gap:8px}
 .schedule button{justify-content:center;font-size:13px;line-height:1.35}
+.line{flex-wrap:wrap}.notice{background:var(--soft);border:1px solid var(--line);padding:8px 12px;border-radius:7px;justify-content:space-between}
 .line h1{margin-right:auto;font-size:23px}.asof,.period,footer{color:var(--sub)}
 .schedule :deep(.iconify){font-size:16px;flex:none}
 .bands{display:flex;gap:10px;flex-wrap:wrap}

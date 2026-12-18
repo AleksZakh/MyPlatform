@@ -730,6 +730,7 @@ enum AccessAction {
 }
 
 model User {
+  ointoMetrologyDigests OintoMetrologyDigest[]
   // Обратные связи РРД; существующие столбцы не меняются.
   reviewedDocumentsAuthored LabReviewedDocument[] @relation("LabReviewAuthor")
   reviewedDocumentsEdited LabReviewedDocument[] @relation("LabReviewEditor")
@@ -3287,4 +3288,19 @@ model OintoMaintenanceDocument {
   @@id([recordId, attachmentId])
   @@index([attachmentId, assetId])
   @@map("ointo_maintenance_documents")
+}
+
+model OintoMetrologyDigest {
+  id          String @id @db.Uuid
+  recipientId Int
+  day         DateTime @db.Date
+  items       Json
+  readAt      DateTime? @db.Timestamptz(3)
+  mailState   String @db.VarChar(20)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @db.Timestamptz(3)
+  recipient   User @relation(fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  @@unique([recipientId, day], map: "ointo_digest_user_day")
+  @@index([day, mailState], map: "ointo_digest_day_state")
+  @@map("ointo_metrology_digests")
 }
