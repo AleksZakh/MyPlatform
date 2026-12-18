@@ -1,3 +1,4 @@
+import { withDeadlines } from './metrology';
 import { Prisma } from '@prisma/client';
 import { createError, getQuery, getRouterParam, readBody, setHeader, type H3Event } from 'h3';
 import { prisma } from '../../utils/prisma';
@@ -45,7 +46,7 @@ export async function listRegistry(event:H3Event){await authorize(event,'VIEW');
   const order=direction==='desc'?Prisma.sql`DESC`:Prisma.sql`ASC`;
   return await prisma.$transaction(async tx=>{const [count]=await tx.$queryRaw<{total:number}[]>`SELECT count(*)::int AS total ${joins} ${where}`;
     const data=await tx.$queryRaw<RegistryRow[]>`SELECT ${columns} ${joins} ${where} ORDER BY ${sorts[sort]} ${order} NULLS LAST,a.id ASC LIMIT ${SIZE} OFFSET ${(page-1)*SIZE}`;
-    return {data,total:count?.total??0,page,pageSize:SIZE};},{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
+    return {data:await withDeadlines(tx,data),total:count?.total??0,page,pageSize:SIZE};},{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }catch(e){return handle(e);}}
 export async function getRegistry(event:H3Event){await authorize(event,'VIEW');try{const row=await one(prisma,routeId(getRouterParam(event,'id')));return {data:row??missing()};}catch(e){return handle(e);}}
 // All tables/columns in these fragments are server constants; reference search has registry VIEW only.

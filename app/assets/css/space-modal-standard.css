@@ -62,7 +62,13 @@
   }
 
   html:not([data-space-contrast="high"]) :is([role="dialog"], [role="alertdialog"]) > :is([data-slot="header"], [data-slot="footer"]),
-  html:not([data-space-contrast="high"]) dialog.work-dialog > .work-modal-head,
+  html:not([data-space-contrast="high"]) dialog.work-dialog > :is(.work-modal-head,.work-modal-foot),
+  html:not([data-space-contrast="high"]) :is(dialog,[role="dialog"],[role="alertdialog"]) > :is(header,footer,.modal-header,.modal-footer),
+  html:not([data-space-contrast="high"]) :is(dialog,[role="dialog"],[role="alertdialog"]) > form > :is(header,footer,.modal-footer),
+  html:not([data-space-contrast="high"]) dialog.work-dialog > .work-modal-body > .work-form > fieldset > .work-actions:last-child,
+  html:not([data-space-contrast="high"]) dialog.work-dialog > .work-modal-body > .work-form > .work-actions:last-child,
+  html:not([data-space-contrast="high"]) :is([role="dialog"],[role="alertdialog"]) > :is(.history-footer,.dialog-footer,.modal-actions),
+  html:not([data-space-contrast="high"]) .swal2-popup > :is(.swal2-title,.swal2-actions,.swal2-footer),
   html:not([data-space-contrast="high"]) .history-modal[role="dialog"] > .history-header,
   html:not([data-space-contrast="high"]) .custom-modal[role="dialog"] > .modal-header,
   html:not([data-space-contrast="high"]) .rp-dialog[role="dialog"] > :is(header, footer),

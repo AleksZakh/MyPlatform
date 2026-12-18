@@ -28,7 +28,7 @@ onBeforeUnmount(()=>loader.cancel());
       <div class="attachment-title"><Icon :name="kind==='PHOTO'?'lucide:images':kind==='CERTIFICATE'?'lucide:clipboard-check':'lucide:files'" aria-hidden="true"/><h3>{{ headings[kind] }}</h3><span v-if="state.status==='ready'" class="attachment-count">{{ all.length }}</span></div>
       <button type="button" :disabled="state.status==='loading'" @click="reload"><Icon name="lucide:refresh-cw" aria-hidden="true"/> Обновить</button>
     </header>
-    <p v-if="kind==='CERTIFICATE'" class="attachment-info work-muted">Сертификаты из исходного реестра. Даты поверок, сроки действия и история метрологии будут перенесены отдельно. Наличие сертификата не подтверждает действующую поверку.</p>
+    <p v-if="kind==='CERTIFICATE'" class="attachment-info work-muted">Сертификаты прикреплены к оборудованию. Соответствие документа конкретной записи обслуживания нужно сверить по номеру и дате.</p>
     <p v-if="state.status==='loading'" class="work-empty" role="status">Загрузка вложений…</p>
     <div v-else-if="state.status==='error'" class="work-error" role="alert">{{ state.error }}</div>
     <template v-else>
