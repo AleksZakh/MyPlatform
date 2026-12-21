@@ -95,7 +95,11 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
       <table class="rrd-table" :style="{width:`${columns.reduce((sum,c)=>sum+c.width,0)}px`}">
         <colgroup><col v-for="c in columns" :key="c.key" :style="{width:`${c.width}px`}"/></colgroup>
         <thead><tr><th v-for="c in columns" :key="c.key" scope="col" :aria-sort="c.sortable?(sort===c.key?(dir==='asc'?'ascending':'descending'):'none'):undefined"><button v-if="c.sortable" type="button" class="rrd-sort" :disabled="loading" @click="changeSort(c.key)">{{ c.label }} <Icon :name="sort===c.key?(dir==='asc'?'lucide:arrow-up':'lucide:arrow-down'):'lucide:arrow-up-down'" size="13"/></button><span v-else>{{ c.label }}</span></th></tr></thead>
-        <tbody><tr v-for="r in rows" :key="r.id" @dblclick="openDetail(r.id)"><td v-for="c in columns" :key="c.key" :class="{'rrd-status':c.key==='status','rrd-good':c.key==='status'&&r.status==='RECOMMENDED','rrd-bad':c.key==='status'&&r.status==='NOT_RECOMMENDED'}"><button v-if="c.key==='id'" type="button" class="rrd-detail-link" :aria-label="`Открыть документ № ${r.id}`" @click="openDetail(r.id)">{{ r.id }} <Icon name="lucide:external-link" size="12"/></button><button v-else-if="c.key==='attachments'&&fullView" class="rrd-detail-link" type="button" @click.stop="openDetail(r.id,'files')" @dblclick.stop><Icon name="lucide:paperclip" size="14"/> {{value(r,c.key)}}</button><template v-else>{{ value(r,c.key) }}</template></td></tr></tbody>
+        <tbody><tr v-for="r in rows" :key="r.id" @dblclick="openDetail(r.id)"><td v-for="c in columns" :key="c.key" :class="{'rrd-status':c.key==='status','rrd-good':c.key==='status'&&r.status==='RECOMMENDED','rrd-bad':c.key==='status'&&r.status==='NOT_RECOMMENDED'}"><button v-if="c.key==='id'" type="button" class="rrd-detail-link" :aria-label="`Открыть документ № ${r.id}`" @click="openDetail(r.id)">{{ r.id }} <Icon name="lucide:external-link" size="12"/></button><button v-else-if="c.key==='attachments'&&fullView" class="rrd-detail-link" type="button" @click.stop="openDetail(r.id,'files')" @dblclick.stop><Icon name="lucide:paperclip" size="14"/> {{value(r,c.key)}}</button>
+          <div v-else-if="(c.key==='materials'||c.key==='manufacturers') && r.materials?.length"
+            class="rrd-component-list" tabindex="0" role="group"
+            :aria-label="c.label + ', запись № ' + r.id">{{ value(r,c.key) }}</div>
+          <template v-else>{{ value(r,c.key) }}</template></td></tr></tbody>
       </table>
       <div v-if="loading||error||!rows.length" class="rrd-empty"><p v-if="loading">Загрузка…</p><p v-else-if="error" role="alert">{{ error }}</p><p v-else>{{ activeFilters?'Нет записей по заданным фильтрам.':'Записей пока нет.' }}</p></div>
     </div>
@@ -103,7 +107,7 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
     <ReviewStatistics v-if="showStatistics&&fullView" @close="showStatistics=false"/>
     <TemporaryAccess v-if="showAccess" @close="showAccess=false;refresh()"/>
     <UModal v-if="fullView&&showObjects" v-model:open="showObjects" title="Карточки объектов РРД" :close="false"
-      :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'min-h-0 flex-1 overflow-auto p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}">
+      :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'flex flex-col w-full min-w-0 min-h-0 flex-1 overflow-auto p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}">
       <template #header><ReviewDialogHead title="Карточки объектов РРД" icon="lucide:building-2" @close="showObjects=false"/></template>
       <template #body><ObjectCard dialog @changed="load"/></template>
       <template #footer><div class="flex justify-end w-full"><UButton color="neutral" variant="outline" @click="showObjects=false">Закрыть</UButton></div></template>
@@ -126,8 +130,19 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
 .rrd-tools{justify-content:flex-end}
 .rrd-notice{flex:none;flex-wrap:nowrap;padding:8px 10px;border:1px solid var(--space-erg-line,var(--ui-border));border-radius:6px;background:var(--space-erg-raised,var(--ui-bg-elevated));font-size:13px;color:var(--space-erg-muted,var(--ui-text-muted))}
 .rrd-notice :deep(svg){flex:none}
-.rrd-table-scroll{flex:1;min-width:0;min-height:0;overflow:auto;position:relative;border:1px solid var(--space-erg-line,var(--ui-border));border-radius:6px;scrollbar-width:thin}
+.rrd-table-scroll{isolation:isolate;flex:1;min-width:0;min-height:0;overflow:auto;position:relative;border:1px solid var(--space-erg-line,var(--ui-border));border-radius:6px;scrollbar-width:thin}
 .rrd-table{table-layout:fixed;width:2556px;border-collapse:separate;border-spacing:0;font-size:12px}
+.rrd-component-list{
+  line-height:1.4;
+  max-height:4.2em;
+  max-height:3lh;
+  overflow-y:auto;
+  overflow-x:hidden;
+  white-space:pre-line;
+  overflow-wrap:anywhere;
+  scrollbar-width:thin;
+}
+.rrd-component-list:focus-visible{outline:2px solid var(--ui-primary);outline-offset:1px;border-radius:3px}
 .rrd-table th{position:sticky;top:0;z-index:1;text-align:left;vertical-align:middle;padding:8px;line-height:1.4;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--space-erg-line,var(--ui-border));border-right:1px solid var(--space-erg-line,var(--ui-border));background:var(--space-erg-raised,var(--ui-bg-elevated));font-weight:600}
 .rrd-empty{position:sticky;left:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:7px;padding:42px 12px;text-align:center;color:var(--space-erg-muted,var(--ui-text-muted));font-size:13px}
 .rrd-empty p{font-weight:600;margin:0;color:var(--space-erg-text,var(--ui-text))}

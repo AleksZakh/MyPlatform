@@ -12,6 +12,7 @@ import { normalizeReviewDate } from '~~/shared/lab-reviewed-documents/date';
 import type {ReviewEditSnapshot} from '~~/shared/lab-reviewed-documents/edit';
 const additionalObject=ref<ReviewOption|null>(null);
 const props=defineProps<{editId?:number;repeatId?:number;initialObject?:ReviewOption}>();
+const { expanded } = useRecordWindow();
 const title=computed(()=>props.editId?`Редактирование записи РРД № ${props.editId}`:props.repeatId?`Повторное рассмотрение записи № ${props.repeatId}`:'Создание записи РРД');
 const version=ref<number|null>(null),originalMixture=ref<string|null>(null);
 const emit=defineEmits<{close:[];saved:[{id:number;sequenceNumber:number;code:string}]}>();
@@ -112,9 +113,16 @@ if(!props.editId&&(attachmentFiles.value.length||attachmentLinks.value.length)){
 const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId?`/api/lab/reviewed-documents/records/${props.editId}`:'/api/lab/reviewed-documents/records',{method:props.editId?'PATCH':'POST',headers:{'x-space-rrd':'1','x-space-rrd-org':'1'},body:props.editId?{version:version.value,input}:props.repeatId?{previousDocumentId:props.repeatId,input}:input,retry:0});emit('saved',r);}catch(e){const fieldFailure=receiveIssues(e);error.value=message(e)+(fieldFailure?'':' Если соединение прервалось, проверьте реестр перед повтором.');}finally{busy.value=false;if(issueCount.value)await focusIssue();}}
 </script>
 <template>
-  <UModal :open="true" :dismissible="false" :close="false" :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'min-h-0 flex-1 overflow-hidden p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}" :title="title">
+  <UModal :open="true" :fullscreen="expanded" :dismissible="false" :close="false" :title="title"
+    :ui="{
+      content: expanded
+        ? 'space-lab-dialog w-screen max-w-none h-dvh max-h-dvh overflow-hidden flex flex-col'
+        : 'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] overflow-hidden flex flex-col',
+      body: 'flex flex-col w-full min-w-0 min-h-0 flex-1 overflow-hidden p-0 sm:p-0',
+      header: 'shrink-0', footer: 'shrink-0'
+    }">
     <template #header>
-      <ReviewDialogHead :title="title" icon="lucide:file-text" :busy="busy" @close="cancel"/>
+      <ReviewDialogHead :title="title" icon="lucide:file-text" :busy="busy" :expanded="expanded" @toggle-size="expanded = !expanded" @close="cancel"/>
     </template>
     <template #body>
       <div ref="modalBody" class="rrd-shell">
@@ -132,7 +140,7 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
           <p v-if="repeatId" class="rrd-muted" role="status">Новое рассмотрение по записи № {{ repeatId }}. Укажите новую дату, входящий номер и результат. Проверьте перенесённые сведения.</p>
           <div v-if="tab==='main'" class="rrd-form-grid">
             <div class="rrd-main-row rrd-wide">
-            <div v-if="repeatId" class="rrd-field" v-bind="fieldAttrs('objectId')"><span>Объект (не изменяется)</span><input :value="object?.name||''" readonly/><span v-if="fieldMessage('objectId')" class="rrd-field-error">{{ fieldMessage('objectId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('objectId')" :validation-error="fieldMessage('objectId')" :model-value="object" label="Объект *" kind="objects" :filters="{contractId:contract?.id}" @update:model-value="changeObject"/>
+            <div v-if="repeatId" class="rrd-field" v-bind="fieldAttrs('objectId')"><span>Объект (не изменяется)</span><input :value="object?.name||''" :title="object?.name" readonly/><span v-if="fieldMessage('objectId')" class="rrd-field-error">{{ fieldMessage('objectId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('objectId')" :validation-error="fieldMessage('objectId')" :model-value="object" label="Объект *" kind="objects" :filters="{contractId:contract?.id}" @update:model-value="changeObject"/>
             <div v-if="editId||repeatId" class="rrd-field" v-bind="fieldAttrs('documentTypeId')"><span>Код документа (не изменяется)</span><input :value="type?.name||''" readonly/><span v-if="fieldMessage('documentTypeId')" class="rrd-field-error">{{ fieldMessage('documentTypeId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('documentTypeId')" :validation-error="fieldMessage('documentTypeId')" v-model="type" label="Код документа *" kind="types"/>
             <label class="rrd-field" v-bind="fieldAttrs('compositionNumber')">№ состава<input v-model="composition" :aria-invalid="!!fieldMessage('compositionNumber')" maxlength="500" placeholder="Номер или прочерк"/><span v-if="fieldMessage('compositionNumber')" class="rrd-field-error">{{ fieldMessage('compositionNumber') }}</span></label>
             </div>
@@ -184,22 +192,24 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
 <style scoped>
 .rrd-modal-body { box-sizing: border-box; width: 100%; min-width: 0; padding: 16px 20px; }
 @media (max-width: 700px) { .rrd-modal-body { padding: 12px; } }
-.rrd-form{border:0;min-width:0;padding:0;display:flex;flex-direction:column;gap:10px}.rrd-inline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rrd-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}.rrd-wide{grid-column:1/-1}.rrd-field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:500;min-width:0}.rrd-label{font-size:12px;font-weight:500}.rrd-field input:not([type=checkbox]):not([type=radio]),.rrd-field textarea,.rrd-field select{border:1px solid var(--space-erg-line,var(--ui-border));border-radius:5px;background:var(--space-erg-panel,var(--ui-bg));color:inherit;padding:7px 9px;min-width:0;width:100%;font-size:13px;min-height:34px}.rrd-field .rrd-inline input{flex:1;width:auto}.rrd-inline label,.rrd-reviewers label{font-size:13px;font-weight:400;display:flex;align-items:center;gap:5px}.rrd-reviewers{display:flex;flex-wrap:wrap;gap:6px 15px;padding:7px;border:1px solid var(--ui-border);border-radius:5px;max-height:150px;overflow:auto}.rrd-lines{display:flex;flex-direction:column;gap:8px}.rrd-line{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 36px;align-items:start;gap:8px;padding:7px;background:var(--space-erg-raised,var(--ui-bg-elevated));border-radius:5px}.rrd-line-number{padding-top:24px;font-size:12px}.rrd-muted{font-size:12px;color:var(--space-erg-muted,var(--ui-text-muted))}.rrd-footer{width:100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}.rrd-footer .rrd-inline{justify-content:flex-end;margin-inline-start:auto}@media(max-width:700px){.rrd-form-grid{grid-template-columns:1fr}.rrd-line{grid-template-columns:24px minmax(0,1fr) 36px}.rrd-line :deep(.rrd-lookup){grid-column:2}.rrd-line :deep(button[aria-label="Удалить строку"]){grid-column:3;grid-row:1}}
+.rrd-form{border:0;min-width:0;width:100%;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}.rrd-inline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rrd-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}.rrd-wide{grid-column:1/-1}.rrd-field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:500;min-width:0}.rrd-label{font-size:12px;font-weight:500}.rrd-field input:not([type=checkbox]):not([type=radio]),.rrd-field textarea,.rrd-field select{border:1px solid var(--space-erg-line,var(--ui-border));border-radius:5px;background:var(--space-erg-panel,var(--ui-bg));color:inherit;padding:7px 9px;min-width:0;width:100%;font-size:13px;min-height:34px}.rrd-field .rrd-inline input{flex:1;width:auto}.rrd-inline label,.rrd-reviewers label{font-size:13px;font-weight:400;display:flex;align-items:center;gap:5px}.rrd-reviewers{display:flex;flex-wrap:wrap;gap:6px 15px;padding:7px;border:1px solid var(--ui-border);border-radius:5px;max-height:150px;overflow:auto}.rrd-lines{display:flex;flex-direction:column;gap:8px}.rrd-line{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 36px;align-items:start;gap:8px;padding:7px;background:var(--space-erg-raised,var(--ui-bg-elevated));border-radius:5px}.rrd-line-number{padding-top:24px;font-size:12px}.rrd-muted{font-size:12px;color:var(--space-erg-muted,var(--ui-text-muted))}.rrd-footer{width:100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}.rrd-footer .rrd-inline{justify-content:flex-end;margin-inline-start:auto}@media(max-width:700px){.rrd-form-grid{grid-template-columns:1fr}.rrd-line{grid-template-columns:24px minmax(0,1fr) 36px}.rrd-line :deep(.rrd-lookup){grid-column:2}.rrd-line :deep(button[aria-label="Удалить строку"]){grid-column:3;grid-row:1}}
 .rrd-field input[aria-invalid="true"]{border-color:var(--ui-error,#dc2626)}
 /* Field errors use the same accessible error color in both themes. */
 .rrd-invalid input:not([type=checkbox]):not([type=radio]),.rrd-invalid select,.rrd-invalid textarea,.rrd-invalid .rrd-reviewers,.rrd-invalid :deep(.rrd-choice){border-color:var(--ui-error,#dc2626)!important;box-shadow:0 0 0 1px var(--ui-error,#dc2626)}
 .rrd-invalid[data-rrd-field="status"] .rrd-inline,.rrd-invalid[data-rrd-field="materials"],.rrd-invalid[data-rrd-field="attachments"]{outline:1px solid var(--ui-error,#dc2626);outline-offset:2px;border-radius:5px;padding:5px}
 .rrd-field-error{color:var(--ui-error,#dc2626);font-size:12px;font-weight:500;line-height:1.35}.rrd-tab-error{color:var(--ui-error,#dc2626)}
 
-.rrd-shell{--accent:var(--ui-primary,#215bd8);--pad:clamp(14px,2.2vw,30px);--line:var(--space-erg-line,var(--ui-border));height:100%;min-height:0;display:flex;flex-direction:column}
+.rrd-shell{box-sizing:border-box;width:100%;min-width:0;flex:1 1 0%;--accent:var(--ui-primary,#215bd8);--pad:clamp(14px,2.2vw,30px);--line:var(--space-erg-line,var(--ui-border));height:100%;min-height:0;display:flex;flex-direction:column}
 .rrd-tabs{display:flex;align-items:stretch;padding-inline:var(--pad);gap:clamp(15px,2.3vw,32px);flex:none;overflow:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
 .rrd-tabs button{display:flex;gap:7px;align-items:center;flex-shrink:0;cursor:pointer;padding:15px 0 12px;color:var(--space-erg-muted,var(--ui-text-muted));border-bottom:3px solid transparent;font-size:14px;font-weight:600;white-space:nowrap}
 .rrd-tabs button[aria-pressed=true]{color:var(--accent);border-color:currentColor}
 .rrd-tabs button:hover{color:var(--accent)}
 .rrd-modal-body{flex:1;min-height:0;overflow:auto;padding:18px var(--pad) 24px;overscroll-behavior:contain}
-.rrd-main-row{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1.25fr) minmax(130px,.65fr);gap:16px;min-width:0;border-bottom:1px solid var(--line);padding-bottom:16px}
-.rrd-main-row :deep(.rrd-choice[aria-expanded="false"] span){font-weight:550}
-.rrd-form-grid{gap:12px 18px;align-items:start}
+.rrd-main-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;min-width:0;border-bottom:1px solid var(--line);padding-bottom:16px}
+.rrd-main-row :deep([data-rrd-field="objectId"]){grid-column:1/-1;min-width:0;width:100%}
+.rrd-main-row :deep(.rrd-choice[aria-expanded="false"] > span:first-child){font-weight:550}
+.rrd-main-row [data-rrd-field="objectId"] input[readonly]{text-overflow:ellipsis}
+.rrd-form-grid{min-width:0;width:100%;gap:12px 18px;align-items:start}
 .rrd-form-grid :deep(.rrd-label),.rrd-form-grid .rrd-field{font-size:13px}
 .rrd-form-grid :deep(.rrd-choice),.rrd-form-grid :is(input,textarea,select){border-radius:7px}
 .rrd-form-grid :deep(.rrd-lookup-bar){min-width:0}
@@ -216,8 +226,8 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
 .rrd-form-grid [data-rrd-field="status"]>span:first-child,.rrd-form-grid .rrd-wide>.rrd-label{font-weight:600}
 .rrd-form-grid [data-rrd-field="status"]{border-top:1px solid var(--line);padding-top:13px}
 .rrd-form-grid :is([data-rrd-field="constructionLayerText"],[data-rrd-field="contractId"],[data-rrd-field="guaranteeLetterNumber"]){grid-column:1/-1}
-@media(max-width:820px){.rrd-main-row{grid-template-columns:1fr 1fr;gap:10px}.rrd-main-row :deep([data-rrd-field="objectId"]){grid-column:1/-1}}
-@media(max-width:560px){.rrd-main-row{grid-template-columns:1fr}.rrd-tabs{gap:14px}.rrd-tabs button{font-size:12px}.rrd-footer .rrd-muted{display:none}.rrd-ordinary{gap:8px}.rrd-footer .rrd-inline{gap:6px}.rrd-modal-body{padding-block:12px}}
+@media(max-width:700px){.rrd-form-grid,.rrd-main-row{grid-template-columns:minmax(0,1fr);gap:10px}}
+@media(max-width:560px){.rrd-tabs{gap:14px}.rrd-tabs button{font-size:12px}.rrd-footer .rrd-muted{display:none}.rrd-ordinary{gap:8px}.rrd-footer .rrd-inline{gap:6px}.rrd-modal-body{padding-block:12px}}
 
 .rrd-date{position:relative;min-width:0}.rrd-date #rrd-in-date{padding-right:45px}
 .calendar{position:absolute;right:1px;top:1px;bottom:1px;width:40px;display:grid;place-items:center;cursor:pointer;overflow:hidden;color:var(--space-erg-muted,var(--ui-text-muted));border-left:1px solid var(--line)}
