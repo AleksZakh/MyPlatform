@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewDialogHead from './ReviewDialogHead.vue';
 import ConcreteEditor from './ConcreteEditor.vue';
 import {isConcrete,parseConcrete,typedKind,type ConcreteKind} from '~~/shared/lab-reviewed-documents/concrete';
 import ReviewLookup from './ReviewLookup.vue';
@@ -25,6 +26,12 @@ function changeObject(v:ReviewOption|null){if(object.value?.id!==v?.id){supplier
 function changeContract(v:ReviewOption|null){if(contract.value?.id!==v?.id){object.value=null;supplier.value=null;contractor.value=null;}contract.value=v;}
 // Selecting a contract after an object keeps the already filtered, valid object.
 function chooseContract(v:ReviewOption|null){if(object.value){contract.value=v;}else changeContract(v);}
+function openCalendar(event:MouseEvent){
+  const el=event.currentTarget as HTMLInputElement;
+  if(typeof el.showPicker==='function'){
+    try{el.showPicker();event.preventDefault()}catch{/* Native date control remains available. */}
+  }
+}
 function normalizeDate(){const d=normalizeReviewDate(incomingDate.value,year.value);if(d)incomingDate.value=d.display;}
 const mixtureKind=ref<ConcreteKind>('БСТ');
 const concreteMode=computed(()=>isConcrete(type.value?.code));
@@ -42,6 +49,29 @@ async function showMixture(){
   tab.value='main';await nextTick();
   const el=modalBody.value?.querySelector<HTMLInputElement>('[data-rrd-field="mixtureDescription"] input');
   el?.scrollIntoView({block:'center'});el?.focus({preventScroll:true});
+}
+const pickingCode=ref(false),pickError=ref('');
+const sectionTabs=[
+  {id:'main',name:'Основные сведения',icon:'lucide:clipboard-list'},
+  {id:'materials',name:'Материалы и производители',icon:'lucide:layers'},
+  {id:'files',name:'Документы',icon:'lucide:paperclip'}
+] as const;
+watch(type,()=>{pickError.value=''});
+async function selectConcrete(){
+  if(type.value||props.editId||props.repeatId||pickingCode.value||busy.value)return;
+  pickingCode.value=true;pickError.value='';
+  try{
+    const result=await $fetch<{rows:ReviewOption[]}>('/api/lab/reviewed-documents/options',{
+      query:{kind:'types',search:'БСТ',page:1,all:'1'},retry:0
+    });
+    const found=result.rows.find(row=>row.code==='БСТ');
+    if(type.value||busy.value)return;
+    if(!found){pickError.value='Код БСТ недоступен. Проверьте справочник кодов документов.';return;}
+    type.value=found;
+    await nextTick();
+    modalBody.value?.querySelector<HTMLInputElement>('.mix input')?.focus({preventScroll:true});
+  }catch{if(!type.value)pickError.value='Не удалось выбрать БСТ. Повторите попытку или выберите код из списка.'}
+  finally{pickingCode.value=false}
 }
 function cancel(){if(!busy.value&&window.confirm('Закрыть карточку без сохранения?'))emit('close');}
 const formBody=()=>({objectId:object.value?.id,additionalObjectId:type.value?.code==='ТР'?additionalObject.value?.id??null:null,contractId:basis.value==='contract'?contract.value?.id:null,guaranteeLetterNumber:basis.value==='letter'?letter.value:null,incomingDate:incomingDate.value,incomingNumber:incomingNumber.value,supplierId:supplier.value?.id??null,contractorId:contractor.value?.id,constructionLayerId:layerMode.value==='dictionary'?layer.value?.id:null,constructionLayerText:layerMode.value==='text'?layerText.value:null,mixtureDescription:submittedMixture(),documentTypeId:type.value?.id,compositionNumber:composition.value,status:status.value,note:note.value,...(props.editId?{reviewerIds:reviewerIds.value}:{}),materials:lines.value.map(x=>({materialId:x.material?.id??null,manufacturerId:x.manufacturer?.id??null}))});
@@ -82,37 +112,58 @@ if(!props.editId&&(attachmentFiles.value.length||attachmentLinks.value.length)){
 const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId?`/api/lab/reviewed-documents/records/${props.editId}`:'/api/lab/reviewed-documents/records',{method:props.editId?'PATCH':'POST',headers:{'x-space-rrd':'1','x-space-rrd-org':'1'},body:props.editId?{version:version.value,input}:props.repeatId?{previousDocumentId:props.repeatId,input}:input,retry:0});emit('saved',r);}catch(e){const fieldFailure=receiveIssues(e);error.value=message(e)+(fieldFailure?'':' Если соединение прервалось, проверьте реестр перед повтором.');}finally{busy.value=false;if(issueCount.value)await focusIssue();}}
 </script>
 <template>
-  <UModal :open="true" :dismissible="false" :close="false" :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'min-h-0 flex-1 overflow-auto p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}" :title="title">
-    <template #header><div class="rrd-modal-header"><Icon name="streamline-freehand-color:office-stamp-document" size="25"/><h2>{{ title }}</h2><UButton icon="lucide:x" color="neutral" variant="ghost" :disabled="busy" aria-label="Закрыть" @click="cancel"/></div></template>
+  <UModal :open="true" :dismissible="false" :close="false" :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'min-h-0 flex-1 overflow-hidden p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}" :title="title">
+    <template #header>
+      <ReviewDialogHead :title="title" icon="lucide:file-text" :busy="busy" @close="cancel"/>
+    </template>
     <template #body>
-      <div ref="modalBody" class="rrd-modal-body">
+      <div ref="modalBody" class="rrd-shell">
+        <nav v-if="ready" class="rrd-tabs" aria-label="Разделы карточки">
+          <button v-for="t in sectionTabs" :key="t.id" type="button" :disabled="busy"
+            :aria-pressed="tab===t.id" @click="tab=t.id">
+            <Icon :name="t.icon" size="17"/>{{ t.name }}
+            <Icon v-if="tabHasError(t.id)" name="lucide:alert-circle" class="rrd-tab-error" aria-label="Есть ошибки"/>
+          </button>
+        </nav>
+        <div :key="tab" class="rrd-modal-body">
         <div v-if="loading" role="status">Загрузка карточки…</div>
         <div v-else-if="!ready"><p class="text-red-600" role="alert">{{ error }}</p><UButton @click="init">Повторить</UButton></div>
         <fieldset v-else :disabled="busy" class="rrd-form">
-          <nav class="rrd-tabs" aria-label="Разделы карточки"><UButton v-for="t in [{id:'main',name:'Основные сведения'},{id:'materials',name:'Материалы и производители'},{id:'files',name:'Документы'}] as const" :key="t.id" :color="tab===t.id?'primary':'neutral'" :variant="tab===t.id?'solid':'outline'" @click="tab=t.id">{{ t.name }} <Icon v-if="tabHasError(t.id)" name="lucide:alert-circle" class="rrd-tab-error" aria-label="Есть ошибки"/></UButton></nav>
           <p v-if="repeatId" class="rrd-muted" role="status">Новое рассмотрение по записи № {{ repeatId }}. Укажите новую дату, входящий номер и результат. Проверьте перенесённые сведения.</p>
           <div v-if="tab==='main'" class="rrd-form-grid">
+            <div class="rrd-main-row rrd-wide">
+            <div v-if="repeatId" class="rrd-field" v-bind="fieldAttrs('objectId')"><span>Объект (не изменяется)</span><input :value="object?.name||''" readonly/><span v-if="fieldMessage('objectId')" class="rrd-field-error">{{ fieldMessage('objectId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('objectId')" :validation-error="fieldMessage('objectId')" :model-value="object" label="Объект *" kind="objects" :filters="{contractId:contract?.id}" @update:model-value="changeObject"/>
+            <div v-if="editId||repeatId" class="rrd-field" v-bind="fieldAttrs('documentTypeId')"><span>Код документа (не изменяется)</span><input :value="type?.name||''" readonly/><span v-if="fieldMessage('documentTypeId')" class="rrd-field-error">{{ fieldMessage('documentTypeId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('documentTypeId')" :validation-error="fieldMessage('documentTypeId')" v-model="type" label="Код документа *" kind="types"/>
+            <label class="rrd-field" v-bind="fieldAttrs('compositionNumber')">№ состава<input v-model="composition" :aria-invalid="!!fieldMessage('compositionNumber')" maxlength="500" placeholder="Номер или прочерк"/><span v-if="fieldMessage('compositionNumber')" class="rrd-field-error">{{ fieldMessage('compositionNumber') }}</span></label>
+            </div>
+            <ReviewLookup v-if="type?.code==='ТР'" class="rrd-wide" v-bind="fieldAttrs('additionalObjectId')" v-model="additionalObject" :validation-error="fieldMessage('additionalObjectId')" label="Второй объект регламента (если есть)" kind="objects"/>
+            <ConcreteEditor v-if="concreteMode" v-bind="fieldAttrs('mixtureDescription')" class="rrd-wide"
+              v-model="mixture" v-model:kind="mixtureKind" :parsed="parsedMixture" :unchanged="sameMixture"
+              :issue="fieldMessage('mixtureDescription')"/>
+            <div v-else class="rrd-wide rrd-ordinary">
+              <label class="rrd-field" v-bind="fieldAttrs('mixtureDescription')">Смесь / карта<input v-model="mixture" :aria-invalid="!!fieldMessage('mixtureDescription')" maxlength="2000" placeholder="Обозначение или прочерк"/><span v-if="fieldMessage('mixtureDescription')" class="rrd-field-error">{{ fieldMessage('mixtureDescription') }}</span></label>
+              <div v-if="!type&&!editId&&!repeatId" class="rrd-quick">
+                <button type="button" :disabled="pickingCode||busy" @click="selectConcrete">
+                  <Icon name="lucide:sliders-horizontal" size="16"/>{{ pickingCode?'Выбор кода…':'Бетонная смесь · БСТ / БСМ' }}
+                </button>
+                <small v-if="pickError" role="alert" class="rrd-field-error">{{ pickError }}</small>
+                <small v-else>Выбрать код БСТ и открыть характеристики смеси</small>
+              </div>
+            </div>
+            <div class="rrd-wide rrd-rule"></div>
             <div class="rrd-wide"><span class="rrd-label">Основание рассмотрения</span><div class="rrd-inline"><label v-for="b in [{id:'none',label:'Без договора и письма'},{id:'contract',label:'Договор'},{id:'letter',label:'Гарантийное письмо'}] as const" :key="b.id"><input v-model="basis" type="radio" :value="b.id" @change="contract=null;letter=''"/> {{ b.label }}</label></div></div>
             <ReviewLookup v-if="basis==='contract'" v-bind="fieldAttrs('contractId')" :validation-error="fieldMessage('contractId')" :model-value="contract" label="Договор *" kind="contracts" :filters="{objectId:object?.id}" @update:model-value="chooseContract"/>
             <label v-if="basis==='letter'" class="rrd-field" v-bind="fieldAttrs('guaranteeLetterNumber')">№ гарантийного письма *<input v-model="letter" :aria-invalid="!!fieldMessage('guaranteeLetterNumber')" maxlength="500"/><span v-if="fieldMessage('guaranteeLetterNumber')" class="rrd-field-error">{{ fieldMessage('guaranteeLetterNumber') }}</span></label>
-            <div v-if="repeatId" class="rrd-field" v-bind="fieldAttrs('objectId')"><span>Объект (не изменяется)</span><input :value="object?.name||''" readonly/><span v-if="fieldMessage('objectId')" class="rrd-field-error">{{ fieldMessage('objectId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('objectId')" :validation-error="fieldMessage('objectId')" :model-value="object" label="Объект *" kind="objects" :filters="{contractId:contract?.id}" @update:model-value="changeObject"/>
-            <ReviewLookup v-if="type?.code==='ТР'" v-bind="fieldAttrs('additionalObjectId')" v-model="additionalObject" :validation-error="fieldMessage('additionalObjectId')" label="Второй объект регламента (если есть)" kind="objects"/>
-            <label class="rrd-field" v-bind="fieldAttrs('incomingDate')">Дата входящего письма / задачи ОТД *<div class="rrd-inline"><input v-model="incomingDate" :aria-invalid="!!fieldMessage('incomingDate')" placeholder="ДД.ММ.ГГГГ" maxlength="10" @blur="normalizeDate" @keydown.enter.prevent="normalizeDate"/><input type="date" aria-label="Календарь" :value="normalizeReviewDate(incomingDate,year)?.iso||''" @change="incomingDate=($event.target as HTMLInputElement).value.split('-').reverse().join('.')"/></div><span v-if="fieldMessage('incomingDate')" class="rrd-field-error">{{ fieldMessage('incomingDate') }}</span></label>
+            <div class="rrd-field" v-bind="fieldAttrs('incomingDate')"><label for="rrd-in-date">Дата входящего письма / задачи ОТД *</label><div class="rrd-date"><input id="rrd-in-date" v-model="incomingDate" :aria-invalid="!!fieldMessage('incomingDate')" placeholder="ДД.ММ.ГГГГ" maxlength="10" @blur="normalizeDate" @keydown.enter.prevent="normalizeDate"/><label class="calendar" title="Выбрать дату"><Icon name="lucide:calendar-days" size="17"/><input type="date" aria-label="Календарь" @click="openCalendar" :value="normalizeReviewDate(incomingDate,year)?.iso||''" @change="incomingDate=($event.target as HTMLInputElement).value.split('-').reverse().join('.')"/></label></div><span v-if="fieldMessage('incomingDate')" class="rrd-field-error">{{ fieldMessage('incomingDate') }}</span></div>
             <label class="rrd-field" v-bind="fieldAttrs('incomingNumber')">№ входящего письма / задачи ОТД *<input v-model="incomingNumber" :aria-invalid="!!fieldMessage('incomingNumber')" maxlength="500"/><span v-if="fieldMessage('incomingNumber')" class="rrd-field-error">{{ fieldMessage('incomingNumber') }}</span></label>
+            <ReviewLookup v-bind="fieldAttrs('contractorId')" :validation-error="fieldMessage('contractorId')" v-model="contractor" label="Подрядчик *" kind="contractors" :filters="{objectId:object?.id}" hints/>
+            <ReviewLookup v-bind="fieldAttrs('supplierId')" :validation-error="fieldMessage('supplierId')" v-model="supplier" label="Поставщик смеси (не указан — прочерк)" kind="suppliers" :filters="{objectId:object?.id,contractorId:contractor?.id}" hints/>
+            <div class="rrd-field" v-bind="fieldAttrs('constructionLayerText')"><span>Слой / конструктив</span><select v-model="layerMode"><option value="none">Не указан — прочерк</option><option value="dictionary">Из справочника</option><option value="text">Ручной ввод</option></select><ReviewLookup v-if="layerMode==='dictionary'" v-bind="fieldAttrs('constructionLayerId')" :validation-error="fieldMessage('constructionLayerId')" v-model="layer" kind="layers" label="Конструктив"/><input v-if="layerMode==='text'" v-model="layerText" :aria-invalid="!!fieldMessage('constructionLayerText')" maxlength="2000" placeholder="Введите конструктив"/><span v-if="fieldMessage('constructionLayerText')" class="rrd-field-error">{{ fieldMessage('constructionLayerText') }}</span></div>
             <div v-if="props.editId" class="rrd-wide rrd-field" v-bind="fieldAttrs('reviewerIds')">
               <template v-if="historicalName"><span>Проверил</span>
                 <span>{{ historicalName }} · из реестра 2025 года, без учётной записи</span>
               </template>
               <template v-else><span>Проверил *</span><div class="rrd-reviewers" role="group" aria-label="Проверил" :aria-invalid="!!fieldMessage('reviewerIds')"><label v-for="r in reviewers" :key="r.id"><input v-model="reviewerIds" type="checkbox" :value="r.id"/> {{ r.name }}</label><span v-if="!reviewers.length">Нет доступных проверяющих.</span></div><span v-if="fieldMessage('reviewerIds')" class="rrd-field-error">{{ fieldMessage('reviewerIds') }}</span></template></div>
-            <ReviewLookup v-bind="fieldAttrs('contractorId')" :validation-error="fieldMessage('contractorId')" v-model="contractor" label="Подрядчик *" kind="contractors" :filters="{objectId:object?.id}" hints/>
-            <ReviewLookup v-bind="fieldAttrs('supplierId')" :validation-error="fieldMessage('supplierId')" v-model="supplier" label="Поставщик смеси (не указан — прочерк)" kind="suppliers" :filters="{objectId:object?.id,contractorId:contractor?.id}" hints/>
-            <div class="rrd-field" v-bind="fieldAttrs('constructionLayerText')"><span>Слой / конструктив</span><select v-model="layerMode"><option value="none">Не указан — прочерк</option><option value="dictionary">Из справочника</option><option value="text">Ручной ввод</option></select><ReviewLookup v-if="layerMode==='dictionary'" v-bind="fieldAttrs('constructionLayerId')" :validation-error="fieldMessage('constructionLayerId')" v-model="layer" kind="layers" label="Конструктив"/><input v-if="layerMode==='text'" v-model="layerText" :aria-invalid="!!fieldMessage('constructionLayerText')" maxlength="2000" placeholder="Введите конструктив"/><span v-if="fieldMessage('constructionLayerText')" class="rrd-field-error">{{ fieldMessage('constructionLayerText') }}</span></div>
-            <div v-if="editId||repeatId" class="rrd-field" v-bind="fieldAttrs('documentTypeId')"><span>Код документа (не изменяется)</span><input :value="type?.name||''" readonly/><span v-if="fieldMessage('documentTypeId')" class="rrd-field-error">{{ fieldMessage('documentTypeId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('documentTypeId')" :validation-error="fieldMessage('documentTypeId')" v-model="type" label="Код документа *" kind="types"/>
-            <label class="rrd-field" v-bind="fieldAttrs('compositionNumber')">№ состава<input v-model="composition" :aria-invalid="!!fieldMessage('compositionNumber')" maxlength="500" placeholder="Номер или прочерк"/><span v-if="fieldMessage('compositionNumber')" class="rrd-field-error">{{ fieldMessage('compositionNumber') }}</span></label>
-            <ConcreteEditor v-if="concreteMode" v-bind="fieldAttrs('mixtureDescription')" class="rrd-wide"
-              v-model="mixture" v-model:kind="mixtureKind" :parsed="parsedMixture" :unchanged="sameMixture"
-              :issue="fieldMessage('mixtureDescription')"/>
-            <label v-else class="rrd-field" v-bind="fieldAttrs('mixtureDescription')">Смесь / карта<input v-model="mixture" :aria-invalid="!!fieldMessage('mixtureDescription')" maxlength="2000" placeholder="Обозначение или прочерк"/><span v-if="fieldMessage('mixtureDescription')" class="rrd-field-error">{{ fieldMessage('mixtureDescription') }}</span></label>
             <div class="rrd-wide rrd-field" v-bind="fieldAttrs('status')"><span>Статус рассмотрения *</span><div class="rrd-inline" role="group" aria-label="Статус рассмотрения" :aria-invalid="!!fieldMessage('status')"><label v-for="s in REVIEWED_DOCUMENT_STATUSES" :key="s.key"><input v-model="status" type="radio" :value="s.key"/> {{ s.label }}</label></div><span v-if="fieldMessage('status')" class="rrd-field-error">{{ fieldMessage('status') }}</span></div>
             <label class="rrd-wide rrd-field" v-bind="fieldAttrs('note')">Примечание<textarea v-model="note" :aria-invalid="!!fieldMessage('note')" rows="2" maxlength="10000"/><span v-if="fieldMessage('note')" class="rrd-field-error">{{ fieldMessage('note') }}</span></label>
           </div>
@@ -125,17 +176,53 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
           <div v-else v-bind="fieldAttrs('attachments')"><p v-if="fieldMessage('attachments')" class="rrd-field-error" role="alert">{{ fieldMessage('attachments') }}</p><p v-if="editId" class="rrd-muted">Для добавления или удаления вложений откройте сохранённую запись и вкладку «Документы».</p><AttachmentDraft v-else v-model:files="attachmentFiles" v-model:links="attachmentLinks"/></div>
         </fieldset>
       </div>
+      </div>
     </template>
-    <template #footer><div class="rrd-footer"><button v-if="mixtureBlocked" type="button" class="text-sm text-amber-700 dark:text-amber-300 underline" @click="showMixture">Уточните характеристики смеси</button><p v-if="issueCount" role="alert" class="rrd-field-error">Запись не сохранена. Проверьте выделенные поля ({{ issueCount }}).</p><p v-if="error&&ready" role="alert" class="text-red-600 dark:text-red-400">{{ error }}</p><div class="rrd-inline justify-end"><UButton color="neutral" variant="outline" :disabled="busy" @click="cancel">Отменить</UButton><UButton :loading="busy" :disabled="!ready||busy||mixtureBlocked" icon="lucide:save" @click="save">Сохранить запись</UButton></div></div></template>
+    <template #footer><div class="rrd-footer"><span v-if="!issueCount&&!error&&!mixtureBlocked" class="rrd-muted">* Обязательные поля</span><button v-if="mixtureBlocked" type="button" class="text-sm text-amber-700 dark:text-amber-300 underline" @click="showMixture">Уточните характеристики смеси</button><p v-if="issueCount" role="alert" class="rrd-field-error">Запись не сохранена. Проверьте выделенные поля ({{ issueCount }}).</p><p v-if="error&&ready" role="alert" class="text-red-600 dark:text-red-400">{{ error }}</p><div class="rrd-inline justify-end"><UButton color="neutral" variant="outline" :disabled="busy" @click="cancel">Отменить</UButton><UButton :loading="busy" :disabled="!ready||busy||pickingCode||mixtureBlocked" icon="lucide:save" @click="save">Сохранить запись</UButton></div></div></template>
   </UModal>
 </template>
 <style scoped>
 .rrd-modal-body { box-sizing: border-box; width: 100%; min-width: 0; padding: 16px 20px; }
 @media (max-width: 700px) { .rrd-modal-body { padding: 12px; } }
-.rrd-modal-header{display:flex;align-items:center;gap:8px;width:100%}.rrd-modal-header h2{flex:1;font-size:17px;font-weight:600}.rrd-form{border:0;min-width:0;padding:0;display:flex;flex-direction:column;gap:10px}.rrd-tabs,.rrd-inline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rrd-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}.rrd-wide{grid-column:1/-1}.rrd-field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:500;min-width:0}.rrd-label{font-size:12px;font-weight:500}.rrd-field input:not([type=checkbox]):not([type=radio]),.rrd-field textarea,.rrd-field select{border:1px solid var(--space-erg-line,var(--ui-border));border-radius:5px;background:var(--space-erg-panel,var(--ui-bg));color:inherit;padding:7px 9px;min-width:0;width:100%;font-size:13px;min-height:34px}.rrd-field .rrd-inline input{flex:1;width:auto}.rrd-inline label,.rrd-reviewers label{font-size:13px;font-weight:400;display:flex;align-items:center;gap:5px}.rrd-reviewers{display:flex;flex-wrap:wrap;gap:6px 15px;padding:7px;border:1px solid var(--ui-border);border-radius:5px;max-height:150px;overflow:auto}.rrd-lines{display:flex;flex-direction:column;gap:8px}.rrd-line{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 36px;align-items:start;gap:8px;padding:7px;background:var(--space-erg-raised,var(--ui-bg-elevated));border-radius:5px}.rrd-line-number{padding-top:24px;font-size:12px}.rrd-muted{font-size:12px;color:var(--space-erg-muted,var(--ui-text-muted))}.rrd-footer{width:100%;display:flex;flex-direction:column;gap:6px;font-size:13px}.rrd-footer .rrd-inline{justify-content:flex-end}@media(max-width:700px){.rrd-form-grid{grid-template-columns:1fr}.rrd-line{grid-template-columns:24px minmax(0,1fr) 36px}.rrd-line :deep(.rrd-lookup){grid-column:2}.rrd-line :deep(button[aria-label="Удалить строку"]){grid-column:3;grid-row:1}}
+.rrd-form{border:0;min-width:0;padding:0;display:flex;flex-direction:column;gap:10px}.rrd-inline{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.rrd-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}.rrd-wide{grid-column:1/-1}.rrd-field{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:500;min-width:0}.rrd-label{font-size:12px;font-weight:500}.rrd-field input:not([type=checkbox]):not([type=radio]),.rrd-field textarea,.rrd-field select{border:1px solid var(--space-erg-line,var(--ui-border));border-radius:5px;background:var(--space-erg-panel,var(--ui-bg));color:inherit;padding:7px 9px;min-width:0;width:100%;font-size:13px;min-height:34px}.rrd-field .rrd-inline input{flex:1;width:auto}.rrd-inline label,.rrd-reviewers label{font-size:13px;font-weight:400;display:flex;align-items:center;gap:5px}.rrd-reviewers{display:flex;flex-wrap:wrap;gap:6px 15px;padding:7px;border:1px solid var(--ui-border);border-radius:5px;max-height:150px;overflow:auto}.rrd-lines{display:flex;flex-direction:column;gap:8px}.rrd-line{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1fr) 36px;align-items:start;gap:8px;padding:7px;background:var(--space-erg-raised,var(--ui-bg-elevated));border-radius:5px}.rrd-line-number{padding-top:24px;font-size:12px}.rrd-muted{font-size:12px;color:var(--space-erg-muted,var(--ui-text-muted))}.rrd-footer{width:100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}.rrd-footer .rrd-inline{justify-content:flex-end;margin-inline-start:auto}@media(max-width:700px){.rrd-form-grid{grid-template-columns:1fr}.rrd-line{grid-template-columns:24px minmax(0,1fr) 36px}.rrd-line :deep(.rrd-lookup){grid-column:2}.rrd-line :deep(button[aria-label="Удалить строку"]){grid-column:3;grid-row:1}}
 .rrd-field input[aria-invalid="true"]{border-color:var(--ui-error,#dc2626)}
 /* Field errors use the same accessible error color in both themes. */
 .rrd-invalid input:not([type=checkbox]):not([type=radio]),.rrd-invalid select,.rrd-invalid textarea,.rrd-invalid .rrd-reviewers,.rrd-invalid :deep(.rrd-choice){border-color:var(--ui-error,#dc2626)!important;box-shadow:0 0 0 1px var(--ui-error,#dc2626)}
 .rrd-invalid[data-rrd-field="status"] .rrd-inline,.rrd-invalid[data-rrd-field="materials"],.rrd-invalid[data-rrd-field="attachments"]{outline:1px solid var(--ui-error,#dc2626);outline-offset:2px;border-radius:5px;padding:5px}
 .rrd-field-error{color:var(--ui-error,#dc2626);font-size:12px;font-weight:500;line-height:1.35}.rrd-tab-error{color:var(--ui-error,#dc2626)}
+
+.rrd-shell{--accent:var(--ui-primary,#215bd8);--pad:clamp(14px,2.2vw,30px);--line:var(--space-erg-line,var(--ui-border));height:100%;min-height:0;display:flex;flex-direction:column}
+.rrd-tabs{display:flex;align-items:stretch;padding-inline:var(--pad);gap:clamp(15px,2.3vw,32px);flex:none;overflow:auto;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.rrd-tabs button{display:flex;gap:7px;align-items:center;flex-shrink:0;cursor:pointer;padding:15px 0 12px;color:var(--space-erg-muted,var(--ui-text-muted));border-bottom:3px solid transparent;font-size:14px;font-weight:600;white-space:nowrap}
+.rrd-tabs button[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+.rrd-tabs button:hover{color:var(--accent)}
+.rrd-modal-body{flex:1;min-height:0;overflow:auto;padding:18px var(--pad) 24px;overscroll-behavior:contain}
+.rrd-main-row{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1.25fr) minmax(130px,.65fr);gap:16px;min-width:0;border-bottom:1px solid var(--line);padding-bottom:16px}
+.rrd-main-row :deep(.rrd-choice[aria-expanded="false"] span){font-weight:550}
+.rrd-form-grid{gap:12px 18px;align-items:start}
+.rrd-form-grid :deep(.rrd-label),.rrd-form-grid .rrd-field{font-size:13px}
+.rrd-form-grid :deep(.rrd-choice),.rrd-form-grid :is(input,textarea,select){border-radius:7px}
+.rrd-form-grid :deep(.rrd-lookup-bar){min-width:0}
+.rrd-form-grid :is(input[type=radio],input[type=checkbox]){accent-color:var(--accent)}
+.rrd-ordinary{display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap}
+.rrd-ordinary label{flex:1 1 48%}
+.rrd-quick{flex:1 1 280px;min-width:0;display:grid;justify-items:start;gap:3px}
+.rrd-quick small{font-size:12px;line-height:1.35;color:var(--space-erg-muted,var(--ui-text-muted))}
+.rrd-quick small.rrd-field-error{color:var(--ui-error,#dc2626)}
+.rrd-quick button{display:inline-flex;align-items:center;gap:8px;padding:7px 11px;font-size:13px;font-weight:600;color:var(--accent);background:color-mix(in srgb,currentColor 6%,transparent);border:1px solid color-mix(in srgb,currentColor 33%,transparent);border-radius:7px;cursor:pointer}
+.rrd-quick button:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.rrd-rule{height:1px;background:var(--line)}
+.rrd-form-grid [data-rrd-field="status"],.rrd-form-grid .rrd-wide:has(> .rrd-label){flex-direction:row;align-items:center;flex-wrap:wrap;display:flex;column-gap:20px;row-gap:7px}
+.rrd-form-grid [data-rrd-field="status"]>span:first-child,.rrd-form-grid .rrd-wide>.rrd-label{font-weight:600}
+.rrd-form-grid [data-rrd-field="status"]{border-top:1px solid var(--line);padding-top:13px}
+.rrd-form-grid :is([data-rrd-field="constructionLayerText"],[data-rrd-field="contractId"],[data-rrd-field="guaranteeLetterNumber"]){grid-column:1/-1}
+@media(max-width:820px){.rrd-main-row{grid-template-columns:1fr 1fr;gap:10px}.rrd-main-row :deep([data-rrd-field="objectId"]){grid-column:1/-1}}
+@media(max-width:560px){.rrd-main-row{grid-template-columns:1fr}.rrd-tabs{gap:14px}.rrd-tabs button{font-size:12px}.rrd-footer .rrd-muted{display:none}.rrd-ordinary{gap:8px}.rrd-footer .rrd-inline{gap:6px}.rrd-modal-body{padding-block:12px}}
+
+.rrd-date{position:relative;min-width:0}.rrd-date #rrd-in-date{padding-right:45px}
+.calendar{position:absolute;right:1px;top:1px;bottom:1px;width:40px;display:grid;place-items:center;cursor:pointer;overflow:hidden;color:var(--space-erg-muted,var(--ui-text-muted));border-left:1px solid var(--line)}
+.calendar input[type="date"]{position:absolute;inset:0;opacity:0;cursor:pointer;min-width:0;min-height:0;height:100%;width:100%;padding:0}
+.calendar input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;cursor:pointer;height:100%}
+.calendar:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
+@media(max-width:560px){.rrd-tabs{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:7px}.rrd-tabs button{white-space:normal;font-size:11.5px;line-height:1.22;text-align:center;justify-content:center;padding-block:9px;gap:2px}.rrd-tabs button>:first-child{display:none}}
 </style>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ObjectCard from './ObjectCard.vue';
+import ReviewDialogHead from './ReviewDialogHead.vue';
 const showObjects=ref(false);
 import CreateReview from './CreateReview.vue';
 import ReviewDetails from './ReviewDetails.vue';
@@ -101,8 +102,11 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
     <div class="rrd-pagination"><span>Всего: {{ total }}</span><span v-if="total&&!loading">Показано {{ (page-1)*pageSize+1 }}–{{ Math.min(page*pageSize,total) }}</span><label>На странице: <select v-model.number="pageSize" :disabled="loading" @change="sizeChanged"><option v-for="n in [10,25,50]" :key="n" :value="n">{{ n }}</option></select></label><UButton size="xs" variant="outline" :disabled="loading||page<=1" @click="go(page-1)">Назад</UButton><span>{{ page }} / {{ pages }}</span><UButton size="xs" variant="outline" :disabled="loading||page>=pages" @click="go(page+1)">Вперёд</UButton></div>
     <ReviewStatistics v-if="showStatistics&&fullView" @close="showStatistics=false"/>
     <TemporaryAccess v-if="showAccess" @close="showAccess=false;refresh()"/>
-    <UModal v-if="fullView&&showObjects" v-model:open="showObjects" title="Карточки объектов РРД" :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1150px] h-[88dvh] flex flex-col',body:'min-h-0 flex-1 overflow-auto'}">
-      <template #body><ObjectCard @changed="load"/></template>
+    <UModal v-if="fullView&&showObjects" v-model:open="showObjects" title="Карточки объектов РРД" :close="false"
+      :ui="{content:'space-lab-dialog w-[96vw] sm:max-w-[1280px] h-[88dvh] max-h-[94dvh] flex flex-col',body:'min-h-0 flex-1 overflow-auto p-0 sm:p-0',header:'shrink-0',footer:'shrink-0'}">
+      <template #header><ReviewDialogHead title="Карточки объектов РРД" icon="lucide:building-2" @close="showObjects=false"/></template>
+      <template #body><ObjectCard dialog @changed="load"/></template>
+      <template #footer><div class="flex justify-end w-full"><UButton color="neutral" variant="outline" @click="showObjects=false">Закрыть</UButton></div></template>
     </UModal>
     <CreateReview v-if="showCreate" @close="showCreate=false" @saved="saved"/>
     <CreateReview v-if="repeatId!==null" :key="`repeat-${repeatId}`" :repeat-id="repeatId" @close="repeatId=null" @saved="saved"/>

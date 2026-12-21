@@ -45,6 +45,11 @@ function chooseKind(kind:ConcreteKind){
   const raw=props.modelValue
   emit('update:modelValue',typedKind(raw)?changeKind(raw,kind):kind+' '+raw.trimStart())
 }
+const examples=['30 4 1300 8','30 4 2200 10','20 3','БСМ В25 П4 F₁ 200 W6','В25 П4 F300 W12']
+function example(raw:string){
+  if(props.modelValue.trim()&&props.modelValue!==raw&&!window.confirm('Заменить введённые характеристики выбранным примером?'))return
+  input(raw)
+}
 function set(parts:Partial<Values>){
   if(invalid.value)return
   // The text is the only draft. Reformat on a deliberate select, never on a keystroke.
@@ -63,7 +68,7 @@ async function copy(){
   <section class="mix" aria-label="Смесь / карта">
     <div class="line">
       <strong>Смесь / карта</strong>
-      <button type="button" class="link" :aria-expanded="help" @click="help=!help">{{ help?'Скрыть подсказку':'Как вводить' }}</button>
+      <button type="button" class="link help" :aria-expanded="help" @click="help=!help"><Icon name="lucide:circle-help" size="15"/>{{ help?'Скрыть подсказку':'Как вводить' }}</button>
     </div>
     <p v-if="help" class="hint">Введите два числа (30 4) либо четыре (30 4 1300 8). В третьем блоке первая цифра обозначает метод, остальные — марку. Можно вписать «БСМ В25 П4 F2 200 W8» или выбрать значения ниже. Для короткой записи достаточно В и П.</p>
     <div class="top">
@@ -83,6 +88,10 @@ async function copy(){
         </span>
       </label>
     </div>
+    <div v-if="help||(!modelValue&&!unchanged)" class="examples">
+      <span>Примеры ввода</span>
+      <button v-for="sample in examples" :key="sample" type="button" :aria-label="'Вставить пример '+sample" @click="example(sample)">{{sample}}</button>
+    </div>
     <p v-if="legacy" class="hint">Сохранится исходное обозначение. Чтобы заменить его, измените строку или выберите характеристики.</p>
     <div v-if="parsed.phase==='method'" class="attention line" role="alert">
       <span>{{ legacy?'Для изменения укажите метод испытания.':parsed.error }}</span>
@@ -100,7 +109,7 @@ async function copy(){
           <div class="name" aria-live="polite">
             <strong v-if="preview">{{ preview }}</strong>
             <span v-else>{{ parsed.phase==='empty'?'Введите строку или выберите характеристики ниже':'Ожидается уточнение' }}</span>
-            <button v-if="preview" type="button" class="link" @click="copy">Копировать</button>
+            <button v-if="preview" type="button" class="copy" aria-label="Копировать наименование" title="Копировать наименование" @click="copy"><Icon name="lucide:copy" size="16"/></button>
             <small role="status">{{ copyStatus }}</small>
           </div>
         </div>
@@ -145,7 +154,7 @@ async function copy(){
     <div v-if="!invalid&&Object.keys(notices).length" class="attention" role="status">{{ Object.values(notices).join('. ') }}. Проверьте значения. Сохранение разрешено при полном или коротком обозначении.</div>
     <div class="line">
       <span v-if="invalid" class="hint">Чтобы выбрать значения из списков, исправьте или очистите строку.</span>
-      <span v-else class="hint">{{ values.m&&values.f?methodName(values.m)+' — метод '+values.m+', марка '+values.f+'.':'Для короткой записи оставьте только В и П.' }}</span>
+      <span v-else class="hint">{{ values.m&&values.f?'Морозостойкость '+methodName(values.m)+' — метод испытания '+values.m+', марка '+values.f+'.':'Для короткой записи оставьте только В и П.' }}</span>
       <button v-if="!invalid&&(values.m||values.f||values.w)" class="link" type="button" @click="set({m:'',f:'',w:''})">Убрать F и W</button>
     </div>
   </section>
@@ -178,4 +187,21 @@ async function copy(){
 .mix input[aria-invalid=true]{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
 @container(max-width:720px){.top{grid-template-columns:1fr}.fields{grid-template-columns:1fr 1fr}}
 @container(max-width:425px){.fields{grid-template-columns:1fr}.switch{flex-wrap:wrap}.switch button{white-space:normal}.entry input{font-size:13px}}
+
+.mix{gap:11px;font-size:13px;line-height:1.4}
+.line>strong{font-size:17px;letter-spacing:-.01em}
+.help,.copy,.examples{display:flex;align-items:center;gap:6px}
+.copy,.examples button{font-size:12px;border:1px solid var(--border);border-radius:6px;color:var(--ink);padding:5px 9px;background:var(--ui-bg-elevated,#f5f8fd)}
+.copy{color:var(--blue);padding:6px;background:var(--bg);margin-inline-start:4px}
+.examples{flex-wrap:wrap;color:var(--muted);font-size:12px}
+.examples span{margin-right:5px}.examples button:hover,.copy:hover{border-color:var(--blue);color:var(--blue)}
+.top{gap:18px;font-weight:550}
+.switch button{padding-block:8px}
+.entry input{height:41px;font-weight:450;font-size:16px;letter-spacing:.035em;padding-left:12px}
+.result{padding:11px 16px;background:color-mix(in srgb,var(--blue) 7%,var(--bg))}
+.name strong{font-size:clamp(20px,2.3cqw,26px);letter-spacing:.01em;color:color-mix(in srgb,var(--ink) 68%,var(--blue))}
+.badge{font-size:12px;font-weight:600}
+.fields{padding:12px 16px;gap:20px}.fields select{font-size:15px;height:36px}
+.hint{font-size:12px}
+@container(max-width:720px){.top,.fields{gap:10px}.fields,.result{padding:10px}.name strong{font-size:18px}}
 </style>
