@@ -3040,7 +3040,32 @@ model RrdHistoricalReviewer {
   @@map("rrd_historical_reviewers")
 }
 
+model RrdConcreteValue {
+  id       Int     @id @default(autoincrement())
+  axis     String  @db.VarChar(2)
+  value    Decimal @db.Decimal(7, 3)
+  isActive Boolean @default(true)
+  version  Int     @default(1)
+
+  @@unique([axis, value], map: "rrd_concrete_value_pair")
+  @@map("rrd_concrete_values")
+}
+
+model RrdConcreteSpec {
+  documentId Int                 @id
+  kind       String              @db.VarChar(3)
+  strength   Decimal             @db.Decimal(7, 3)
+  mobility   Int
+  method     Int?
+  frost      Int?
+  water      Int?
+  document   LabReviewedDocument @relation(fields: [documentId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "rrd_concrete_doc_fk")
+
+  @@map("rrd_concrete_specs")
+}
+
 model LabReviewedDocument {
+  concreteSpec RrdConcreteSpec?
   pendingReviewerId Int?
   pendingReviewer RrdHistoricalReviewer? @relation(fields: [pendingReviewerId], references: [id], onDelete: Restrict, onUpdate: Restrict, map: "rrd_pending_reviewer_fk")
   additionalObjects RrdAdditionalObject[]

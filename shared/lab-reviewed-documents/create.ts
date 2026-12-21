@@ -1,3 +1,5 @@
+import { isConcrete, parseConcrete } from './concrete';
+export { isConcrete, parseConcrete };
 import { normalizeReviewDate } from './date';
 export type ReviewOption = { id:number; name:string; code?:string; hint?:string };
 export type ReviewLookup = 'objects'|'contracts'|'suppliers'|'contractors'|'layers'|'types'|'materials'|'manufacturers';
@@ -42,7 +44,10 @@ export function collectReviewFieldErrors(r:Record<string,unknown>,year=reviewCur
   if(id(r.constructionLayerId)&&!blank(r.constructionLayerText))errors.constructionLayerText='Выберите конструктив или введите текст, но не оба варианта.';
   if(!id(r.documentTypeId))errors.documentTypeId='Выберите код документа.';
   text('mixtureDescription',2000,'Смесь / карта');
-  if(context.documentCode==='БСТ'&&!context.allowUnchangedMixture&&!blank(r.mixtureDescription)&&typeof r.mixtureDescription==='string'&&!normalizeReviewBst(r.mixtureDescription))errors.mixtureDescription='Для БСТ укажите В, П, метод F1 или F2 и марку через пробел, W. Например: В25 П4 F1 300 W8.';
+  if(isConcrete(context.documentCode)&&!context.allowUnchangedMixture&&!errors.mixtureDescription&&!blank(r.mixtureDescription)&&typeof r.mixtureDescription==='string'){
+    const parsed=parseConcrete(r.mixtureDescription,context.documentCode==='БСМ'?'БСМ':'БСТ');
+    if(parsed.error)errors.mixtureDescription=parsed.error;
+  }
   text('compositionNumber',500,'№ состава');text('note',10000,'Примечание');
   if(r.status!=='RECOMMENDED'&&r.status!=='NOT_RECOMMENDED')errors.status='Выберите результат рассмотрения.';
   if(!Array.isArray(r.materials)||r.materials.length>200)errors.materials='Некорректный список материалов (технический предел 200 строк).';
@@ -102,20 +107,6 @@ export function parseReviewSubmission(raw:unknown, year=reviewCurrentYear(), ses
   return {input:parseReviewCreate(raw,year,sessionUserId),previousDocumentId:undefined};
 }
 
-/** Method and grade are separate: require a space after a plain 1/2, or an explicit subscript. */
 export function normalizeReviewBst(raw:string):string|null {
-  const source=raw.trim().toUpperCase().replace(/^БСТ\s+/, '').replace(/,/g,'.');
-  const tokens=source.match(/(?:[BВ]\s*\d+(?:\.\d+)?|[PП]\s*\d+|F\s*(?:[12]\s+\d+|[₁₂]\s*\d+)|W\s*\d+)/g)||[];
-  if(tokens.length!==4||tokens.join('').replace(/\s/g,'')!==source.replace(/\s/g,''))return null;
-  const parts:Record<string,string>={};
-  for(const token of tokens){
-    const compact=token.replace(/\s/g,'');
-    const key=compact[0]!.replace('B','В').replace('P','П');
-    if(parts[key])return null;
-    if(key==='F'){
-      const method=compact[1]!.replace('₁','1').replace('₂','2');
-      parts[key]=`F${method} ${compact.slice(2)}`;
-    }else parts[key]=key+compact.slice(1).replace('.',',');
-  }
-  return ['В','П','F','W'].every(k=>parts[k])?['В','П','F','W'].map(k=>parts[k]).join(' '):null;
+  return parseConcrete(raw).canonical||null;
 }

@@ -65,7 +65,7 @@ export function reorderRegistryLayout(layout:RegistryLayout,source:RegistryColum
 /** Read-only typography, without guessing the method in historical compact values. */
 export function displayRegistryMixture(code:string,value:string|null):string {
   if(!value)return '—';
-  return code==='БСТ'?value.replace(/F([12])(?=\s+\d)/gi,(_,index:string)=>index==='1'?'F₁':'F₂'):value;
+  return (code==='БСТ'||code==='БСМ')?value.replace(/F([12])(?=\s+\d)/gi,(_,index:string)=>index==='1'?'F₁':'F₂'):value;
 }
 
 export function formatRegistryCreatedAt(value?:string):string{if(!value||!Number.isFinite(Date.parse(value)))return '—';const d=new Date(value);return new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'2-digit',month:'2-digit',year:'numeric'}).format(d)+' '+new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(d);}

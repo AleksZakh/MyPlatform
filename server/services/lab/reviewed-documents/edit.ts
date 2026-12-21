@@ -22,9 +22,11 @@ export async function updateReview(event:H3Event,db:Prisma.TransactionClient,id:
   if(input.additionalObjectId===undefined)input={...input,additionalObjectId:old.input.additionalObjectId};
   // Preserve the letter history on a letter -> contract transition.
   if(old.input.guaranteeLetterNumber&&input.contractId){const line=`состав был рассмотрен по гарантийному письму № ${old.input.guaranteeLetterNumber}`;const note=input.note||'';if(!note.split('\n').includes(line))input={...input,note:[note,line].filter(Boolean).join('\n')};if(input.note!.length>10000)return conflict('Примечание с историей письма превышает допустимую длину.');}
-  const {fields,date,type,reviewerIds,materials}=await validateReview(db,input,actorId,eligible,old.input);
+  const {fields,date,type,reviewerIds,materials,concrete}=await validateReview(db,input,actorId,eligible,old.input);
   const claimed=await db.labReviewedDocument.updateMany({where:{id,version,archivedAt:null},data:{...fields,incomingDate:new Date(`${date.iso}T00:00:00.000Z`),updatedById:actorId,version:{increment:1}}});
   if(claimed.count!==1)return conflict('Запись уже изменена. Откройте её заново.');
+  if(concrete===null)await db.rrdConcreteSpec.deleteMany({where:{documentId:id}});
+  else if(concrete)await db.rrdConcreteSpec.upsert({where:{documentId:id},create:{documentId:id,...concrete},update:concrete});
   if((input.additionalObjectId??null)!==(old.input.additionalObjectId??null)){
     await db.rrdAdditionalObject.deleteMany({where:{documentId:id}});
     if(input.additionalObjectId)await db.rrdAdditionalObject.create({data:{documentId:id,objectId:input.additionalObjectId}});

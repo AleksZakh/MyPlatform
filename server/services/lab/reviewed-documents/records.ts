@@ -6,7 +6,7 @@ import { isStatisticsOwner } from '~~/server/services/usage-owner';
 import { adCache } from '~~/server/utils/adCache';
 import { REVIEWED_DOCUMENTS_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
 import { normalizeReviewDate } from '~~/shared/lab-reviewed-documents/date';
-import { reviewCurrentYear, normalizeReviewBst, type ReviewCreateInput, type ReviewField, type ReviewLookup, type ReviewOption } from '~~/shared/lab-reviewed-documents/create';
+import { reviewCurrentYear, isConcrete, parseConcrete, type ReviewCreateInput, type ReviewField, type ReviewLookup, type ReviewOption } from '~~/shared/lab-reviewed-documents/create';
 
 const fail=(message:string,statusCode=409,field?:ReviewField):never=>{throw createError({statusCode,message,data:{message,...(field?{fieldErrors:{[field]:message}}:{})}})};
 const nameSelect={id:true,name:true} as const;
@@ -83,13 +83,28 @@ export async function validateReview(db:Prisma.TransactionClient,input:ReviewCre
     if(type.code!=='ТР'||additionalObjectId===objectId)return fail('Второй объект разрешён для ТР и должен отличаться от основного.',400,'additionalObjectId');
     if(!await db.testObject.findFirst({where:{id:additionalObjectId,deletedAt:null},select:{id:true}}))return fail('Второй объект недоступен.',409,'additionalObjectId');
   }
-  if(type.code==='БСТ' &&fields.mixtureDescription&&(fields.mixtureDescription!==previous?.mixtureDescription||documentTypeId!==previous?.documentTypeId)){const normalized=normalizeReviewBst(fields.mixtureDescription);if(!normalized)return fail('Для БСТ укажите В, П, метод F1 или F2, затем через пробел марку и W. Например: В25 П4 F1 300 W8. Слитое обозначение требует уточнения.',400,'mixtureDescription');fields.mixtureDescription=normalized;}
+  // Undefined leaves existing and imported records untouched. Null clears a changed specification.
+  let concrete: {kind:string;strength:string;mobility:number;method:number|null;frost:number|null;water:number|null}|null|undefined;
+  if(isConcrete(type.code)){
+    const old=previous?.mixtureDescription?.trim();
+    const unchanged=previous&&documentTypeId===previous.documentTypeId&&
+      fields.mixtureDescription===(!old||old==='-'||old==='—'?null:old);
+    if(unchanged&&previous)fields.mixtureDescription=previous.mixtureDescription;
+    else if(fields.mixtureDescription){
+      const parsed=parseConcrete(fields.mixtureDescription,type.code==='БСМ'?'БСМ':'БСТ');
+      if(parsed.phase!=='ready')return fail(parsed.error||'Уточните обозначение смеси.',400,'mixtureDescription');
+      const v=parsed.values;
+      fields.mixtureDescription=parsed.canonical;
+      concrete={kind:v.kind,strength:v.b.replace(',','.'),mobility:Number(v.p),
+        method:v.m?Number(v.m):null,frost:v.f?Number(v.f):null,water:v.w?Number(v.w):null};
+    }else concrete=null;
+  }
   const newReviewers=previous?reviewerIds.filter(id=>!previous.reviewerIds.includes(id)):[];
   if(newReviewers.length&&await db.user.count({where:{id:{in:newReviewers},authType:'DOMAIN',status:'ACTIVE',deletedAt:null}})!==newReviewers.length)return fail('Один из проверяющих недоступен.',409,'reviewerIds');
   const materialIds=[...new Set(materials.flatMap(x=>x.materialId&&!previous?.materials.some(m=>m.materialId===x.materialId)?[x.materialId]:[]))],manufacturerIds=[...new Set(materials.flatMap(x=>x.manufacturerId&&!previous?.materials.some(m=>m.manufacturerId===x.manufacturerId)?[x.manufacturerId]:[]))];
   if(materialIds.length&&await db.material.count({where:{id:{in:materialIds},deletedAt:null}})!==materialIds.length)return fail('Один из материалов недоступен.',409,'materials');
   if(manufacturerIds.length&&await db.labReviewCounterparty.count({where:{id:{in:manufacturerIds},isManufacturer:true,isActive:true}})!==manufacturerIds.length)return fail('Один из производителей недоступен.',409,'materials');
-  return {fields,date,type,reviewerIds,materials};
+  return {fields,date,type,reviewerIds,materials,concrete};
 }
 export async function createReview(event:H3Event,db:Prisma.TransactionClient,input:ReviewCreateInput,actorId:number,previousDocumentId?:number){
   if(!Number.isSafeInteger(actorId)||actorId<1||event.context.usageActor?.id!==actorId)return fail('Не удалось подтвердить учётную запись автора.',401);
@@ -97,11 +112,11 @@ export async function createReview(event:H3Event,db:Prisma.TransactionClient,inp
     const previous=await db.labReviewedDocument.findFirst({where:{id:previousDocumentId,archivedAt:null},select:{objectId:true,documentTypeId:true}});
     if(!previous||previous.objectId!==input.objectId||previous.documentTypeId!==input.documentTypeId)return fail('Предыдущее рассмотрение недоступно или относится к другому объекту / коду документа.');
   }
-  const {fields,date,type,reviewerIds,materials}=await validateReview(db,input,actorId,[]);
+  const {fields,date,type,reviewerIds,materials,concrete}=await validateReview(db,input,actorId,[]);
   const documentTypeId=fields.documentTypeId;
   // Atomic increment; no count()+1, no read of MAX, rollback with the document on audit failure.
   const seq=await db.labReviewSequence.update({where:{documentTypeId},data:{lastNumber:{increment:1}},select:{lastNumber:true}});
-  const row=await db.labReviewedDocument.create({data:{...fields,...(input.additionalObjectId?{additionalObjects:{create:{objectId:input.additionalObjectId}}}:{}),...(previousDocumentId!==undefined?{previousDocumentId}:{}),incomingDate:new Date(`${date.iso}T00:00:00.000Z`),sequenceNumber:seq.lastNumber,createdById:actorId,updatedById:actorId,reviewers:{create:reviewerIds.map(userId=>({userId}))},materials:{create:materials.map((x,i)=>({...x,position:i+1}))}},select:{id:true,sequenceNumber:true}});
+  const row=await db.labReviewedDocument.create({data:{...fields,...(concrete?{concreteSpec:{create:concrete}}:{}),...(input.additionalObjectId?{additionalObjects:{create:{objectId:input.additionalObjectId}}}:{}),...(previousDocumentId!==undefined?{previousDocumentId}:{}),incomingDate:new Date(`${date.iso}T00:00:00.000Z`),sequenceNumber:seq.lastNumber,createdById:actorId,updatedById:actorId,reviewers:{create:reviewerIds.map(userId=>({userId}))},materials:{create:materials.map((x,i)=>({...x,position:i+1}))}},select:{id:true,sequenceNumber:true}});
   await recordReview(event,db,'CREATE',previousDocumentId!==undefined?`Повторное рассмотрение РРД № ${previousDocumentId}: ${row.sequenceNumber} ${type.code}`:`Создан документ РРД: ${row.sequenceNumber} ${type.code}`,previousDocumentId!==undefined?'rrd.record.repeat.create':'rrd.record.create',row.id,{...fields,additionalObjectId:input.additionalObjectId??null,...(previousDocumentId!==undefined?{previousDocumentId}:{}),incomingDate:date.iso,sequenceNumber:row.sequenceNumber,createdById:actorId,reviewerIds,materials});
   return {...row,code:type.code};
 }

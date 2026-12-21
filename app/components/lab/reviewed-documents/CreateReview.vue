@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import ConcreteEditor from './ConcreteEditor.vue';
+import {isConcrete,parseConcrete,typedKind,type ConcreteKind} from '~~/shared/lab-reviewed-documents/concrete';
 import ReviewLookup from './ReviewLookup.vue';
 import AttachmentDraft from './AttachmentDraft.vue';
 import type {ReviewLink} from '~~/shared/lab-reviewed-documents/attachments';
 const attachmentFiles=ref<File[]>([]),attachmentLinks=ref<ReviewLink[]>([]);
 import { REVIEWED_DOCUMENT_STATUSES } from '~~/shared/lab-reviewed-documents/catalog';
-import { parseReviewCreate, collectReviewFieldErrors, normalizeReviewBst, type ReviewOption, type ReviewField, type ReviewFieldErrors } from '~~/shared/lab-reviewed-documents/create';
+import { parseReviewCreate, collectReviewFieldErrors, type ReviewOption, type ReviewField, type ReviewFieldErrors } from '~~/shared/lab-reviewed-documents/create';
 import { normalizeReviewDate } from '~~/shared/lab-reviewed-documents/date';
 import type {ReviewEditSnapshot} from '~~/shared/lab-reviewed-documents/edit';
 const additionalObject=ref<ReviewOption|null>(null);
@@ -17,20 +19,35 @@ const object=ref<ReviewOption|null>(null),contract=ref<ReviewOption|null>(null),
 const basis=ref<'none'|'contract'|'letter'>('none'),letter=ref(''),incomingDate=ref(''),incomingNumber=ref(''),layerMode=ref<'none'|'dictionary'|'text'>('none'),layerText=ref(''),mixture=ref(''),composition=ref(''),status=ref<''|'RECOMMENDED'|'NOT_RECOMMENDED'>(''),note=ref('');
 let rowKey=0;const newLine=()=>({key:++rowKey,material:null as ReviewOption|null,manufacturer:null as ReviewOption|null});const lines=ref([newLine()]);
 const message=(e:any)=>e?.data?.data?.message||e?.data?.message||e?.message||'Операция не выполнена.';
-async function init(){loading.value=true;ready.value=false;error.value='';try{if(props.editId||props.repeatId){const r=await $fetch<{snapshot:ReviewEditSnapshot;reviewers?:ReviewOption[];year:number}>(`/api/lab/reviewed-documents/records/${props.editId||props.repeatId}/${props.editId?'edit':'repeat'}`,{retry:0});const s=r.snapshot,i=s.input;historicalName.value=props.editId?s.historicalName||'':'';version.value=s.version;year.value=r.year;reviewers.value=props.editId?(r.reviewers??[]):[];reviewerIds.value=props.editId?[...i.reviewerIds]:[];object.value=s.object;additionalObject.value=s.additionalObject??null;contract.value=s.contract;supplier.value=s.supplier;contractor.value=s.contractor;layer.value=s.layer;type.value=s.type;basis.value=i.contractId?'contract':i.guaranteeLetterNumber?'letter':'none';letter.value=i.guaranteeLetterNumber||'';incomingDate.value=i.incomingDate;incomingNumber.value=i.incomingNumber;layerMode.value=i.constructionLayerId?'dictionary':i.constructionLayerText?'text':'none';layerText.value=i.constructionLayerText||'';mixture.value=i.mixtureDescription||'';originalMixture.value=i.mixtureDescription;composition.value=i.compositionNumber||'';status.value=i.status;note.value=i.note||'';lines.value=s.lines.length?s.lines.map(m=>({...m,key:++rowKey})):[newLine()];if(props.repeatId){version.value=null;incomingDate.value='';incomingNumber.value='';status.value='';note.value='';}ready.value=true;return;}const r=await $fetch<{year:number}>('/api/lab/reviewed-documents/form',{retry:0});year.value=r.year;ready.value=true;}catch(e){error.value=message(e);}finally{loading.value=false;}}
+async function init(){loading.value=true;ready.value=false;error.value='';try{if(props.editId||props.repeatId){const r=await $fetch<{snapshot:ReviewEditSnapshot;reviewers?:ReviewOption[];year:number}>(`/api/lab/reviewed-documents/records/${props.editId||props.repeatId}/${props.editId?'edit':'repeat'}`,{retry:0});const s=r.snapshot,i=s.input;historicalName.value=props.editId?s.historicalName||'':'';version.value=s.version;year.value=r.year;reviewers.value=props.editId?(r.reviewers??[]):[];reviewerIds.value=props.editId?[...i.reviewerIds]:[];object.value=s.object;additionalObject.value=s.additionalObject??null;contract.value=s.contract;supplier.value=s.supplier;contractor.value=s.contractor;layer.value=s.layer;type.value=s.type;basis.value=i.contractId?'contract':i.guaranteeLetterNumber?'letter':'none';letter.value=i.guaranteeLetterNumber||'';incomingDate.value=i.incomingDate;incomingNumber.value=i.incomingNumber;layerMode.value=i.constructionLayerId?'dictionary':i.constructionLayerText?'text':'none';layerText.value=i.constructionLayerText||'';mixture.value=i.mixtureDescription||'';originalMixture.value=i.mixtureDescription;mixtureKind.value=typedKind(mixture.value)||(s.type?.code==='БСМ'?'БСМ':'БСТ');composition.value=i.compositionNumber||'';status.value=i.status;note.value=i.note||'';lines.value=s.lines.length?s.lines.map(m=>({...m,key:++rowKey})):[newLine()];if(props.repeatId){version.value=null;incomingDate.value='';incomingNumber.value='';status.value='';note.value='';}ready.value=true;return;}const r=await $fetch<{year:number}>('/api/lab/reviewed-documents/form',{retry:0});year.value=r.year;ready.value=true;}catch(e){error.value=message(e);}finally{loading.value=false;}}
 onMounted(()=>{if(props.initialObject&&!props.editId&&!props.repeatId)object.value=props.initialObject;void init();});
 function changeObject(v:ReviewOption|null){if(object.value?.id!==v?.id){supplier.value=null;contractor.value=null;}object.value=v;}
 function changeContract(v:ReviewOption|null){if(contract.value?.id!==v?.id){object.value=null;supplier.value=null;contractor.value=null;}contract.value=v;}
 // Selecting a contract after an object keeps the already filtered, valid object.
 function chooseContract(v:ReviewOption|null){if(object.value){contract.value=v;}else changeContract(v);}
 function normalizeDate(){const d=normalizeReviewDate(incomingDate.value,year.value);if(d)incomingDate.value=d.display;}
-const mixtureInvalid=computed(()=>type.value?.code==='БСТ'&&(!props.editId||mixture.value.trim()!==(originalMixture.value||''))&&!!mixture.value.trim()&&!['-','—'].includes(mixture.value.trim())&&!normalizeReviewBst(mixture.value));
-function normalizeMixture(){if(type.value?.code==='БСТ'&&mixture.value.trim()){const normalized=normalizeReviewBst(mixture.value);if(normalized)mixture.value=normalized;}}
+const mixtureKind=ref<ConcreteKind>('БСТ');
+const concreteMode=computed(()=>isConcrete(type.value?.code));
+const sameMixture=computed(()=>!!props.editId&&mixture.value.trim()===(originalMixture.value||'').trim());
+const parsedMixture=computed(()=>parseConcrete(mixture.value,mixtureKind.value));
+const mixtureBlocked=computed(()=>concreteMode.value&&!sameMixture.value&&!!parsedMixture.value.error);
+function submittedMixture(){
+  if(!concreteMode.value||sameMixture.value)return mixture.value;
+  return parsedMixture.value.canonical||mixture.value;
+}
+watch(()=>type.value?.code,code=>{
+  if(!props.editId&&!props.repeatId&&isConcrete(code))mixtureKind.value=typedKind(mixture.value)||(code==='БСМ'?'БСМ':'БСТ');
+});
+async function showMixture(){
+  tab.value='main';await nextTick();
+  const el=modalBody.value?.querySelector<HTMLInputElement>('[data-rrd-field="mixtureDescription"] input');
+  el?.scrollIntoView({block:'center'});el?.focus({preventScroll:true});
+}
 function cancel(){if(!busy.value&&window.confirm('Закрыть карточку без сохранения?'))emit('close');}
-const formBody=()=>({objectId:object.value?.id,additionalObjectId:type.value?.code==='ТР'?additionalObject.value?.id??null:null,contractId:basis.value==='contract'?contract.value?.id:null,guaranteeLetterNumber:basis.value==='letter'?letter.value:null,incomingDate:incomingDate.value,incomingNumber:incomingNumber.value,supplierId:supplier.value?.id??null,contractorId:contractor.value?.id,constructionLayerId:layerMode.value==='dictionary'?layer.value?.id:null,constructionLayerText:layerMode.value==='text'?layerText.value:null,mixtureDescription:mixture.value,documentTypeId:type.value?.id,compositionNumber:composition.value,status:status.value,note:note.value,...(props.editId?{reviewerIds:reviewerIds.value}:{}),materials:lines.value.map(x=>({materialId:x.material?.id??null,manufacturerId:x.manufacturer?.id??null}))});
+const formBody=()=>({objectId:object.value?.id,additionalObjectId:type.value?.code==='ТР'?additionalObject.value?.id??null:null,contractId:basis.value==='contract'?contract.value?.id:null,guaranteeLetterNumber:basis.value==='letter'?letter.value:null,incomingDate:incomingDate.value,incomingNumber:incomingNumber.value,supplierId:supplier.value?.id??null,contractorId:contractor.value?.id,constructionLayerId:layerMode.value==='dictionary'?layer.value?.id:null,constructionLayerText:layerMode.value==='text'?layerText.value:null,mixtureDescription:submittedMixture(),documentTypeId:type.value?.id,compositionNumber:composition.value,status:status.value,note:note.value,...(props.editId?{reviewerIds:reviewerIds.value}:{}),materials:lines.value.map(x=>({materialId:x.material?.id??null,manufacturerId:x.manufacturer?.id??null}))});
 const historicalName=ref('');
 const attempted=ref(false),serverIssues=ref<ReviewFieldErrors>({}),modalBody=ref<HTMLElement|null>(null);
-const contextForValidation=()=>({autoReviewer:!props.editId||!!historicalName.value,basis:basis.value,layerMode:layerMode.value,documentCode:type.value?.code,allowUnchangedMixture:!!props.editId&&mixture.value.trim()===(originalMixture.value||'')});
+const contextForValidation=()=>({autoReviewer:!props.editId||!!historicalName.value,basis:basis.value,layerMode:layerMode.value,documentCode:type.value?.code,allowUnchangedMixture:sameMixture.value});
 const clientIssues=computed(()=>collectReviewFieldErrors(formBody(),year.value,contextForValidation()));
 const issues=computed<ReviewFieldErrors>(()=>attempted.value?{...serverIssues.value,...clientIssues.value}:{});
 const issueCount=computed(()=>Object.keys(issues.value).length);
@@ -91,8 +108,11 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
             <ReviewLookup v-bind="fieldAttrs('supplierId')" :validation-error="fieldMessage('supplierId')" v-model="supplier" label="Поставщик смеси (не указан — прочерк)" kind="suppliers" :filters="{objectId:object?.id,contractorId:contractor?.id}" hints/>
             <div class="rrd-field" v-bind="fieldAttrs('constructionLayerText')"><span>Слой / конструктив</span><select v-model="layerMode"><option value="none">Не указан — прочерк</option><option value="dictionary">Из справочника</option><option value="text">Ручной ввод</option></select><ReviewLookup v-if="layerMode==='dictionary'" v-bind="fieldAttrs('constructionLayerId')" :validation-error="fieldMessage('constructionLayerId')" v-model="layer" kind="layers" label="Конструктив"/><input v-if="layerMode==='text'" v-model="layerText" :aria-invalid="!!fieldMessage('constructionLayerText')" maxlength="2000" placeholder="Введите конструктив"/><span v-if="fieldMessage('constructionLayerText')" class="rrd-field-error">{{ fieldMessage('constructionLayerText') }}</span></div>
             <div v-if="editId||repeatId" class="rrd-field" v-bind="fieldAttrs('documentTypeId')"><span>Код документа (не изменяется)</span><input :value="type?.name||''" readonly/><span v-if="fieldMessage('documentTypeId')" class="rrd-field-error">{{ fieldMessage('documentTypeId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('documentTypeId')" :validation-error="fieldMessage('documentTypeId')" v-model="type" label="Код документа *" kind="types"/>
-            <label class="rrd-field" v-bind="fieldAttrs('mixtureDescription')">Смесь / карта<input v-model="mixture" :aria-invalid="mixtureInvalid||!!fieldMessage('mixtureDescription')" @blur="normalizeMixture" maxlength="2000" placeholder="Обозначение или прочерк"/><span v-if="type?.code==='БСТ'" class="rrd-muted">Например: В25 П4 F₁ 300 W8. Введите F1 300 или F2 300 (с пробелом между методом и маркой); нижний индекс также допускается.</span><span v-if="mixtureInvalid&&!fieldMessage('mixtureDescription')" class="text-red-600 dark:text-red-400">Уточните метод F1 или F2 и марку, разделив их пробелом.</span><span v-if="fieldMessage('mixtureDescription')" class="rrd-field-error">{{ fieldMessage('mixtureDescription') }}</span></label>
             <label class="rrd-field" v-bind="fieldAttrs('compositionNumber')">№ состава<input v-model="composition" :aria-invalid="!!fieldMessage('compositionNumber')" maxlength="500" placeholder="Номер или прочерк"/><span v-if="fieldMessage('compositionNumber')" class="rrd-field-error">{{ fieldMessage('compositionNumber') }}</span></label>
+            <ConcreteEditor v-if="concreteMode" v-bind="fieldAttrs('mixtureDescription')" class="rrd-wide"
+              v-model="mixture" v-model:kind="mixtureKind" :parsed="parsedMixture" :unchanged="sameMixture"
+              :issue="fieldMessage('mixtureDescription')"/>
+            <label v-else class="rrd-field" v-bind="fieldAttrs('mixtureDescription')">Смесь / карта<input v-model="mixture" :aria-invalid="!!fieldMessage('mixtureDescription')" maxlength="2000" placeholder="Обозначение или прочерк"/><span v-if="fieldMessage('mixtureDescription')" class="rrd-field-error">{{ fieldMessage('mixtureDescription') }}</span></label>
             <div class="rrd-wide rrd-field" v-bind="fieldAttrs('status')"><span>Статус рассмотрения *</span><div class="rrd-inline" role="group" aria-label="Статус рассмотрения" :aria-invalid="!!fieldMessage('status')"><label v-for="s in REVIEWED_DOCUMENT_STATUSES" :key="s.key"><input v-model="status" type="radio" :value="s.key"/> {{ s.label }}</label></div><span v-if="fieldMessage('status')" class="rrd-field-error">{{ fieldMessage('status') }}</span></div>
             <label class="rrd-wide rrd-field" v-bind="fieldAttrs('note')">Примечание<textarea v-model="note" :aria-invalid="!!fieldMessage('note')" rows="2" maxlength="10000"/><span v-if="fieldMessage('note')" class="rrd-field-error">{{ fieldMessage('note') }}</span></label>
           </div>
@@ -106,7 +126,7 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
         </fieldset>
       </div>
     </template>
-    <template #footer><div class="rrd-footer"><p v-if="issueCount" role="alert" class="rrd-field-error">Запись не сохранена. Проверьте выделенные поля ({{ issueCount }}).</p><p v-if="error&&ready" role="alert" class="text-red-600 dark:text-red-400">{{ error }}</p><div class="rrd-inline justify-end"><UButton color="neutral" variant="outline" :disabled="busy" @click="cancel">Отменить</UButton><UButton :loading="busy" :disabled="!ready||busy" icon="lucide:save" @click="save">Сохранить запись</UButton></div></div></template>
+    <template #footer><div class="rrd-footer"><button v-if="mixtureBlocked" type="button" class="text-sm text-amber-700 dark:text-amber-300 underline" @click="showMixture">Уточните характеристики смеси</button><p v-if="issueCount" role="alert" class="rrd-field-error">Запись не сохранена. Проверьте выделенные поля ({{ issueCount }}).</p><p v-if="error&&ready" role="alert" class="text-red-600 dark:text-red-400">{{ error }}</p><div class="rrd-inline justify-end"><UButton color="neutral" variant="outline" :disabled="busy" @click="cancel">Отменить</UButton><UButton :loading="busy" :disabled="!ready||busy||mixtureBlocked" icon="lucide:save" @click="save">Сохранить запись</UButton></div></div></template>
   </UModal>
 </template>
 <style scoped>

@@ -36,12 +36,16 @@
     <template #types>
       <ResourceGate v-if="activeTab === 'types'" :resource="RESOURCE"><RrdDictionaries section="types" /></ResourceGate>
     </template>
+    <template #concrete>
+      <ResourceGate v-if="activeTab === 'concrete'" :resource="RESOURCE"><ConcreteCatalog /></ResourceGate>
+    </template>
   </UTabs>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
 import SharedHandbookSection from './reviewed-documents/SharedHandbookSection.vue';
+import ConcreteCatalog from './reviewed-documents/ConcreteCatalog.vue';
 import RrdDictionaries from '~/components/lab/reviewed-documents/Dictionaries.vue';
 import ResourceGate from '~/components/access/ResourceGate.vue';
 import { REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
@@ -54,6 +58,7 @@ const items = [
   { label: 'Договоры', icon: 'lucide:file-text', slot: 'contracts', value: 'contracts' },
   { label: 'Слои / конструктивы', icon: 'lucide:layers', slot: 'layers', value: 'layers' },
   { label: 'Коды документов', icon: 'lucide:tags', slot: 'types', value: 'types' },
+  { label: 'Бетонные смеси', icon: 'lucide:sliders-horizontal', slot: 'concrete', value: 'concrete' },
 ];
 </script>
 
