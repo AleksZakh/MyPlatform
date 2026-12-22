@@ -22,12 +22,15 @@
           </p>
         </div>
 
-        <UButton
-          label="Добавить объект"
-          icon="i-heroicons-plus"
-          color="primary"
-          @click="openCreateObjectModal"
-        />
+        <div class="flex flex-wrap items-center gap-2">
+          <HandbookExport kind="objects" />
+          <UButton
+            label="Добавить объект"
+            icon="i-heroicons-plus"
+            color="primary"
+            @click="openCreateObjectModal"
+          />
+        </div>
       </header>
 
 
@@ -390,13 +393,16 @@
           </p>
         </div>
 
-        <UButton
-          label="Добавить место"
-          icon="i-heroicons-plus"
-          color="primary"
-          :disabled="!selectedObject"
-          @click="openAddLocationModal"
-        />
+        <div class="flex flex-wrap items-center gap-2">
+          <HandbookExport kind="locations" />
+          <UButton
+            label="Добавить место"
+            icon="i-heroicons-plus"
+            color="primary"
+            :disabled="!selectedObject"
+            @click="openAddLocationModal"
+          />
+        </div>
       </div>
 
 
@@ -837,6 +843,7 @@
 </template>
 
 <script setup lang="ts">
+import HandbookExport from './HandbookExport.vue'
 import ObjectCard from './reviewed-documents/ObjectCard.vue'
 const props = defineProps<{canReview?:boolean}>()
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HandbookExport from '../HandbookExport.vue'
 import { computed, ref, onMounted } from 'vue'
 import { axes, limits, labels, prefix, valueAllowed, normalizeValue, type Axis } from '~~/shared/lab-reviewed-documents/concrete'
 import { REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as resource } from '~~/shared/lab-reviewed-documents/catalog'
@@ -51,7 +52,7 @@ async function save(toggle?:Row){
 </script>
 <template>
   <section class="catalog">
-    <header><h2>Бетонные смеси · Список № 11</h2><UButton color="neutral" variant="outline" :disabled="busy" @click="reload">Обновить</UButton></header>
+    <header><h2 class="grow">Бетонные смеси · Список № 11</h2><HandbookExport kind="concrete" /><UButton color="neutral" variant="outline" :disabled="busy" @click="reload">Обновить</UButton></header>
     <p>Начальные ряды предварительные. Отключённые значения исчезнут из выбора. Сохранённые записи РРД останутся без изменений.</p>
     <div class="tabs" role="group" aria-label="Характеристика">
       <button v-for="key in axes" :key="key" type="button" :disabled="busy" :aria-pressed="axis===key" @click="reset(key)">{{ labels[key] }}</button>

@@ -3,9 +3,10 @@
     <!-- Основная карточка -->
     <div class="mx-auto bg-white rounded-xl shadow-lg px-4 py-2 absolute top-0 bottom-0 left-0 right-0 flex flex-col justify-start">
       <header class="flex flex-wrap items-center justify-between gap-2 mb-1 shrink-0">
-      <h1 class="text-2xl font-bold text-gray-800">
+      <h1 class="grow text-2xl font-bold text-gray-800">
         ПЛП (передвижные лабораторные посты)
       </h1>
+      <HandbookExport kind="plp" />
       <UButton v-if="!formOpen" type="button" color="success" size="sm" icon="lucide:plus" :disabled="isLoading" :aria-expanded="formOpen" @click="formOpen = true">Добавить</UButton>
       </header>
 
@@ -228,6 +229,7 @@
 </template>
 
 <script setup>
+import HandbookExport from './HandbookExport.vue'
 import HandbookSlidePanel from './HandbookSlidePanel.vue';
 import { ref, computed, reactive, onMounted, watch } from 'vue';
 

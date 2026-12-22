@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HandbookExport from '../HandbookExport.vue'
 import ObjectCard from './ObjectCard.vue';
 import HandbookSlidePanel from '../HandbookSlidePanel.vue';
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
@@ -57,7 +58,8 @@ onBeforeUnmount(()=>{alive=false;generation++;lookupGeneration++;linkGeneration+
 <template>
   <section class="rrd-dictionaries">
     <header class="dict-header">
-      <h1 class="text-2xl font-bold">{{ title }}</h1>
+      <h1 class="grow text-2xl font-bold">{{ title }}</h1>
+      <HandbookExport v-if="!relationsMode" :kind="kind" />
       <UButton v-if="canCreate&&!relationsMode&&!editing&&!linkContract" type="button" color="success" size="sm" icon="lucide:plus" :disabled="saving" :aria-expanded="editing" @click="open()">Добавить</UButton>
     </header>
     <p v-if="error" role="alert" class="text-error text-sm">{{ error }}</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HandbookExport from '../HandbookExport.vue'
 import { onMounted, ref } from 'vue'
 import AccessNotice from '~/components/access/AccessNotice.vue'
 import ObjectsForm from '../ObjectsForm.vue'
@@ -40,7 +41,10 @@ onMounted(check)
   <template v-else-if="section === 'objects'">
     <ObjectsForm v-if="lab" :can-review="review" />
     <div v-else class="absolute inset-0 overflow-auto p-4">
-      <h1 class="text-xl font-bold mb-3">Объекты</h1>
+      <header class="flex items-center justify-between gap-2 mb-3">
+        <h1 class="text-xl font-bold">Объекты</h1>
+        <HandbookExport kind="reviewObjects" />
+      </header>
       <ObjectCard />
     </div>
   </template>

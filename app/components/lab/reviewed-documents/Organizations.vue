@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HandbookExport from '../HandbookExport.vue'
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
 import HandbookSlidePanel from '../HandbookSlidePanel.vue'
 import { requestDeletionReason } from '~/composables/useDeletionReason'
@@ -114,6 +115,7 @@ onBeforeUnmount(()=>{generation++;lookupGeneration++;clearTimeout(timer)})
   <section class="org-page">
     <header class="bar">
       <h1 class="grow text-2xl font-bold">Организации</h1>
+      <HandbookExport kind="organizations" />
       <UButton v-if="access.add&&!panel" icon="lucide:plus" size="sm" @click="edit()">Добавить организацию</UButton>
       <UButton v-else-if="access.make&&!panel" icon="lucide:plus" size="sm" @click="editSource()">Добавить производителя</UButton>
     </header>

@@ -48,6 +48,8 @@ export const USAGE_PAGES:Record<string,string> = {
  'rrd.report.view': 'РРД — статистика рассмотрения',
  'rrd.report.export': 'РРД — экспорт статистики',
  'rrd.record.export': 'РРД — экспорт реестра',
+ 'rrd.dictionary.export': 'РРД — экспорт справочника в Excel',
+ 'lab.handbook.export': 'УЛК — экспорт справочника в Excel',
  'rrd.dictionary.query': 'РРД — поиск и просмотр справочных данных',
  'rrd.dictionary.create': 'РРД — добавление в справочник',
  'rrd.dictionary.update': 'РРД — изменение справочника',
