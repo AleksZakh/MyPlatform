@@ -1,3 +1,4 @@
+import type {LoanHistory} from './ointo-returns'
 import { z } from 'zod'
 import { tripDay } from './utils/diagnostic-trips'
 
@@ -25,7 +26,7 @@ export type AvailableAsset = {
   id:number; name:string; code:string; inventory:string|null; serial:string|null
   holder:string; location:string; mol:string
 }
-export type AssetLine = AvailableAsset & { rootId:number }
+export type AssetLine = AvailableAsset & { rootId:number;onLoan?:boolean }
 export type LotChoice = {id:number; number:string; name:string; day:string; balance:string; unit:string}
 export type LotLine = LotChoice & {quantity:string}
 export type IssuePreview = {
@@ -34,8 +35,9 @@ export type IssuePreview = {
 }
 export type IssueRow = Omit<IssuePreview,'digest'> & {
   id:number; actor:string; note:string; manual:boolean; active:boolean; at:string
+  initialDue:string|null;revision:number;outstanding:number;history:LoanHistory[]
 }
-export type IssuePage = {rows:IssueRow[]; total:number; page:number; pages:number; today:string}
+export type IssuePage = {counts:Record<'active'|'today'|'soon'|'overdue',number>;rows:IssueRow[]; total:number; page:number; pages:number; today:string}
 export function dueLabel(due:string|null, active:boolean, today:string) {
   if(!due) return 'В расход'
   if(!active) return 'Возвращено'

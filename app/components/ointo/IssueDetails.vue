@@ -14,12 +14,13 @@ defineEmits<{open:[id:number]}>()
   <p v-if="review" class="hint">{{ doc.dueDate?'Фактическим владельцем всех перечисленных позиций станет получатель. МОЛ и место хранения сохранятся.':'Материал будет списан с остатка без обязательства возврата.' }}</p>
   <div class="detail">
     <table v-if="doc.dueDate">
-      <thead><tr><th>Код</th><th>Оборудование</th><th>Инв. / заводской №</th><th>Прежний владелец</th><th>МОЛ</th><th>Место хранения</th></tr></thead>
+      <thead><tr><th>Код</th><th>Оборудование</th><th>Инв. / заводской №</th><th>Прежний владелец</th><th>МОЛ</th><th>Место хранения</th><th v-if="!review">Состояние</th></tr></thead>
       <tbody><tr v-for="a in doc.assets" :key="a.id">
         <td><b v-if="review">{{ a.code }}</b><button v-else type="button" @click="$emit('open',a.id)">{{ a.code }}</button></td>
         <td>{{ a.name }}<small v-if="a.rootId!==a.id">В составе {{ doc.assets.find(x=>x.id===a.rootId)?.code }}</small></td>
         <td>{{ a.inventory||'—' }}<small>{{ a.serial||'—' }}</small></td>
         <td>{{ a.holder }}</td><td>{{ a.mol }}</td><td>{{ a.location }}</td>
+        <td v-if="!review">{{ a.onLoan===false?'Возвращено':'На руках' }}</td>
       </tr></tbody>
     </table>
     <table v-else>

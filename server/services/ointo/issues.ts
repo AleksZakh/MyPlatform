@@ -1,3 +1,4 @@
+import {currentDue,journalFilter} from './loan-status'
 import {createHash} from 'node:crypto'
 import {Prisma} from '@prisma/client'
 import {getHeader,getQuery,readBody,setHeader,type H3Event} from 'h3'
@@ -26,7 +27,7 @@ async function view(event:H3Event){
   await requirePermission(event,'ointo.section','VIEW')
   await requirePermission(event,resource,'VIEW')
 }
-async function editor(event:H3Event){
+export async function editor(event:H3Event){
   await view(event)
   await requirePermission(event,resource,'CREATE')
   return requirePermission(event,resource,'UPDATE')
@@ -193,18 +194,17 @@ export async function postIssue(event:H3Event){
 }
 
 const filters=z.object({q:query,page,id:ident.optional(),
-  mode:z.enum(['all','active','overdue','today','materials']).default('all')}).strict()
+  mode:z.enum(['all','active','overdue','today','materials','partial','closed','soon']).default('all')}).strict()
 export async function issueJournal(event:H3Event):Promise<IssuePage>{
   await view(event)
   const parsed=filters.safeParse(getQuery(event))
   if(!parsed.success)return reject('Проверьте параметры поиска.',400)
   const {q,mode,id}=parsed.data
-  const today=moscowDay(), now=new Date(today)
+  const today=moscowDay()
   const find=search(q)
   const where:Prisma.OintoIssueWhereInput={
     id,
-    dueDate:mode==='overdue'?{lt:now}:mode==='today'?now:mode==='materials'?null:undefined,
-    assets:['overdue','active','today'].includes(mode)?{some:{loan:{isNot:null}}}:undefined,
+    AND:[journalFilter(mode,today)],
     OR:q?[...(/^[1-9]\d{0,8}$/.test(q)?[{id:Number(q)}]:[]),
       {recipientName:find},{location:{name:find}},{assets:{some:{OR:[
         {itemName:find},{equipmentCode:find},{inventoryNumber:find},{serialNumber:find}]}}},
@@ -215,19 +215,27 @@ export async function issueJournal(event:H3Event):Promise<IssuePage>{
     const pages=Math.max(1,Math.ceil(total/20)), current=Math.min(pages,parsed.data.page)
     const docs=await tx.ointoIssue.findMany({where,orderBy:{id:'desc'},skip:(current-1)*20,take:20,include:{
       actor:person,location:{select:{name:true}},
+      loanActions:{orderBy:{id:'desc'},include:{actor:person,returned:{orderBy:{assetId:'asc'},include:{target:{include:{holder:person}}}}}},
       assets:{orderBy:[{rootId:'asc'},{assetId:'asc'}],include:{loan:true,before:{include:assignment}}},
       lots:{orderBy:{lotId:'asc'},include:{lot:{include:{receipt:{select:{receivedOn:true}}}}}}
     }})
     const rows=docs.map(r=>({
-      id:r.id,at:r.issuedAt.toISOString(),day:moscowDay(r.issuedAt),dueDate:r.dueDate?date(r.dueDate):null,
+      id:r.id,at:r.issuedAt.toISOString(),day:moscowDay(r.issuedAt),dueDate:r.dueDate?date(currentDue(r)!):null,
+      initialDue:r.dueDate?date(r.dueDate):null,revision:r.loanActions[0]?.id??0,
+      outstanding:r.assets.filter(a=>a.loan!==null).length,
+      history:r.loanActions.map(a=>({id:a.id,at:a.postedAt.toISOString(),actor:label(a.actor),
+        previous:date(a.previousDueDate),due:a.newDueDate?date(a.newDueDate):null,reason:a.reason||'',
+        items:a.returned.map(i=>({id:i.assetId,holder:label(i.target.holder)}))})),
       recipient:r.recipientName,actor:label(r.actor),note:r.note||'',location:r.location?.name||'',
       active:r.assets.some(a=>a.loan!==null),manual:r.lots.some(l=>l.manual),
-      assets:r.assets.map(a=>({id:a.assetId,rootId:a.rootId,name:a.itemName,code:a.equipmentCode,
+      assets:r.assets.map(a=>({id:a.assetId,rootId:a.rootId,onLoan:a.loan!==null,name:a.itemName,code:a.equipmentCode,
         inventory:a.inventoryNumber,serial:a.serialNumber,holder:label(a.before.holder),mol:label(a.before.mol),
         location:a.before.location?.name||'—'})),
       lots:r.lots.map(l=>({id:l.lotId,number:l.lot.lotNo!,day:date(l.lot.receipt.receivedOn),name:l.lot.itemName,
         unit:l.lot.symbol,quantity:l.quantity.toFixed(),balance:''}))
     }))
-    return {rows,total,page:current,pages,today}
+    const count=(key:string)=>tx.ointoIssue.count({where:journalFilter(key,today)})
+    const counts={active:await count('active'),overdue:await count('overdue'),today:await count('today'),soon:await count('soon')}
+    return {rows,total,page:current,pages,today,counts}
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead})
 }

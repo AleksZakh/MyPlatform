@@ -2,6 +2,7 @@
 import {computed,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import type {PersonalNotice} from '~~/shared/ointo-reminders'
 import {displayRegistryDate as fmt} from '~~/shared/ointo-registry'
+import LoanBell from './LoanBell.vue'
 import Modal from '../work/Modal.vue'
 const {preferences,ready}=useUserPreferences()
 const muted=computed(()=>ready.value && preferences.value.notifications.oitoBell===false)
@@ -34,6 +35,7 @@ onMounted(()=>{void load();timer=setInterval(load,300000);document.addEventListe
 onBeforeUnmount(()=>{++ticket;clearInterval(timer);document.removeEventListener('visibilitychange',load)})
 </script>
 <template>
+  <LoanBell/>
   <button type="button" v-if="list.length" class="oito-bell" title="Метрология · напоминания" :aria-label="'Метрология. Непрочитанных сводок '+count" @click="show">
     <Icon name="lucide:bell" aria-hidden="true"/><b v-if="count">{{ count }}</b>
   </button>

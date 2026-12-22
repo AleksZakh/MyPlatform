@@ -731,6 +731,7 @@ enum AccessAction {
 }
 
 model User {
+  oitoLoanActions OintoLoanAction[]
   oitoIssuesPosted OintoIssue[] @relation("IssueActor")
   oitoIssuesReceived OintoIssue[] @relation("IssueRecipient")
   oitoPostedReceipts OintoReceipt[] @relation("ReceiptActor")
@@ -2692,6 +2693,8 @@ model OintoAsset {
 }
 
 model OintoAssetAssignment {
+  returnSource OintoReturnedAsset? @relation("ReturnSource")
+  returnTarget OintoReturnedAsset? @relation("ReturnTarget")
   issueBefore OintoIssueAsset? @relation("BeforeIssue")
   issueAfter OintoIssueAsset? @relation("AfterIssue")
   orgDepartmentId Int?
@@ -3417,6 +3420,7 @@ model OintoStockBalance {
 
 // Posted issues and active equipment loans.
 model OintoIssue {
+  loanActions OintoLoanAction[]
   id Int @id @default(autoincrement())
   requestKey String @unique @db.Uuid
   requestHash String @db.Char(64)
@@ -3438,6 +3442,7 @@ model OintoIssue {
 }
 
 model OintoIssueAsset {
+  returned OintoReturnedAsset?
   issueId Int
   assetId Int
   rootId Int
@@ -3476,4 +3481,38 @@ model OintoIssueLot {
   @@id([issueId,lotId])
   @@index([lotId])
   @@map("ointo_issue_lots")
+}
+
+// Loan history. A null newDueDate denotes a return.
+model OintoLoanAction {
+  id Int @id @default(autoincrement())
+  issueId Int
+  requestKey String @unique @db.Uuid
+  requestHash String @db.Char(64)
+  actorId Int
+  postedAt DateTime @db.Timestamptz(3)
+  previousDueDate DateTime @db.Date
+  newDueDate DateTime? @db.Date
+  reason String? @db.VarChar(1000)
+  issue OintoIssue @relation(fields:[issueId],references:[id],onDelete:Restrict)
+  actor User @relation(fields:[actorId],references:[id],onDelete:Restrict)
+  returned OintoReturnedAsset[]
+  @@unique([issueId,id])
+  @@index([issueId,newDueDate])
+  @@map("ointo_loan_actions")
+}
+
+model OintoReturnedAsset {
+  issueId Int
+  assetId Int
+  actionId Int
+  sourceId Int @unique
+  targetId Int @unique
+  line OintoIssueAsset @relation(fields:[issueId,assetId],references:[issueId,assetId],onDelete:Restrict)
+  action OintoLoanAction @relation(fields:[issueId,actionId],references:[issueId,id],onDelete:Restrict)
+  source OintoAssetAssignment @relation("ReturnSource",fields:[sourceId],references:[id],onDelete:Restrict)
+  target OintoAssetAssignment @relation("ReturnTarget",fields:[targetId],references:[id],onDelete:Restrict)
+  @@id([issueId,assetId])
+  @@index([actionId])
+  @@map("ointo_returned_assets")
 }

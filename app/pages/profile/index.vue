@@ -151,6 +151,11 @@ async function sendTestEmail() {
             <label class="profile-checkbox"><input type="checkbox" v-model="draft.notifications.oitoEmail">Получать напоминания по электронной почте</label>
           </fieldset>
           <p class="profile-hint">Напоминания о поверке, калибровке и аттестации приходят только при включённой рассылке и наличии доступа. Снимите обе отметки и нажмите «Применить», чтобы отключить их.</p>
+          <fieldset :disabled="busy" class="profile-fields profile-notification-fields oito-notification-options">
+            <legend>ОИТО · Возврат оборудования</legend>
+            <label class="profile-checkbox"><input type="checkbox" v-model="draft.notifications.oitoLoanBell">Напоминать о возврате в Space</label>
+          </fieldset>
+          <p class="profile-hint">Если у вас есть доступ к реестру, за семь дней до срока в верхней панели появится значок часов. Просроченные выдачи остаются в списке до возврата или продления срока.</p>
           <p v-if="!draft.notifications.emailNotifications" class="profile-hint">Автоматические письма отключены для всего Space. Письма ОИТО также не придут.</p>
           <div class="profile-mail-test">
             <div>
