@@ -32,7 +32,7 @@
 
 
       <div class="flex gap-2">
-        <UTooltip text="настройка полей таблицы">
+        <UTooltip text="Настройка полей">
           <UButton
             class="px-3 py-1 bg-white border text-lg text-black font-normal border-gray-300 rounded-lg hover:bg-gray-50 flex items-center gap-2"
             @click="tableSettingsOpen"
@@ -41,7 +41,7 @@
               name="streamline-freehand-color:app-window-layout"
               size="24"
             />
-            Настройка полей таблицы
+            Настройка полей
           </UButton>
         </UTooltip>
 

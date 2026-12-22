@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import Draggable from 'vuedraggable';
+import RegistryText from './RegistryText.vue';
 import RegistryHint from './RegistryHint.vue';
 import ObjectCard from './ObjectCard.vue';
 import ReviewDialogHead from './ReviewDialogHead.vue';
@@ -105,12 +106,27 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
       <div class="rrd-heading"><Icon name="streamline-freehand-color:office-stamp-document" size="22" aria-hidden="true"/><h1>{{ REVIEWED_DOCUMENTS_TITLE }}</h1></div>
       <div class="rrd-tools">
         <UButton v-if="fullView" icon="lucide:plus" color="primary" @click="showCreate=true">Создать запись</UButton>
-        <UButton v-if="fullView" icon="lucide:building" color="neutral" variant="outline" @click="showObjects=true">Карточки объектов</UButton>
-        <UButton icon="lucide:refresh-cw" color="neutral" variant="outline" :disabled="loading" @click="refresh">Обновить</UButton>
+        <UButton v-if="fullView" color="neutral" variant="outline" @click="showObjects=true">
+          <Icon name="streamline-freehand-color:office-business-card" size="22" aria-hidden="true" class="shrink-0" />
+          Карточки объектов
+        </UButton>
+        <UButton color="neutral" variant="outline" :disabled="loading" @click="refresh">
+          <Icon name="streamline-freehand-color:data-transfer-sync" size="22" aria-hidden="true" class="shrink-0" />
+          Обновить
+        </UButton>
         <UButton icon="lucide:filter" :color="showFilters||activeFilters?'primary':'neutral'" variant="outline" :aria-expanded="showFilters" @click="showFilters=!showFilters">Фильтры{{ activeFilters?` (${activeFilters})`:'' }}</UButton>
-        <UButton icon="lucide:settings-2" color="neutral" variant="outline" :disabled="!layoutKey||layoutBusy" @click="settings">Столбцы</UButton>
-        <UButton v-if="canManageAccess" icon="lucide:shield-check" color="neutral" variant="outline" @click="showAccess=true">Настройки доступа</UButton>
-        <UButton v-if="fullView" icon="lucide:chart-no-axes-combined" color="neutral" variant="outline" @click="showStatistics=true">Статистика</UButton>
+        <UButton color="neutral" variant="outline" :disabled="!layoutKey||layoutBusy" @click="settings">
+          <Icon name="streamline-freehand-color:app-window-layout" size="22" aria-hidden="true" class="shrink-0" />
+          Настройка полей
+        </UButton>
+        <UButton v-if="canManageAccess" color="neutral" variant="outline" @click="showAccess=true">
+          <Icon name="streamline-freehand-color:security-shield-settings" size="22" aria-hidden="true" class="shrink-0" />
+          Настройки доступа
+        </UButton>
+        <UButton v-if="fullView" color="neutral" variant="outline" @click="showStatistics=true">
+          <Icon name="streamline-freehand-color:trading-graph" size="22" aria-hidden="true" class="shrink-0" />
+          Статистика
+        </UButton>
         <UButton v-if="fullView" icon="lucide:download" color="neutral" variant="outline" :loading="exporting" :disabled="loading||exporting||!!error" title="Выгрузить все записи по применённым фильтрам и сортировке" @click="exportRegistry">Excel</UButton>
       </div>
     </header>
@@ -144,7 +160,7 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
                 class="text-xs font-medium text-gray-500 uppercase tracking-wider select-none cursor-grab"
                 :aria-sort="c.sortable?(sort===c.key?(dir==='asc'?'ascending':'descending'):'none'):undefined">
                 <div class="rrd-head-content">
-                  <span>{{ c.label }}</span>
+                  <span :title="c.label">{{ c.label }}</span>
                   <button v-if="c.sortable" type="button" class="rrd-sort" :disabled="loading"
                     :aria-label="'Сортировать по полю «'+c.label+'»'" title="Сортировать"
                     @mousedown.stop @touchstart.stop @click.stop="changeSort(c.key)">
@@ -158,10 +174,9 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
         <tbody>
           <tr v-for="r in rows" :key="r.id" @dblclick="openDetail(r.id)">
             <td v-for="(c,index) in columns" :key="c.key" :data-column="c.key"
-              class="text-gray-700"
+              class="text-gray-700 rrd-hint-cell"
               :class="{'rrd-status':c.key==='status','rrd-good':c.key==='status'&&r.status==='RECOMMENDED',
-                'rrd-bad':c.key==='status'&&r.status==='NOT_RECOMMENDED','rrd-has-open':!hasCode&&index===0,
-                'rrd-hint-cell':c.key==='materials'||c.key==='layer'}">
+                'rrd-bad':c.key==='status'&&r.status==='NOT_RECOMMENDED','rrd-has-open':!hasCode&&index===0}">
               <button v-if="!hasCode&&index===0" type="button" class="rrd-detail-link rrd-open"
                 :aria-label="'Открыть документ '+value(r,'code')" title="Открыть запись"
                 @click.stop="openDetail(r.id)" @dblclick.stop>
@@ -170,14 +185,10 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
                   <path d="M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5M14 3h7v7M21 3 10 14"/>
                 </svg>
               </button>
-              <button v-if="c.key==='code'" type="button" class="rrd-detail-link" title="Открыть запись"
-                :aria-label="'Открыть документ '+value(r,'code')" @click.stop="openDetail(r.id)" @dblclick.stop>
-                {{ value(r,'code') }} <Icon name="lucide:external-link" size="13"/>
-              </button>
-              <button v-else-if="c.key==='attachments'&&fullView" class="rrd-detail-link" type="button"
-                @click.stop="openDetail(r.id,'files')" @dblclick.stop><Icon name="lucide:paperclip" size="14"/> {{value(r,c.key)}}</button>
-              <RegistryHint v-else-if="c.key==='materials'||c.key==='layer'" :kind="c.key" :row="r"/>
-              <template v-else>{{ value(r,c.key) }}</template>
+              <RegistryHint v-if="c.key==='materials'||c.key==='layer'" :kind="c.key" :row="r"/>
+              <RegistryText v-else :text="value(r,c.key)"
+                :action="c.key==='code' ? 'code' : c.key==='attachments' && fullView ? 'files' : undefined"
+                @activate="openDetail(r.id,c.key==='attachments'?'files':'main')"/>
             </td>
           </tr>
         </tbody>
@@ -197,7 +208,7 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
     <CreateReview v-if="repeatId!==null" :key="`repeat-${repeatId}`" :repeat-id="repeatId" @close="repeatId=null" @saved="saved"/>
     <CreateReview v-if="editId!==null" :key="`edit-${editId}`" :edit-id="editId" @close="editId=null" @saved="updated"/>
     <ReviewDetails v-if="detailId!==null" :key="detailId" :id="detailId" :initial-tab="detailTab" @close="detailId=null" @attachments-changed="load" @edit="startEdit" @repeat="startRepeat" @archived="archived"/>
-    <UModal v-if="showSettings" :open="true" :dismissible="false" :close="false" title="Настройки столбцов РРД" :ui="{content:'space-lab-dialog sm:max-w-[760px] max-h-[85dvh] flex flex-col',body:'min-h-0 overflow-auto p-0 sm:p-0'}">
+    <UModal v-if="showSettings" :open="true" :dismissible="false" :close="false" title="Настройка полей РРД" :ui="{content:'space-lab-dialog sm:max-w-[760px] max-h-[85dvh] flex flex-col',body:'min-h-0 overflow-auto p-0 sm:p-0'}">
       <template #body><div class="rrd-settings-body"><p class="text-sm">Перетащите столбцы за название или значок слева. Можно также использовать стрелки. Укажите видимость и ширину в пикселях. Карточка открывается по коду документа или двойным щелчком по строке.</p><div v-for="(c,i) in draft" :key="c.key" class="rrd-setting-row" :class="{'rrd-dragging':dragging===c.key,'rrd-drop-before':dropTarget===c.key&&!dropAfter,'rrd-drop-after':dropTarget===c.key&&dropAfter}" @dragover="dragOver($event,c.key)" @drop="dropColumn($event,c.key)"><div class="rrd-setting-name"><input v-model="c.visible" type="checkbox" :disabled="layoutBusy" :aria-label="`Показывать: ${labels[c.key]}`"/><span class="rrd-drag-handle" :draggable="!layoutBusy" :title="`Перетащить: ${labels[c.key]}`" @dragstart="dragStart($event,c.key)" @dragend="clearDrag"><Icon name="lucide:grip-vertical" size="16" aria-hidden="true"/> <span>{{ labels[c.key] }}</span></span></div><input v-model.number="c.width" :disabled="layoutBusy" type="number" min="60" max="800" step="10" :aria-label="`Ширина: ${labels[c.key]}`"/><UButton size="xs" icon="lucide:arrow-up" color="neutral" variant="outline" :disabled="i===0||layoutBusy" :aria-label="`Переместить вверх: ${labels[c.key]}`" @click="move(i,-1)"/><UButton size="xs" icon="lucide:arrow-down" color="neutral" variant="outline" :disabled="i===draft.length-1||layoutBusy" :aria-label="`Переместить вниз: ${labels[c.key]}`" @click="move(i,1)"/></div><p v-if="layoutError" class="text-red-600 dark:text-red-400" role="alert">{{ layoutError }}</p></div></template>
       <template #footer><div class="rrd-tools w-full"><UButton color="neutral" variant="outline" :disabled="layoutBusy" @click="draft=normalizeRegistryLayout(null,fullView,adminView)">По умолчанию</UButton><UButton color="neutral" variant="outline" :disabled="layoutBusy" @click="showSettings=false">Отмена</UButton><UButton :loading="layoutBusy" :disabled="layoutBusy" @click="saveLayout">Применить</UButton></div></template>
     </UModal>
@@ -214,7 +225,7 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
 .rrd-table-scroll{isolation:isolate;flex:1;min-width:0;min-height:0;overflow:auto;position:relative;border:1px solid var(--space-erg-line,var(--ui-border));border-radius:6px;scrollbar-width:thin}
 .rrd-table{table-layout:fixed;min-width:100%;border-collapse:separate;border-spacing:0}
 .rrd-head-content{display:flex;gap:6px;align-items:center;justify-content:space-between}
-.rrd-head-content>span{min-width:0}
+.rrd-head-content>span{min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .rrd-sort{display:inline-flex;align-items:center;justify-content:center;flex:none;cursor:pointer;border-radius:4px;width:19px;font-size:1rem;line-height:1.25rem}
 .rrd-sort:hover,.rrd-sort:focus-visible{background:var(--ui-bg-accented)}
 .rrd-table th:active{cursor:grabbing}
@@ -222,12 +233,12 @@ function value(r:RegistryRow,key:RegistryColumnKey):string{
 .rrd-table td.rrd-hint-cell,.rrd-table td.rrd-has-open{position:relative}
 .rrd-table td.rrd-has-open{padding-left:28px}
 .rrd-open{position:absolute;top:3px;left:2px;z-index:1;justify-content:center;width:23px;height:23px;border-radius:4px}.rrd-open:hover{background:var(--ui-bg-accented)}
-.rrd-table th{position:sticky;top:0;z-index:1;text-align:left;vertical-align:middle;padding:8px;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--space-erg-line,var(--ui-border));border-right:1px solid var(--space-erg-line,var(--ui-border));background:var(--space-erg-raised,var(--ui-bg-elevated))}
+.rrd-table th{position:sticky;top:0;z-index:2;text-align:left;vertical-align:middle;padding:8px;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid var(--space-erg-line,var(--ui-border));border-right:1px solid var(--space-erg-line,var(--ui-border));background:var(--space-erg-raised,var(--ui-bg-elevated))}
 .rrd-empty{position:sticky;left:0;width:100%;display:flex;flex-direction:column;align-items:center;gap:7px;padding:42px 12px;text-align:center;color:var(--space-erg-muted,var(--ui-text-muted));font-size:13px}
 .rrd-empty p{font-weight:600;margin:0;color:var(--space-erg-text,var(--ui-text))}
 @media(max-width:900px){.rrd-heading h1{font-size:14px}.rrd-empty{padding-top:24px}}
 .rrd-table td{padding:4px 8px;border-bottom:1px solid var(--space-erg-line,var(--ui-border));vertical-align:top;overflow-wrap:anywhere}.rrd-pagination{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;font-size:12px}.rrd-pagination select{border:1px solid var(--ui-border);border-radius:4px;padding:3px;background:var(--ui-bg)}
 
-.rrd-search{display:flex;gap:6px;flex:none;align-items:center}.rrd-search input{flex:1;min-width:0}.rrd-search input,.rrd-filter-grid input,.rrd-filter-grid select,.rrd-setting-row input[type=number]{border:1px solid var(--space-erg-line,var(--ui-border));background:var(--space-erg-panel,var(--ui-bg));color:inherit;border-radius:5px;padding:6px 8px;font-size:12px;min-height:30px}.rrd-filter-panel{flex:none;max-height:40%;overflow:auto;padding:10px;border:1px solid var(--space-erg-line,var(--ui-border));border-radius:6px;background:var(--space-erg-raised,var(--ui-bg-elevated))}.rrd-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.rrd-filter-grid label{display:flex;flex-direction:column;gap:3px;font-size:12px;min-width:0}.rrd-table td{white-space:pre-line}.rrd-table tbody tr:hover{background:var(--ui-bg-accented)}.rrd-detail-link{color:var(--ui-primary);max-width:100%;cursor:pointer;display:inline-flex;gap:4px;align-items:center}.rrd-detail-link :deep(.iconify){flex:none}.rrd-detail-link:hover{text-decoration:underline}.rrd-status{font-weight:600}.rrd-good{color:#15803d}.rrd-bad{color:#b91c1c}:global(.dark) .rrd-good{color:#86efac}:global(.dark) .rrd-bad{color:#fca5a5}.rrd-settings-body{padding:16px 20px;display:flex;flex-direction:column;gap:5px}.rrd-setting-row{display:grid;grid-template-columns:minmax(0,1fr) 84px 32px 32px;align-items:center;gap:5px;font-size:13px;border-bottom:1px solid var(--ui-border);padding:4px 0}.rrd-setting-row input[type=number]{width:100%;min-width:0}.rrd-setting-row label{min-width:0;overflow-wrap:anywhere}@media(max-width:700px){.rrd-settings-body{padding:12px}.rrd-search{flex-wrap:wrap}.rrd-filter-panel{max-height:45%}}
+.rrd-search{display:flex;gap:6px;flex:none;align-items:center}.rrd-search input{flex:1;min-width:0}.rrd-search input,.rrd-filter-grid input,.rrd-filter-grid select,.rrd-setting-row input[type=number]{border:1px solid var(--space-erg-line,var(--ui-border));background:var(--space-erg-panel,var(--ui-bg));color:inherit;border-radius:5px;padding:6px 8px;font-size:12px;min-height:30px}.rrd-filter-panel{flex:none;max-height:40%;overflow:auto;padding:10px;border:1px solid var(--space-erg-line,var(--ui-border));border-radius:6px;background:var(--space-erg-raised,var(--ui-bg-elevated))}.rrd-filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.rrd-filter-grid label{display:flex;flex-direction:column;gap:3px;font-size:12px;min-width:0}.rrd-table td{white-space:nowrap}.rrd-table tbody tr:hover{background:var(--ui-bg-accented)}.rrd-detail-link{color:var(--ui-primary);max-width:100%;cursor:pointer;display:inline-flex;gap:4px;align-items:center}.rrd-detail-link :deep(.iconify){flex:none}.rrd-detail-link:hover{text-decoration:underline}.rrd-status{font-weight:600}.rrd-good{color:#15803d}.rrd-bad{color:#b91c1c}:global(.dark) .rrd-good{color:#86efac}:global(.dark) .rrd-bad{color:#fca5a5}.rrd-settings-body{padding:16px 20px;display:flex;flex-direction:column;gap:5px}.rrd-setting-row{display:grid;grid-template-columns:minmax(0,1fr) 84px 32px 32px;align-items:center;gap:5px;font-size:13px;border-bottom:1px solid var(--ui-border);padding:4px 0}.rrd-setting-row input[type=number]{width:100%;min-width:0}.rrd-setting-row label{min-width:0;overflow-wrap:anywhere}@media(max-width:700px){.rrd-settings-body{padding:12px}.rrd-search{flex-wrap:wrap}.rrd-filter-panel{max-height:45%}}
 .rrd-setting-name{display:flex;align-items:center;gap:6px;min-width:0}.rrd-setting-name>input{flex:none}.rrd-drag-handle{display:flex;align-items:center;gap:5px;min-width:0;flex:1;cursor:grab;user-select:none;overflow-wrap:anywhere}.rrd-drag-handle:active{cursor:grabbing}.rrd-drag-handle :deep(svg){flex:none;color:var(--ui-text-muted)}.rrd-setting-row{position:relative}.rrd-dragging{opacity:.45}.rrd-drop-before{box-shadow:inset 0 3px 0 var(--ui-primary)}.rrd-drop-after{box-shadow:inset 0 -3px 0 var(--ui-primary)}
 </style>
