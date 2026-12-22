@@ -81,12 +81,12 @@ export function registryQuery(q:Record<string,unknown>,fullView:boolean){
     const seq=/^(\d{1,10})\s+(.+)$/.exec(search);if(seq&&Number(seq[1])>0&&Number(seq[1])<=2147483647)alternatives.push({sequenceNumber:Number(seq[1]),documentType:{code:contains(seq[2]!)}});
     terms.push({OR:alternatives});
   }
-  const sort=text(q.sort,30)||'id',dir=text(q.dir,4)||'desc';
+  const sort=text(q.sort,30)||'createdAt',dir=text(q.dir,4)||'desc';
   if((dir!=='asc'&&dir!=='desc')||!registryColumns.some(c=>c.key===sort&&c.sortable))return bad('Некорректная сортировка.');
-  const sortMap:Record<string,Order[]>={id:[{id:dir}],object:[{object:{name:dir}}],incomingDate:[{incomingDate:dir}],incomingNumber:[{incomingNumber:dir}],supplier:[{supplier:{name:dir}}],contractor:[{contractor:{name:dir}}],mixture:[{mixtureDescription:dir}],code:[{documentType:{code:dir}},{sequenceNumber:dir}],composition:[{compositionNumber:dir}],status:[{status:dir}],note:[{note:dir}]};
+  const sortMap:Record<string,Order[]>={createdAt:[{createdAt:dir}],id:[{id:dir}],object:[{object:{name:dir}}],incomingDate:[{incomingDate:dir}],incomingNumber:[{incomingNumber:dir}],supplier:[{supplier:{name:dir}}],contractor:[{contractor:{name:dir}}],mixture:[{mixtureDescription:dir}],code:[{documentType:{code:dir}},{sequenceNumber:dir}],composition:[{compositionNumber:dir}],status:[{status:dir}],note:[{note:dir}]};
   const orderBy=[...sortMap[sort]!,...(sort==='id'?[]:[{id:'desc' as const}])];
   const where:Where={archivedAt:null,...(terms.length?{AND:terms}:{})};
-  return {page,pageSize,where,orderBy,filtered:terms.length>0||sort!=='id'||dir!=='desc'};
+  return {page,pageSize,where,orderBy,filtered:terms.length>0||sort!=='createdAt'||dir!=='desc'};
 }
 export function registrySelect(fullView:boolean,adminView=false){return {...(fullView&&adminView?{createdAt:true,createdBy:{select:{fullName:true,login:true}}} as const:{}),id:true,sequenceNumber:true,incomingDate:true,incomingNumber:true,status:true,guaranteeLetterNumber:true,object:{select:{name:true}},additionalObjects:{select:{object:{select:{name:true}}}},contractObject:{select:{contract:{select:{number:true}}}},documentType:{select:{code:true}},contractor:{select:{name:true}},supplier:{select:{name:true}},constructionLayer:{select:{name:true}},constructionLayerText:true,mixtureDescription:true,compositionNumber:true,note:true,_count:fullView?{select:{attachments:true}}:false,materials:fullView?{orderBy:{position:'asc' as const},select:{position:true,material:{select:{name:true}},manufacturer:{select:{name:true}}}}:false,pendingReviewer:{select:{name:true}},reviewers:{select:{user:{select:{fullName:true,login:true}}}}} as const;}
 export function registryRow<T extends {incomingDate:Date;object:{name:string};additionalObjects?:{object:{name:string}}[]}>(r:T){

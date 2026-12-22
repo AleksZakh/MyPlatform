@@ -18,7 +18,7 @@ export const registryColumns = [
   {key:'note',label:'Примечание',width:220,sortable:true},
   {key:'attachments',label:'Вложения / ссылки',width:140,sortable:false,restricted:true},
   {key:'author',label:'Автор записи',width:185,sortable:false,adminOnly:true},
-  {key:'createdAt',label:'Дата создания записи',width:165,sortable:false,adminOnly:true},
+  {key:'createdAt',label:'Дата создания записи',width:165,sortable:true,adminOnly:true},
 ] as const;
 export type RegistryColumnKey = typeof registryColumns[number]['key'];
 export type RegistryLayout = {key:RegistryColumnKey;width:number;visible:boolean}[];
@@ -42,16 +42,44 @@ export function registryFilterQuery(filters:RegistryFilters,choices:RegistryChoi
 }
 export function emptyRegistryFilters():RegistryFilters {return {search:'',status:'',dateFrom:'',dateTo:'',basis:'',object:'',incomingNumber:'',reviewers:'',supplier:'',contractor:'',layer:'',mixture:'',code:'',composition:'',materials:'',manufacturers:'',note:''};}
 export function availableRegistryColumns(fullView:boolean,adminView=false){return registryColumns.filter(c=>(fullView||!('restricted' in c))&&((fullView&&adminView)||!('adminOnly' in c)));}
+// Only the screen combines the two component columns. Excel retains the full paired data.
+export function registryTableColumns(fullView:boolean,adminView=false) {
+  return availableRegistryColumns(fullView,adminView).filter(c => c.key !== 'id' && c.key !== 'manufacturers');
+}
 export function normalizeRegistryLayout(raw:unknown,fullView:boolean,adminView=false):RegistryLayout {
-  const available=availableRegistryColumns(fullView,adminView),seen=new Set<string>(),result:RegistryLayout=[];
-  if(Array.isArray(raw))for(const item of raw.slice(0,registryColumns.length)){
-    if(!item||typeof item!=='object')continue;
-    const c=available.find(x=>x.key===item.key);if(!c||seen.has(c.key))continue;seen.add(c.key);
-    const w=typeof item.width==='number'&&Number.isFinite(item.width)?Math.max(60,Math.min(800,Math.round(item.width))):c.width;
-    result.push({key:c.key,width:w,visible:c.key==='id'||item.visible!==false});
+  const available=registryTableColumns(fullView,adminView),seen=new Set<string>(),result:RegistryLayout=[];
+  const entries=Array.isArray(raw) ? raw.slice(0,registryColumns.length).filter(x=>x && typeof x==='object') : [];
+  const material=entries.find(c=>c.key==='materials'), maker=entries.find(c=>c.key==='manufacturers');
+  // Reuse the old material position and width, or the manufacturer slot if that was the only one shown.
+  const combined=material && (material.visible!==false || !maker || maker.visible===false) ? material : maker;
+  for(const item of entries){
+    if((item.key==='materials'||item.key==='manufacturers') && item!==combined)continue;
+    const key=item.key==='manufacturers'?'materials':item.key;
+    const c=available.find(x=>x.key===key);
+    if(!c||seen.has(c.key))continue;
+    seen.add(c.key);
+    const width=typeof item.width==='number'&&Number.isFinite(item.width)?Math.max(60,Math.min(800,Math.round(item.width))):c.width;
+    result.push({key:c.key,width,visible:item.visible!==false});
   }
   for(const c of available)if(!seen.has(c.key))result.push({key:c.key,width:c.width,visible:true});
+  // An old layout could contain only ID. Keep an entry point to the card.
+  if(!result.some(c=>c.visible))result.find(c=>c.key==='code')!.visible=true;
   return result;
+}
+
+/** Apply a header drag to visible slots only. A stale event cannot add or duplicate a column. */
+export function reorderVisibleRegistryColumns(layout:RegistryLayout, keys:RegistryColumnKey[]):RegistryLayout {
+  const visible=new Map(layout.filter(c=>c.visible).map(c=>[c.key,c]));
+  if(keys.length!==visible.size || new Set(keys).size!==keys.length || keys.some(k=>!visible.has(k)))return layout;
+  let index=0;
+  const next=layout.map(c=>c.visible ? visible.get(keys[index++]!)! : c);
+  return next.every((c,i)=>c===layout[i])?layout:next;
+}
+
+type ComponentLine = NonNullable<RegistryRow['materials']>[number];
+export function registryComponents(row:RegistryRow) {
+  const entries:ComponentLine[]=(row.materials??[]).filter(m=>m.material || m.manufacturer);
+  return {entries,count:entries.filter(m=>m.material).length};
 }
 
 /** Move a column as a unit; retain its width and visibility. */
