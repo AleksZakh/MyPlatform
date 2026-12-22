@@ -90,7 +90,9 @@ export async function registerAsset(tx:Prisma.TransactionClient,event:H3Event,pe
    if(input.accounting.mode==='new'){const d=input.accounting.data;const acc=await tx.ointoAccountingAsset.create({data:{inventoryNumber:d.inventoryNumber,initialCost:d.initialCost===null?null:new Prisma.Decimal(d.initialCost),accountingDate:d.accountingDate?new Date(`${d.accountingDate}T00:00:00Z`):null,category:d.category,leased:d.leased},select:{id:true}});accountingAssetId=acc.id;
      await writeAuditEvent({event,db:tx,category:'DATA',result:'SUCCESS',action:'CREATE',resourceKey:RESOURCE,entityType:'OintoAccountingAsset',entityId:acc.id,actorUserId:permission.userId,actorLogin:permission.login,note:'ОИТО: создан бухгалтерский объект',changes:buildCreateAuditDelta(d,Object.keys(d))});}
    let a:AssignmentInput;
-   if(input.parentId!==null){const parent=await one(tx,input.parentId);if(!parent)return bad('Родительское оборудование отсутствует.');a={molId:parent.molId,holderId:parent.holderId,departmentId:parent.departmentId,orgDepartmentId:parent.orgDepartmentId,territoryId:parent.territoryId,locationId:parent.locationId,statusId:null};}
+   if(input.parentId!==null){
+     if(await tx.ointoOpenLoan.findUnique({where:{assetId:input.parentId}}))return conflict('Нельзя менять состав выданного оборудования до возврата.');
+     const parent=await one(tx,input.parentId);if(!parent)return bad('Родительское оборудование отсутствует.');a={molId:parent.molId,holderId:parent.holderId,departmentId:parent.departmentId,orgDepartmentId:parent.orgDepartmentId,territoryId:parent.territoryId,locationId:parent.locationId,statusId:null};}
    else {a=input.assignment!;await validateAssignment(tx,a);}
    const asset=await tx.ointoAsset.create({data:{equipmentCode:input.equipmentCode,catalogItemId:input.catalogItemId,accountingAssetId,serialNumber:input.serialNumber,note:input.note},select:{id:true}});
    await tx.ointoAssetAssignment.create({data:{assetId:asset.id,...a}});

@@ -731,6 +731,8 @@ enum AccessAction {
 }
 
 model User {
+  oitoIssuesPosted OintoIssue[] @relation("IssueActor")
+  oitoIssuesReceived OintoIssue[] @relation("IssueRecipient")
   oitoPostedReceipts OintoReceipt[] @relation("ReceiptActor")
   oitoMolReceipts OintoReceipt[] @relation("ReceiptMol")
   oitoHeldReceipts OintoReceipt[] @relation("ReceiptHolder")
@@ -2592,6 +2594,7 @@ model OintoMaintenanceType {
 }
 
 model OintoLocation {
+  oitoIssues OintoIssue[]
   stockBalances OintoStockBalance[]
   oitoReceipts OintoReceipt[]
   assignments OintoAssetAssignment[]
@@ -2663,6 +2666,8 @@ model OintoAccountingAsset {
 }
 
 model OintoAsset {
+  issueHistory OintoIssueAsset[] @relation("IssueAsset")
+  issueRoots OintoIssueAsset[] @relation("IssueRoot")
   receiptLine OintoReceiptLine?
   attachments OintoAssetAttachment[]
   id Int @id @default(autoincrement())
@@ -2687,6 +2692,8 @@ model OintoAsset {
 }
 
 model OintoAssetAssignment {
+  issueBefore OintoIssueAsset? @relation("BeforeIssue")
+  issueAfter OintoIssueAsset? @relation("AfterIssue")
   orgDepartmentId Int?
   orgDepartment OintoOrgDepartment? @relation(fields: [orgDepartmentId], references: [id], onDelete: Restrict)
   id Int @id @default(autoincrement())
@@ -3372,6 +3379,7 @@ model OintoReceipt {
 }
 
 model OintoReceiptLine {
+  issueLots OintoIssueLot[]
   id              Int @id @default(autoincrement())
   receiptId       Int
   position        Int
@@ -3405,4 +3413,67 @@ model OintoStockBalance {
   @@id([lotId,locationId])
   @@index([locationId,lotId])
   @@map("ointo_stock_balances")
+}
+
+// Posted issues and active equipment loans.
+model OintoIssue {
+  id Int @id @default(autoincrement())
+  requestKey String @unique @db.Uuid
+  requestHash String @db.Char(64)
+  issuedAt DateTime @db.Timestamptz(3)
+  dueDate DateTime? @db.Date
+  actorId Int
+  recipientId Int
+  recipientName String @db.Text
+  locationId Int?
+  note String? @db.VarChar(1000)
+  actor User @relation("IssueActor",fields:[actorId],references:[id],onDelete:Restrict)
+  recipient User @relation("IssueRecipient",fields:[recipientId],references:[id],onDelete:Restrict)
+  location OintoLocation? @relation(fields:[locationId],references:[id],onDelete:Restrict)
+  assets OintoIssueAsset[]
+  lots OintoIssueLot[]
+  @@index([recipientId,id])
+  @@index([dueDate,id])
+  @@map("ointo_issues")
+}
+
+model OintoIssueAsset {
+  issueId Int
+  assetId Int
+  rootId Int
+  beforeId Int @unique
+  afterId Int @unique
+  itemName String @db.VarChar(512)
+  equipmentCode String @db.VarChar(255)
+  inventoryNumber String? @db.VarChar(255)
+  serialNumber String? @db.VarChar(255)
+  issue OintoIssue @relation(fields:[issueId],references:[id],onDelete:Restrict)
+  asset OintoAsset @relation("IssueAsset",fields:[assetId],references:[id],onDelete:Restrict)
+  root OintoAsset @relation("IssueRoot",fields:[rootId],references:[id],onDelete:Restrict)
+  before OintoAssetAssignment @relation("BeforeIssue",fields:[beforeId],references:[id],onDelete:Restrict)
+  after OintoAssetAssignment @relation("AfterIssue",fields:[afterId],references:[id],onDelete:Restrict)
+  loan OintoOpenLoan?
+  @@id([issueId,assetId])
+  @@index([assetId,issueId])
+  @@map("ointo_issue_assets")
+}
+
+model OintoOpenLoan {
+  assetId Int @id
+  issueId Int
+  line OintoIssueAsset @relation(fields:[issueId,assetId],references:[issueId,assetId],onDelete:Restrict)
+  @@unique([issueId,assetId])
+  @@map("ointo_open_loans")
+}
+
+model OintoIssueLot {
+  issueId Int
+  lotId Int
+  quantity Decimal @db.Decimal(20,6)
+  manual Boolean
+  issue OintoIssue @relation(fields:[issueId],references:[id],onDelete:Restrict)
+  lot OintoReceiptLine @relation(fields:[lotId],references:[id],onDelete:Restrict)
+  @@id([issueId,lotId])
+  @@index([lotId])
+  @@map("ointo_issue_lots")
 }
