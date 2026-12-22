@@ -466,6 +466,7 @@ model FilterTemplate {
 // ============================================================
 
 model Department {
+  oitoReceipts OintoReceipt[]
   ointoAssignments OintoAssetAssignment[]
   newsPosts SpaceNewsPost[]
   workTasks WorkTask[]
@@ -730,6 +731,9 @@ enum AccessAction {
 }
 
 model User {
+  oitoPostedReceipts OintoReceipt[] @relation("ReceiptActor")
+  oitoMolReceipts OintoReceipt[] @relation("ReceiptMol")
+  oitoHeldReceipts OintoReceipt[] @relation("ReceiptHolder")
   ointoMetrologyDigests OintoMetrologyDigest[]
   // Обратные связи РРД; существующие столбцы не меняются.
   reviewedDocumentsAuthored LabReviewedDocument[] @relation("LabReviewAuthor")
@@ -2532,6 +2536,7 @@ model OintoAssetType {
 }
 
 model OintoUnit {
+  receiptLines OintoReceiptLine[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
   name String @db.VarChar(512)
@@ -2560,6 +2565,7 @@ model OintoAssetStatus {
 }
 
 model OintoTerritory {
+  oitoReceipts OintoReceipt[]
   assignments OintoAssetAssignment[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
@@ -2586,6 +2592,8 @@ model OintoMaintenanceType {
 }
 
 model OintoLocation {
+  stockBalances OintoStockBalance[]
+  oitoReceipts OintoReceipt[]
   assignments OintoAssetAssignment[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
@@ -2604,6 +2612,7 @@ model OintoLocation {
 }
 
 model OintoCatalogItem {
+  receiptLines OintoReceiptLine[]
   assets OintoAsset[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
@@ -2654,6 +2663,7 @@ model OintoAccountingAsset {
 }
 
 model OintoAsset {
+  receiptLine OintoReceiptLine?
   attachments OintoAssetAttachment[]
   id Int @id @default(autoincrement())
   equipmentCode String @unique @db.VarChar(255)
@@ -2861,6 +2871,7 @@ model SpaceSurveyTemplateEditor {
 }
 
 model OintoOrgDepartment {
+  oitoReceipts OintoReceipt[]
   id Int @id @default(autoincrement())
   code String @unique @db.VarChar(80)
   name String @db.VarChar(512)
@@ -3328,4 +3339,70 @@ model OintoMetrologyDigest {
   @@unique([recipientId, day], map: "ointo_digest_user_day")
   @@index([day, mailState], map: "ointo_digest_day_state")
   @@map("ointo_metrology_digests")
+}
+
+// Posted receipts are immutable. A quantity line identifies one lot.
+model OintoReceipt {
+  id              Int @id @default(autoincrement())
+  requestKey      String @unique @db.Uuid
+  requestHash     String @db.Char(64)
+  receivedOn      DateTime @db.Date
+  postedAt        DateTime @default(now()) @db.Timestamptz(3)
+  documentNo      String? @db.VarChar(160)
+  supplier        String? @db.VarChar(512)
+  note            String? @db.VarChar(2000)
+  actorId         Int
+  locationId      Int
+  molId           Int?
+  holderId        Int?
+  departmentId    Int?
+  orgDepartmentId Int?
+  territoryId     Int?
+  actor         User @relation("ReceiptActor",fields:[actorId],references:[id],onDelete:Restrict)
+  mol           User? @relation("ReceiptMol",fields:[molId],references:[id],onDelete:Restrict)
+  holder        User? @relation("ReceiptHolder",fields:[holderId],references:[id],onDelete:Restrict)
+  location      OintoLocation @relation(fields:[locationId],references:[id],onDelete:Restrict)
+  department    Department? @relation(fields:[departmentId],references:[id],onDelete:Restrict)
+  orgDepartment OintoOrgDepartment? @relation(fields:[orgDepartmentId],references:[id],onDelete:Restrict)
+  territory     OintoTerritory? @relation(fields:[territoryId],references:[id],onDelete:Restrict)
+  lines         OintoReceiptLine[]
+  @@index([receivedOn,id])
+  @@index([locationId,receivedOn])
+  @@map("ointo_receipts")
+}
+
+model OintoReceiptLine {
+  id              Int @id @default(autoincrement())
+  receiptId       Int
+  position        Int
+  catalogItemId   Int
+  unitId          Int
+  itemName        String @db.VarChar(512)
+  symbol          String @db.VarChar(32)
+  assetId         Int? @unique
+  equipmentCode   String? @db.VarChar(255)
+  serialNumber    String? @db.VarChar(255)
+  inventoryNumber String? @db.VarChar(255)
+  lotNo           String? @unique @db.VarChar(120)
+  quantity        Decimal @db.Decimal(20,6)
+  unitCost        Decimal? @db.Decimal(20,4)
+  receipt         OintoReceipt @relation(fields:[receiptId],references:[id],onDelete:Restrict)
+  asset           OintoAsset? @relation(fields:[assetId],references:[id],onDelete:Restrict)
+  catalogItem     OintoCatalogItem @relation(fields:[catalogItemId],references:[id],onDelete:Restrict)
+  unit            OintoUnit @relation(fields:[unitId],references:[id],onDelete:Restrict)
+  balances        OintoStockBalance[]
+  @@unique([receiptId,position])
+  @@index([catalogItemId,id])
+  @@map("ointo_receipt_lines")
+}
+
+model OintoStockBalance {
+  lotId      Int
+  locationId Int
+  quantity Decimal @db.Decimal(20,6)
+  lot      OintoReceiptLine @relation(fields:[lotId],references:[id],onDelete:Restrict)
+  location OintoLocation @relation(fields:[locationId],references:[id],onDelete:Restrict)
+  @@id([lotId,locationId])
+  @@index([locationId,lotId])
+  @@map("ointo_stock_balances")
 }

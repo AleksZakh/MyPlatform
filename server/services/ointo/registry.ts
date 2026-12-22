@@ -51,6 +51,7 @@ export async function listRegistry(event:H3Event){await authorize(event,'VIEW');
 export async function getRegistry(event:H3Event){await authorize(event,'VIEW');try{const row=await one(prisma,routeId(getRouterParam(event,'id')));return {data:row??missing()};}catch(e){return handle(e);}}
 // All tables/columns in these fragments are server constants; reference search has registry VIEW only.
 const references:Record<RegistryRefKind,{select:Prisma.Sql;from:Prisma.Sql;where:Prisma.Sql;search:Prisma.Sql}>= {
+  materials:{select:Prisma.sql`id,concat(name,' · ',(SELECT symbol FROM ointo_units WHERE id=ointo_catalog_items."unitId")) AS name,code`,from:Prisma.sql`"ointo_catalog_items"`,where:Prisma.sql`"isActive" AND "trackingMode"='QUANTITY' AND EXISTS (SELECT 1 FROM ointo_units WHERE id=ointo_catalog_items."unitId" AND "isActive")`,search:Prisma.sql`concat_ws(' ',name,code,"shortName",model)`},
   catalog:{select:Prisma.sql`id,name,code`,from:Prisma.sql`"ointo_catalog_items"`,where:Prisma.sql`"isActive" AND "trackingMode"='SERIAL'`,search:Prisma.sql`concat_ws(' ',name,code,"shortName",model)`},
   accounting:{select:Prisma.sql`id,"inventoryNumber" AS name`,from:Prisma.sql`"ointo_accounting_assets"`,where:Prisma.sql`TRUE`,search:Prisma.sql`"inventoryNumber"`},
   parents:{select:Prisma.sql`a.id,c.name,a."equipmentCode" AS code`,from:Prisma.sql`"ointo_assets" a JOIN "ointo_catalog_items" c ON c.id=a."catalogItemId"`,where:Prisma.sql`TRUE`,search:Prisma.sql`concat_ws(' ',c.name,a."equipmentCode")`},
@@ -69,14 +70,22 @@ export async function listRegistryRefs(event:H3Event){await authorize(event,'VIE
     const data=await tx.$queryRaw<RegistryRef[]>`SELECT ${r.select} FROM ${r.from} ${where} ORDER BY name,id LIMIT ${SIZE} OFFSET ${(page-1)*SIZE}`;
     return {data,total:count?.total??0,page,pageSize:SIZE};},{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
 }catch(e){return handle(e);}}
-async function lock(tx:Prisma.TransactionClient){await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(17542205::bigint)`;await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(17542206::bigint)`;}
+export async function lock(tx:Prisma.TransactionClient){await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(17542205::bigint)`;await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(17542206::bigint)`;}
 async function catalog(tx:Prisma.TransactionClient,id:number,previous?:number){const c=await tx.ointoCatalogItem.findUnique({where:{id},select:{isActive:true,trackingMode:true}});if(!c||c.trackingMode!=='SERIAL'||(!c.isActive&&id!==previous))return bad('Выберите действующую номенклатуру с поштучным учётом.');}
 const assignmentKinds={molId:'users',holderId:'users',departmentId:'departments',orgDepartmentId:'orgDepartments',territoryId:'territories',locationId:'locations',statusId:'statuses'} as const;
-async function validateAssignment(tx:Prisma.TransactionClient,a:AssignmentInput){for(const k of Object.keys(assignmentKinds) as (keyof AssignmentInput)[]){const id=a[k];if(id===null)continue;const r=references[assignmentKinds[k]];const [found]=await tx.$queryRaw<{id:number}[]>`SELECT id FROM ${r.from} WHERE id=${id} AND ${r.where} FOR SHARE`;if(!found)return bad('Выбранная запись назначения не существует или не действует.');}}
+export async function validateAssignment(tx:Prisma.TransactionClient,a:AssignmentInput){for(const k of Object.keys(assignmentKinds) as (keyof AssignmentInput)[]){const id=a[k];if(id===null)continue;const r=references[assignmentKinds[k]];const [found]=await tx.$queryRaw<{id:number}[]>`SELECT id FROM ${r.from} WHERE id=${id} AND ${r.where} FOR SHARE`;if(!found)return bad('Выбранная запись назначения не существует или не действует.');}}
 const auditFields=['equipmentCode','catalogItemId','accountingAssetId','serialNumber','note','parentId','molId','holderId','departmentId','orgDepartmentId','territoryId','locationId','statusId'] as const;
 function snapshot(row:RegistryRow){return Object.fromEntries(auditFields.map(k=>[k,row[k]]));}
 export async function createRegistry(event:H3Event){const permission=await authorize(event,'CREATE');try{const input=createInput(await readBody<unknown>(event));
- return await prisma.$transaction(async tx=>{await lock(tx);await catalog(tx,input.catalogItemId);let accountingAssetId:number|null=null;
+ return await prisma.$transaction(async tx=>{
+   await lock(tx)
+   return registerAsset(tx,event,permission,input)
+ },{timeout:15000,maxWait:5000});
+}catch(e){return handle(e);}}
+
+// Both callers acquire the registry locks and validate permissions before entering.
+export async function registerAsset(tx:Prisma.TransactionClient,event:H3Event,permission:Awaited<ReturnType<typeof authorize>>,input:ReturnType<typeof createInput>){
+   await catalog(tx,input.catalogItemId);let accountingAssetId:number|null=null;
    if(input.accounting.mode==='existing'){const found=await tx.ointoAccountingAsset.findUnique({where:{id:input.accounting.id},select:{id:true}});if(!found)return bad('Бухгалтерский объект отсутствует.');accountingAssetId=found.id;}
    if(input.accounting.mode==='new'){const d=input.accounting.data;const acc=await tx.ointoAccountingAsset.create({data:{inventoryNumber:d.inventoryNumber,initialCost:d.initialCost===null?null:new Prisma.Decimal(d.initialCost),accountingDate:d.accountingDate?new Date(`${d.accountingDate}T00:00:00Z`):null,category:d.category,leased:d.leased},select:{id:true}});accountingAssetId=acc.id;
      await writeAuditEvent({event,db:tx,category:'DATA',result:'SUCCESS',action:'CREATE',resourceKey:RESOURCE,entityType:'OintoAccountingAsset',entityId:acc.id,actorUserId:permission.userId,actorLogin:permission.login,note:'ОИТО: создан бухгалтерский объект',changes:buildCreateAuditDelta(d,Object.keys(d))});}
@@ -89,8 +98,7 @@ export async function createRegistry(event:H3Event){const permission=await autho
    const after=await one(tx,asset.id);if(!after)throw new Error('OINTO: created asset not found');
    await writeAuditEvent({event,db:tx,category:'DATA',result:'SUCCESS',action:'CREATE',resourceKey:RESOURCE,entityType:'OintoAsset',entityId:after.id,actorUserId:permission.userId,actorLogin:permission.login,note:'ОИТО: регистрация оборудования',changes:buildCreateAuditDelta(snapshot(after),[...auditFields])});
    return {data:after};
- },{timeout:15000,maxWait:5000});
-}catch(e){return handle(e);}}
+}
 // Organizational correction is a separate history-preserving operation.
 // A complex must be moved as a whole; this endpoint deliberately handles standalone assets only.
 export async function updateRegistryOrganization(event:H3Event){const permission=await authorize(event,'UPDATE');try{

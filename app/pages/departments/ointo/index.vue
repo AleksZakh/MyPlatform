@@ -3,6 +3,7 @@ import { OINTO_PATH, OINTO_TITLE, OINTO_SECTIONS, ointoSection } from '~~/shared
 import ResourceGate from '~/components/access/ResourceGate.vue';
 import DictionaryWorkspace from '~/components/ointo/DictionaryWorkspace.vue';
 import { ref } from 'vue';
+import ReceiptWorkspace from '~/components/ointo/ReceiptWorkspace.vue';
 import ScheduleWorkspace from '~/components/ointo/ScheduleWorkspace.vue';
 import RegistryWorkspace from '~/components/ointo/RegistryWorkspace.vue';
 import { OINTO_REGISTRY_RESOURCE } from '~~/shared/ointo-registry';
@@ -35,7 +36,7 @@ useHead({ title: `${OINTO_TITLE} — Space` });
         <button v-if="activeSection==='metrology'" type="button" class="work-primary" :disabled="!schedules?.canExport" title="Выгрузить все отфильтрованные строки" @click="schedules?.download()">
           <Icon name="vscode-icons:file-type-excel2" size="20" /> {{ schedules?.exporting?'Подготовка…':'В Excel' }}
         </button>
-        <span v-else class="ointo-export-wrap" title="Экспорт в Excel будет доступен после реализации реестров">
+        <span v-else-if="activeSection!=='receipt'" class="ointo-export-wrap" title="Экспорт в Excel будет доступен после реализации реестров">
           <button type="button" disabled aria-label="Экспорт в Excel" class="ointo-export">
             <Icon name="streamline-freehand-color:database-hand" size="24" />
             <Icon name="material-symbols:line-end-arrow-notch" />
@@ -47,6 +48,9 @@ useHead({ title: `${OINTO_TITLE} — Space` });
     <div class="upts-main ointo-content" :class="{ 'ointo-dictionaries-content': activeSection === 'dictionaries' || activeSection === 'registry' }">
       <ResourceGate v-if="activeSection==='metrology'" :resource="OINTO_REGISTRY_RESOURCE">
         <ScheduleWorkspace ref="schedules" />
+      </ResourceGate>
+      <ResourceGate v-else-if="activeSection==='receipt'" :resource="OINTO_REGISTRY_RESOURCE">
+        <ReceiptWorkspace />
       </ResourceGate>
       <header v-else class="upts-heading"><h1>{{ OINTO_TITLE }}</h1></header>
       <ResourceGate v-if="activeSection === 'registry'" :resource="OINTO_REGISTRY_RESOURCE">

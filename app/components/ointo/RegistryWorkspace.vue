@@ -21,7 +21,14 @@ async function openSchedule(assetId:number,scheduleId?:number){
   await open({id:assetId},true)
   if(!editor.value)throw new Error(error.value||'Не удалось открыть карточку.')
 }
-defineExpose({openSchedule})
+async function openAsset(assetId:number){
+  if(opening.value||editor.value)return
+  error.value=''
+  focusSchedule.value=undefined
+  await open({id:assetId})
+  if(!editor.value)throw new Error(error.value||'Не удалось открыть карточку.')
+}
+defineExpose({openSchedule,openAsset})
 const registryFormId=useId()
 const cardTabs=ref<HTMLElement>()
 const metroPanel=ref<InstanceType<typeof MetrologyPanel>|null>(null)
