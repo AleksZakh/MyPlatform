@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useReviewContract } from '~/composables/useReviewContract';
 import ReviewDialogHead from './ReviewDialogHead.vue';
 import ConcreteEditor from './ConcreteEditor.vue';
 import {isConcrete,parseConcrete,typedKind,type ConcreteKind} from '~~/shared/lab-reviewed-documents/concrete';
@@ -17,16 +18,23 @@ const title=computed(()=>props.editId?`Редактирование записи
 const version=ref<number|null>(null),originalMixture=ref<string|null>(null);
 const emit=defineEmits<{close:[];saved:[{id:number;sequenceNumber:number;code:string}]}>();
 const tab=ref<'main'|'materials'|'files'>('main'),busy=ref(false),loading=ref(true),error=ref(''),ready=ref(false),reviewers=ref<ReviewOption[]>([]),reviewerIds=ref<number[]>([]),year=ref(new Date().getFullYear());
-const object=ref<ReviewOption|null>(null),contract=ref<ReviewOption|null>(null),supplier=ref<ReviewOption|null>(null),contractor=ref<ReviewOption|null>(null),layer=ref<ReviewOption|null>(null),type=ref<ReviewOption|null>(null);
-const basis=ref<'none'|'contract'|'letter'>('none'),letter=ref(''),incomingDate=ref(''),incomingNumber=ref(''),layerMode=ref<'none'|'dictionary'|'text'>('none'),layerText=ref(''),mixture=ref(''),composition=ref(''),status=ref<''|'RECOMMENDED'|'NOT_RECOMMENDED'>(''),note=ref('');
+const { object, contract, basis, letter, contractState, checkingContract, contractFilterId,
+  selectObject, chooseBasis, chooseContract, findContract } = useReviewContract(
+  !props.editId && !props.repeatId,
+  (objectId, signal) => $fetch<{rows:ReviewOption[];hasNext:boolean}>('/api/lab/reviewed-documents/options', {
+    query: {kind:'contracts', objectId, page:1}, signal, timeout:10000, retry:0
+  })
+);
+const supplier=ref<ReviewOption|null>(null),contractor=ref<ReviewOption|null>(null),layer=ref<ReviewOption|null>(null),type=ref<ReviewOption|null>(null);
+const incomingDate=ref(''),incomingNumber=ref(''),layerMode=ref<'none'|'dictionary'|'text'>('none'),layerText=ref(''),mixture=ref(''),composition=ref(''),status=ref<''|'RECOMMENDED'|'NOT_RECOMMENDED'>(''),note=ref('');
 let rowKey=0;const newLine=()=>({key:++rowKey,material:null as ReviewOption|null,manufacturer:null as ReviewOption|null});const lines=ref([newLine()]);
 const message=(e:any)=>e?.data?.data?.message||e?.data?.message||e?.message||'Операция не выполнена.';
-async function init(){loading.value=true;ready.value=false;error.value='';try{if(props.editId||props.repeatId){const r=await $fetch<{snapshot:ReviewEditSnapshot;reviewers?:ReviewOption[];year:number}>(`/api/lab/reviewed-documents/records/${props.editId||props.repeatId}/${props.editId?'edit':'repeat'}`,{retry:0});const s=r.snapshot,i=s.input;historicalName.value=props.editId?s.historicalName||'':'';version.value=s.version;year.value=r.year;reviewers.value=props.editId?(r.reviewers??[]):[];reviewerIds.value=props.editId?[...i.reviewerIds]:[];object.value=s.object;additionalObject.value=s.additionalObject??null;contract.value=s.contract;supplier.value=s.supplier;contractor.value=s.contractor;layer.value=s.layer;type.value=s.type;basis.value=i.contractId?'contract':i.guaranteeLetterNumber?'letter':'none';letter.value=i.guaranteeLetterNumber||'';incomingDate.value=i.incomingDate;incomingNumber.value=i.incomingNumber;layerMode.value=i.constructionLayerId?'dictionary':i.constructionLayerText?'text':'none';layerText.value=i.constructionLayerText||'';mixture.value=i.mixtureDescription||'';originalMixture.value=i.mixtureDescription;mixtureKind.value=typedKind(mixture.value)||(s.type?.code==='БСМ'?'БСМ':'БСТ');composition.value=i.compositionNumber||'';status.value=i.status;note.value=i.note||'';lines.value=s.lines.length?s.lines.map(m=>({...m,key:++rowKey})):[newLine()];if(props.repeatId){version.value=null;incomingDate.value='';incomingNumber.value='';status.value='';note.value='';}ready.value=true;return;}const r=await $fetch<{year:number}>('/api/lab/reviewed-documents/form',{retry:0});year.value=r.year;ready.value=true;}catch(e){error.value=message(e);}finally{loading.value=false;}}
-onMounted(()=>{if(props.initialObject&&!props.editId&&!props.repeatId)object.value=props.initialObject;void init();});
-function changeObject(v:ReviewOption|null){if(object.value?.id!==v?.id){supplier.value=null;contractor.value=null;}object.value=v;}
-function changeContract(v:ReviewOption|null){if(contract.value?.id!==v?.id){object.value=null;supplier.value=null;contractor.value=null;}contract.value=v;}
-// Selecting a contract after an object keeps the already filtered, valid object.
-function chooseContract(v:ReviewOption|null){if(object.value){contract.value=v;}else changeContract(v);}
+async function init(){loading.value=true;ready.value=false;error.value='';try{if(props.editId||props.repeatId){const r=await $fetch<{snapshot:ReviewEditSnapshot;reviewers?:ReviewOption[];year:number}>(`/api/lab/reviewed-documents/records/${props.editId||props.repeatId}/${props.editId?'edit':'repeat'}`,{retry:0});const s=r.snapshot,i=s.input;historicalName.value=props.editId?s.historicalName||'':'';version.value=s.version;year.value=r.year;reviewers.value=props.editId?(r.reviewers??[]):[];reviewerIds.value=props.editId?[...i.reviewerIds]:[];object.value=s.object;additionalObject.value=s.additionalObject??null;contract.value=s.contract;supplier.value=s.supplier;contractor.value=s.contractor;layer.value=s.layer;type.value=s.type;basis.value=i.contractId?'contract':i.guaranteeLetterNumber?'letter':'none';letter.value=i.guaranteeLetterNumber||'';incomingDate.value=i.incomingDate;incomingNumber.value=i.incomingNumber;layerMode.value=i.constructionLayerId?'dictionary':i.constructionLayerText?'text':'none';layerText.value=i.constructionLayerText||'';mixture.value=i.mixtureDescription||'';originalMixture.value=i.mixtureDescription;mixtureKind.value=typedKind(mixture.value)||(s.type?.code==='БСМ'?'БСМ':'БСТ');composition.value=i.compositionNumber||'';status.value=i.status;note.value=i.note||'';lines.value=s.lines.length?s.lines.map(m=>({...m,key:++rowKey})):[newLine()];if(props.repeatId){version.value=null;incomingDate.value='';incomingNumber.value='';status.value='';note.value='';}ready.value=true;return;}const r=await $fetch<{year:number}>('/api/lab/reviewed-documents/form',{retry:0});year.value=r.year;ready.value=true;if(props.initialObject)void selectObject(props.initialObject);}catch(e){error.value=message(e);}finally{loading.value=false;}}
+onMounted(init);
+function changeObject(v:ReviewOption|null){
+  if(object.value?.id!==v?.id){supplier.value=null;contractor.value=null;}
+  void selectObject(v);
+}
 function openCalendar(event:MouseEvent){
   const el=event.currentTarget as HTMLInputElement;
   if(typeof el.showPicker==='function'){
@@ -103,7 +111,7 @@ function receiveIssues(e:any){
   if(data?.fieldErrors&&typeof data.fieldErrors==='object'){serverIssues.value=data.fieldErrors;return true;}
   return false;
 }
-async function save(){if(busy.value||!ready.value)return;attempted.value=true;serverIssues.value={};error.value='';let input;
+async function save(){if(busy.value||!ready.value||checkingContract.value)return;attempted.value=true;serverIssues.value={};error.value='';let input;
 if(Object.keys(clientIssues.value).length){await focusIssue();return;}
 try{input=props.editId?parseReviewCreate(formBody(),year.value,undefined,!!historicalName.value):formBody();}catch(e){serverIssues.value=(e as {fieldErrors?:ReviewFieldErrors})?.fieldErrors||{};error.value=message(e);await focusIssue();return;}
 busy.value=true;try{
@@ -139,12 +147,12 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
         <fieldset v-else :disabled="busy" class="rrd-form">
           <p v-if="repeatId" class="rrd-muted" role="status">Новое рассмотрение по записи № {{ repeatId }}. Укажите новую дату, входящий номер и результат. Проверьте перенесённые сведения.</p>
           <div v-if="tab==='main'" class="rrd-form-grid">
-            <div class="rrd-main-row rrd-wide">
-            <div v-if="repeatId" class="rrd-field" v-bind="fieldAttrs('objectId')"><span>Объект (не изменяется)</span><input :value="object?.name||''" :title="object?.name" readonly/><span v-if="fieldMessage('objectId')" class="rrd-field-error">{{ fieldMessage('objectId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('objectId')" :validation-error="fieldMessage('objectId')" :model-value="object" label="Объект *" kind="objects" :filters="{contractId:contract?.id}" @update:model-value="changeObject"/>
-            <div v-if="editId||repeatId" class="rrd-field" v-bind="fieldAttrs('documentTypeId')"><span>Код документа (не изменяется)</span><input :value="type?.name||''" readonly/><span v-if="fieldMessage('documentTypeId')" class="rrd-field-error">{{ fieldMessage('documentTypeId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('documentTypeId')" :validation-error="fieldMessage('documentTypeId')" v-model="type" label="Код документа *" kind="types"/>
-            <label class="rrd-field" v-bind="fieldAttrs('compositionNumber')">№ состава<input v-model="composition" :aria-invalid="!!fieldMessage('compositionNumber')" maxlength="500" placeholder="Номер или прочерк"/><span v-if="fieldMessage('compositionNumber')" class="rrd-field-error">{{ fieldMessage('compositionNumber') }}</span></label>
+            <div class="rrd-main-row rrd-wide rrd-group" role="group" aria-label="Объект и документ">
+              <div v-if="repeatId" class="rrd-field" v-bind="fieldAttrs('objectId')"><span>Объект (не изменяется)</span><input :value="object?.name||''" :title="object?.name" readonly/><span v-if="fieldMessage('objectId')" class="rrd-field-error">{{ fieldMessage('objectId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('objectId')" :validation-error="fieldMessage('objectId')" :model-value="object" label="Объект *" kind="objects" :filters="{contractId:contractFilterId}" @update:model-value="changeObject"/>
+              <div v-if="editId||repeatId" class="rrd-field" v-bind="fieldAttrs('documentTypeId')"><span>Код документа (не изменяется)</span><input :value="type?.name||''" readonly/><span v-if="fieldMessage('documentTypeId')" class="rrd-field-error">{{ fieldMessage('documentTypeId') }}</span></div><ReviewLookup v-else v-bind="fieldAttrs('documentTypeId')" :validation-error="fieldMessage('documentTypeId')" v-model="type" label="Код документа *" kind="types"/>
+              <label class="rrd-field" v-bind="fieldAttrs('compositionNumber')">№ состава<input v-model="composition" :aria-invalid="!!fieldMessage('compositionNumber')" maxlength="500" placeholder="Номер или прочерк"/><span v-if="fieldMessage('compositionNumber')" class="rrd-field-error">{{ fieldMessage('compositionNumber') }}</span></label>
+              <ReviewLookup v-if="type?.code==='ТР'" class="rrd-wide" v-bind="fieldAttrs('additionalObjectId')" v-model="additionalObject" :validation-error="fieldMessage('additionalObjectId')" label="Второй объект регламента (если есть)" kind="objects"/>
             </div>
-            <ReviewLookup v-if="type?.code==='ТР'" class="rrd-wide" v-bind="fieldAttrs('additionalObjectId')" v-model="additionalObject" :validation-error="fieldMessage('additionalObjectId')" label="Второй объект регламента (если есть)" kind="objects"/>
             <ConcreteEditor v-if="concreteMode" v-bind="fieldAttrs('mixtureDescription')" class="rrd-wide"
               v-model="mixture" v-model:kind="mixtureKind" :parsed="parsedMixture" :unchanged="sameMixture"
               :issue="fieldMessage('mixtureDescription')"/>
@@ -158,20 +166,29 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
                 <small v-else>Выбрать код БСТ и открыть характеристики смеси</small>
               </div>
             </div>
-            <div class="rrd-wide rrd-rule"></div>
-            <div class="rrd-wide"><span class="rrd-label">Основание рассмотрения</span><div class="rrd-inline"><label v-for="b in [{id:'none',label:'Без договора и письма'},{id:'contract',label:'Договор'},{id:'letter',label:'Гарантийное письмо'}] as const" :key="b.id"><input v-model="basis" type="radio" :value="b.id" @change="contract=null;letter=''"/> {{ b.label }}</label></div></div>
-            <ReviewLookup v-if="basis==='contract'" v-bind="fieldAttrs('contractId')" :validation-error="fieldMessage('contractId')" :model-value="contract" label="Договор *" kind="contracts" :filters="{objectId:object?.id}" @update:model-value="chooseContract"/>
-            <label v-if="basis==='letter'" class="rrd-field" v-bind="fieldAttrs('guaranteeLetterNumber')">№ гарантийного письма *<input v-model="letter" :aria-invalid="!!fieldMessage('guaranteeLetterNumber')" maxlength="500"/><span v-if="fieldMessage('guaranteeLetterNumber')" class="rrd-field-error">{{ fieldMessage('guaranteeLetterNumber') }}</span></label>
-            <div class="rrd-field" v-bind="fieldAttrs('incomingDate')"><label for="rrd-in-date">Дата входящего письма / задачи ОТД *</label><div class="rrd-date"><input id="rrd-in-date" v-model="incomingDate" :aria-invalid="!!fieldMessage('incomingDate')" placeholder="ДД.ММ.ГГГГ" maxlength="10" @blur="normalizeDate" @keydown.enter.prevent="normalizeDate"/><label class="calendar" title="Выбрать дату"><Icon name="lucide:calendar-days" size="17"/><input type="date" aria-label="Календарь" @click="openCalendar" :value="normalizeReviewDate(incomingDate,year)?.iso||''" @change="incomingDate=($event.target as HTMLInputElement).value.split('-').reverse().join('.')"/></label></div><span v-if="fieldMessage('incomingDate')" class="rrd-field-error">{{ fieldMessage('incomingDate') }}</span></div>
-            <label class="rrd-field" v-bind="fieldAttrs('incomingNumber')">№ входящего письма / задачи ОТД *<input v-model="incomingNumber" :aria-invalid="!!fieldMessage('incomingNumber')" maxlength="500"/><span v-if="fieldMessage('incomingNumber')" class="rrd-field-error">{{ fieldMessage('incomingNumber') }}</span></label>
-            <ReviewLookup v-bind="fieldAttrs('contractorId')" :validation-error="fieldMessage('contractorId')" v-model="contractor" label="Подрядчик *" kind="contractors" :filters="{objectId:object?.id}" hints/>
-            <ReviewLookup v-bind="fieldAttrs('supplierId')" :validation-error="fieldMessage('supplierId')" v-model="supplier" label="Поставщик смеси (не указан — прочерк)" kind="suppliers" :filters="{objectId:object?.id,contractorId:contractor?.id}" hints/>
-            <div class="rrd-field" v-bind="fieldAttrs('constructionLayerText')"><span>Слой / конструктив</span><select v-model="layerMode"><option value="none">Не указан — прочерк</option><option value="dictionary">Из справочника</option><option value="text">Ручной ввод</option></select><ReviewLookup v-if="layerMode==='dictionary'" v-bind="fieldAttrs('constructionLayerId')" :validation-error="fieldMessage('constructionLayerId')" v-model="layer" kind="layers" label="Конструктив"/><input v-if="layerMode==='text'" v-model="layerText" :aria-invalid="!!fieldMessage('constructionLayerText')" maxlength="2000" placeholder="Введите конструктив"/><span v-if="fieldMessage('constructionLayerText')" class="rrd-field-error">{{ fieldMessage('constructionLayerText') }}</span></div>
-            <div v-if="props.editId" class="rrd-wide rrd-field" v-bind="fieldAttrs('reviewerIds')">
-              <template v-if="historicalName"><span>Проверил</span>
-                <span>{{ historicalName }} · из реестра 2025 года, без учётной записи</span>
-              </template>
-              <template v-else><span>Проверил *</span><div class="rrd-reviewers" role="group" aria-label="Проверил" :aria-invalid="!!fieldMessage('reviewerIds')"><label v-for="r in reviewers" :key="r.id"><input v-model="reviewerIds" type="checkbox" :value="r.id"/> {{ r.name }}</label><span v-if="!reviewers.length">Нет доступных проверяющих.</span></div><span v-if="fieldMessage('reviewerIds')" class="rrd-field-error">{{ fieldMessage('reviewerIds') }}</span></template></div>
+            <div class="rrd-wide rrd-group" role="group" aria-label="Основание рассмотрения и участники">
+              <div class="rrd-wide rrd-basis-row"><span class="rrd-label">Основание рассмотрения</span><div class="rrd-inline"><label v-for="b in [{id:'none',label:'Без договора и письма'},{id:'contract',label:'Договор'},{id:'letter',label:'Гарантийное письмо'}] as const" :key="b.id"><input type="radio" name="rrd-basis" :value="b.id" :checked="!checkingContract && basis===b.id" @change="chooseBasis(b.id)"/> {{ b.label }}</label></div>
+                <span v-if="contractState!=='idle'" class="rrd-muted rrd-contract-hint" role="status">
+                  <template v-if="checkingContract">Проверяем договоры объекта…</template>
+                  <template v-else-if="contractState==='single'">Договор выбран автоматически</template>
+                  <template v-else-if="contractState==='empty'">У объекта нет действующих договоров</template>
+                  <template v-else-if="contractState==='multiple'">У объекта несколько договоров. Выберите нужный из списка.</template>
+                  <template v-else>Не удалось проверить договоры. Выберите основание вручную или <button type="button" @click="findContract">повторите поиск</button>.</template>
+                </span>
+              </div>
+              <ReviewLookup v-if="basis==='contract'" v-bind="fieldAttrs('contractId')" :validation-error="fieldMessage('contractId')" :model-value="contract" label="Договор *" kind="contracts" :filters="{objectId:object?.id}" @update:model-value="chooseContract"/>
+              <label v-if="basis==='letter'" class="rrd-field" v-bind="fieldAttrs('guaranteeLetterNumber')">№ гарантийного письма *<input v-model="letter" :aria-invalid="!!fieldMessage('guaranteeLetterNumber')" maxlength="500"/><span v-if="fieldMessage('guaranteeLetterNumber')" class="rrd-field-error">{{ fieldMessage('guaranteeLetterNumber') }}</span></label>
+              <div class="rrd-field" v-bind="fieldAttrs('incomingDate')"><label for="rrd-in-date">Дата входящего письма / задачи ОТД *</label><div class="rrd-date"><input id="rrd-in-date" v-model="incomingDate" :aria-invalid="!!fieldMessage('incomingDate')" placeholder="ДД.ММ.ГГГГ" maxlength="10" @blur="normalizeDate" @keydown.enter.prevent="normalizeDate"/><label class="calendar" title="Выбрать дату"><Icon name="lucide:calendar-days" size="17"/><input type="date" aria-label="Календарь" @click="openCalendar" :value="normalizeReviewDate(incomingDate,year)?.iso||''" @change="incomingDate=($event.target as HTMLInputElement).value.split('-').reverse().join('.')"/></label></div><span v-if="fieldMessage('incomingDate')" class="rrd-field-error">{{ fieldMessage('incomingDate') }}</span></div>
+              <label class="rrd-field" v-bind="fieldAttrs('incomingNumber')">№ входящего письма / задачи ОТД *<input v-model="incomingNumber" :aria-invalid="!!fieldMessage('incomingNumber')" maxlength="500"/><span v-if="fieldMessage('incomingNumber')" class="rrd-field-error">{{ fieldMessage('incomingNumber') }}</span></label>
+              <ReviewLookup v-bind="fieldAttrs('contractorId')" :validation-error="fieldMessage('contractorId')" v-model="contractor" label="Подрядчик *" kind="contractors" :filters="{objectId:object?.id}" hints/>
+              <ReviewLookup v-bind="fieldAttrs('supplierId')" :validation-error="fieldMessage('supplierId')" v-model="supplier" label="Поставщик смеси (не указан — прочерк)" kind="suppliers" :filters="{objectId:object?.id,contractorId:contractor?.id}" hints/>
+              <div class="rrd-field" v-bind="fieldAttrs('constructionLayerText')"><span>Слой / конструктив</span><select v-model="layerMode"><option value="none">Не указан — прочерк</option><option value="dictionary">Из справочника</option><option value="text">Ручной ввод</option></select><ReviewLookup v-if="layerMode==='dictionary'" v-bind="fieldAttrs('constructionLayerId')" :validation-error="fieldMessage('constructionLayerId')" v-model="layer" kind="layers" label="Конструктив"/><input v-if="layerMode==='text'" v-model="layerText" :aria-invalid="!!fieldMessage('constructionLayerText')" maxlength="2000" placeholder="Введите конструктив"/><span v-if="fieldMessage('constructionLayerText')" class="rrd-field-error">{{ fieldMessage('constructionLayerText') }}</span></div>
+              <div v-if="props.editId" class="rrd-wide rrd-field" v-bind="fieldAttrs('reviewerIds')">
+                <template v-if="historicalName"><span>Проверил</span>
+                  <span>{{ historicalName }} · из реестра 2025 года, без учётной записи</span>
+                </template>
+                <template v-else><span>Проверил *</span><div class="rrd-reviewers" role="group" aria-label="Проверил" :aria-invalid="!!fieldMessage('reviewerIds')"><label v-for="r in reviewers" :key="r.id"><input v-model="reviewerIds" type="checkbox" :value="r.id"/> {{ r.name }}</label><span v-if="!reviewers.length">Нет доступных проверяющих.</span></div><span v-if="fieldMessage('reviewerIds')" class="rrd-field-error">{{ fieldMessage('reviewerIds') }}</span></template></div>
+            </div>
             <div class="rrd-wide rrd-field" v-bind="fieldAttrs('status')"><span>Статус рассмотрения *</span><div class="rrd-inline" role="group" aria-label="Статус рассмотрения" :aria-invalid="!!fieldMessage('status')"><label v-for="s in REVIEWED_DOCUMENT_STATUSES" :key="s.key"><input v-model="status" type="radio" :value="s.key"/> {{ s.label }}</label></div><span v-if="fieldMessage('status')" class="rrd-field-error">{{ fieldMessage('status') }}</span></div>
             <label class="rrd-wide rrd-field" v-bind="fieldAttrs('note')">Примечание<textarea v-model="note" :aria-invalid="!!fieldMessage('note')" rows="2" maxlength="10000"/><span v-if="fieldMessage('note')" class="rrd-field-error">{{ fieldMessage('note') }}</span></label>
           </div>
@@ -186,7 +203,7 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
       </div>
       </div>
     </template>
-    <template #footer><div class="rrd-footer"><span v-if="!issueCount&&!error&&!mixtureBlocked" class="rrd-muted">* Обязательные поля</span><button v-if="mixtureBlocked" type="button" class="text-sm text-amber-700 dark:text-amber-300 underline" @click="showMixture">Уточните характеристики смеси</button><p v-if="issueCount" role="alert" class="rrd-field-error">Запись не сохранена. Проверьте выделенные поля ({{ issueCount }}).</p><p v-if="error&&ready" role="alert" class="text-red-600 dark:text-red-400">{{ error }}</p><div class="rrd-inline justify-end"><UButton color="neutral" variant="outline" :disabled="busy" @click="cancel">Отменить</UButton><UButton :loading="busy" :disabled="!ready||busy||pickingCode||mixtureBlocked" icon="lucide:save" @click="save">Сохранить запись</UButton></div></div></template>
+    <template #footer><div class="rrd-footer"><span v-if="!issueCount&&!error&&!mixtureBlocked" class="rrd-muted">* Обязательные поля</span><button v-if="mixtureBlocked" type="button" class="text-sm text-amber-700 dark:text-amber-300 underline" @click="showMixture">Уточните характеристики смеси</button><p v-if="issueCount" role="alert" class="rrd-field-error">Запись не сохранена. Проверьте выделенные поля ({{ issueCount }}).</p><p v-if="error&&ready" role="alert" class="text-red-600 dark:text-red-400">{{ error }}</p><div class="rrd-inline justify-end"><UButton color="neutral" variant="outline" :disabled="busy" @click="cancel">Отменить</UButton><UButton :loading="busy" :disabled="!ready||busy||pickingCode||mixtureBlocked||checkingContract" icon="lucide:save" @click="save">Сохранить запись</UButton></div></div></template>
   </UModal>
 </template>
 <style scoped>
@@ -204,8 +221,15 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
 .rrd-tabs button{display:flex;gap:7px;align-items:center;flex-shrink:0;cursor:pointer;padding:15px 0 12px;color:var(--space-erg-muted,var(--ui-text-muted));border-bottom:3px solid transparent;font-size:14px;font-weight:600;white-space:nowrap}
 .rrd-tabs button[aria-pressed=true]{color:var(--accent);border-color:currentColor}
 .rrd-tabs button:hover{color:var(--accent)}
-.rrd-modal-body{flex:1;min-height:0;overflow:auto;padding:18px var(--pad) 24px;overscroll-behavior:contain}
-.rrd-main-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;min-width:0;border-bottom:1px solid var(--line);padding-bottom:16px}
+.rrd-modal-body{flex:1;min-height:0;overflow:auto;padding:12px var(--pad) 16px;overscroll-behavior:contain}
+.rrd-group{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px;align-items:start;
+  min-width:0;margin-inline:-12px;padding:10px 12px;row-gap:10px;border-radius:9px;
+  background:color-mix(in srgb,var(--space-erg-panel,var(--ui-bg)) 96%,var(--space-erg-text,var(--ui-text)));
+}
+.rrd-contract-hint{line-height:1.4}
+.rrd-contract-hint button{cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+
 .rrd-main-row :deep([data-rrd-field="objectId"]){grid-column:1/-1;min-width:0;width:100%}
 .rrd-main-row :deep(.rrd-choice[aria-expanded="false"] > span:first-child){font-weight:550}
 .rrd-main-row [data-rrd-field="objectId"] input[readonly]{text-overflow:ellipsis}
@@ -221,12 +245,10 @@ const r=await $fetch<{id:number;sequenceNumber:number;code:string}>(props.editId
 .rrd-quick small.rrd-field-error{color:var(--ui-error,#dc2626)}
 .rrd-quick button{display:inline-flex;align-items:center;gap:8px;padding:7px 11px;font-size:13px;font-weight:600;color:var(--accent);background:color-mix(in srgb,currentColor 6%,transparent);border:1px solid color-mix(in srgb,currentColor 33%,transparent);border-radius:7px;cursor:pointer}
 .rrd-quick button:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
-.rrd-rule{height:1px;background:var(--line)}
-.rrd-form-grid [data-rrd-field="status"],.rrd-form-grid .rrd-wide:has(> .rrd-label){flex-direction:row;align-items:center;flex-wrap:wrap;display:flex;column-gap:20px;row-gap:7px}
-.rrd-form-grid [data-rrd-field="status"]>span:first-child,.rrd-form-grid .rrd-wide>.rrd-label{font-weight:600}
-.rrd-form-grid [data-rrd-field="status"]{border-top:1px solid var(--line);padding-top:13px}
+.rrd-form-grid [data-rrd-field="status"],.rrd-form-grid .rrd-basis-row{flex-direction:row;align-items:center;flex-wrap:wrap;display:flex;column-gap:20px;row-gap:7px}
+.rrd-form-grid [data-rrd-field="status"]>span:first-child,.rrd-form-grid .rrd-basis-row>.rrd-label{font-weight:600}
 .rrd-form-grid :is([data-rrd-field="constructionLayerText"],[data-rrd-field="contractId"],[data-rrd-field="guaranteeLetterNumber"]){grid-column:1/-1}
-@media(max-width:700px){.rrd-form-grid,.rrd-main-row{grid-template-columns:minmax(0,1fr);gap:10px}}
+@media(max-width:700px){.rrd-form-grid,.rrd-group{grid-template-columns:minmax(0,1fr);gap:10px}.rrd-group{margin-inline:-8px;padding:10px 8px}}
 @media(max-width:560px){.rrd-tabs{gap:14px}.rrd-tabs button{font-size:12px}.rrd-footer .rrd-muted{display:none}.rrd-ordinary{gap:8px}.rrd-footer .rrd-inline{gap:6px}.rrd-modal-body{padding-block:12px}}
 
 .rrd-date{position:relative;min-width:0}.rrd-date #rrd-in-date{padding-right:45px}
