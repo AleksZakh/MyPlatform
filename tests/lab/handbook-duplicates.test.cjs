@@ -119,3 +119,82 @@ test('expired or unconfirmed plans fail before beginning a transaction',async()=
    await assert.rejects(perform({}, {},'secret',{...data,...patch}),{statusCode:400})
  }
 })
+
+const {duplicateGroups,filterGroups}=load('~~/shared/lab-duplicates')
+test('the full list is scanned in every directory, including inactive rows, without modifying entries',()=>{
+  const all=Object.freeze([
+    Object.freeze({id:12,name:'Камень',active:false}),
+    Object.freeze({id:2,name:'Камень',active:true}),
+    Object.freeze({id:4,name:'Щебень',active:true}),
+    Object.freeze({id:5,name:'—',active:true}),
+    Object.freeze({id:6,name:' - ',active:true}),
+    Object.freeze({id:7,name:' ',active:true})
+  ])
+  for(const kind of Object.keys(directories)){
+    const result=duplicateGroups(all,kind)
+    assert.equal(result.length,1,kind)
+    assert.equal(result[0].id,'2,12')
+    assert.equal(result[0].reason,'Точное совпадение')
+    assert.equal(result[0].entries[0].active,false)
+    assert.deepEqual(duplicateGroups([],kind),[])
+    assert.deepEqual(duplicateGroups(all.slice(1),kind),[])
+  }
+})
+test('keep road boundaries and stages distinct, match spelling and sort by descending group size',()=>{
+  const names=['М-4 «Дон» км 933–1024','  м-4 Дон км 933 - 1024 ','М-4 Дон км 933-1025',
+    'IV ПК · VII','IV ПК · VIII','км 6+001','км 6 + 000','ЩЁБЕНЬ','щебень','Щебень']
+  const result=duplicateGroups(names.map((name,id)=>({name,id:id+1,active:true})),'objects')
+  assert.deepEqual(result.map(g=>g.id),['8,9,10','1,2'])
+  assert.equal(result[1].reason,'Различается написание')
+})
+test('only a common name groups cards, no transitive join, no self matches or repeated groups',()=>{
+  const a={id:1,name:'А',detail:'Первый',active:true}
+  const b={id:2,name:'А',detail:'Второй',active:true}
+  const c={id:3,name:'В',detail:'Второй',active:true}
+  const rows=[a,b,c]
+  const groups=duplicateGroups(rows,'objects')
+  assert.deepEqual(groups.map(g=>g.id).sort(),['1,2','2,3'])
+  assert.deepEqual(duplicateGroups(rows,'locations').map(g=>g.id),['1,2'])
+  assert.deepEqual(duplicateGroups([b,c],'contracts'),[])
+  assert.deepEqual(duplicateGroups([b,c],'types'),[])
+  const same=duplicateGroups([a,a,{...a,id:2}],'objects')
+  assert.equal(same.length,1)
+  assert.deepEqual(same[0].names,['А','Первый'])
+  assert.deepEqual(duplicateGroups([{...a,detail:'А',aliases:['А','а']}],'objects'),[])
+})
+test('aliases include unlinked RVK IDs, group search preserves membership and does not expand other groups',()=>{
+  const rows=[{id:5,name:'Фирма',aliases:['ООО «Завод»','АБЗ','абз']},
+    {id:-5,name:'ооо Завод'},{id:9,name:'АБЗ'},{id:10,name:'Другая фирма',aliases:['АБЗ']}]
+  const groups=duplicateGroups(rows,'organizations')
+  assert.deepEqual(groups.map(g=>g.id),['5,9,10','-5,5'])
+  assert.deepEqual(filterGroups(groups,'рвк 5'),[groups[1]])
+  assert.equal(filterGroups(groups,'другая')[0].entries.length,3)
+  assert.equal(filterGroups(groups,'аБЗ').length,2) // the alias belongs to card 5 in both groups
+  assert.equal(filterGroups(groups,'щеб').length,0)
+  assert.equal(filterGroups(groups,' '),groups)
+  for(const row of rows){
+    const actual=new Set(groups.filter(g=>g.entries.includes(row)).flatMap(g=>g.entries.map(e=>e.id)))
+    actual.delete(row.id)
+    assert.deepEqual(actual,new Set(matches(rows,row,'organizations').keys()))
+  }
+})
+test('an exact subset and the larger full-name group remain individually accessible',()=>{
+  const rows=[{id:2,name:'Пусковой комплекс',detail:'Шоссе'},{id:3,name:'Пусковой комплекс',detail:'Шоссе'},
+    {id:4,name:'Мост',detail:'Шоссе'}]
+  const groups=duplicateGroups(rows,'objects')
+  assert.deepEqual(groups.map(g=>g.id),['2,3,4','2,3'])
+  assert.equal(groups[0].reason,'По полному названию')
+  assert.deepEqual(filterGroups(groups,'№ 4'),[groups[0]])
+})
+test('scan exceeds one merge limit and finds the last pair without searching the list for each entry',()=>{
+  let reads=0
+  const n=12000
+  const rows=Array.from({length:n},(_,i)=>({id:i+1,get name(){
+    reads++
+    return i<125?'Группа':i>=n-2?'Последние две':'Договор '+i
+  }}))
+  const groups=duplicateGroups(rows,'materials')
+  assert.deepEqual(groups.map(g=>g.entries.length),[125,2])
+  assert.equal(groups[1].id,'11999,12000')
+  assert.ok(reads<5*n)
+})

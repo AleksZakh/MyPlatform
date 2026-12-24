@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import {computed,ref,shallowRef,onMounted,onBeforeUnmount,watch,nextTick} from 'vue'
-import {directories,entryCode,phrase,matches,maxEntries,normalizedName,type Directory,type Selection,type Decision,
-  type Entry,type Preview,type Conflict} from '~~/shared/lab-duplicates'
+import {computed,ref,shallowRef,onMounted,onBeforeUnmount,watch} from 'vue'
+import {directories,entryCode,phrase,matches,duplicateGroups,filterGroups,maxEntries,normalizedName,type Directory,type Selection,type Decision,
+  type Entry,type DuplicateGroup,type Preview,type Conflict} from '~~/shared/lab-duplicates'
 import ReviewDialogHead from '../reviewed-documents/ReviewDialogHead.vue'
 import {useReviewFeedback} from '../reviewed-documents/reviewFeedback'
 
@@ -18,7 +18,22 @@ const confirmOpen=ref(false),accepted=ref(false),confirmation=ref('')
 const map=computed(()=>new Map(entries.value.map(r=>[r.id,r])))
 const original=computed(()=>anchor.value==null?null:map.value.get(anchor.value))
 const final=computed(()=>target.value==null?null:map.value.get(target.value))
-const automatic=computed(()=>original.value?matches(entries.value,original.value,kind.value):new Map<number,string>())
+const groupMode=ref(true),groupQuery=ref('')
+const activeGroup=shallowRef<DuplicateGroup|null>(null)
+const groups=computed(()=>duplicateGroups(entries.value,kind.value))
+const foundCount=computed(()=>new Set(groups.value.flatMap(g=>g.entries.map(e=>e.id))).size)
+const shownGroups=computed(()=>filterGroups(groups.value,groupQuery.value))
+const groupHidden=computed(()=>!!activeGroup.value&&!!groupQuery.value&&!shownGroups.value.includes(activeGroup.value))
+watch(groupQuery,()=>{
+  // A search can move an empty comparison, never discard a choice already under review.
+  if(groupMode.value&&!anchor.value&&!checked.value.length&&!manual.value.length&&(!activeGroup.value||groupHidden.value))
+    activeGroup.value=shownGroups.value[0]??null
+})
+const comparing=computed(()=>!!(original.value||activeGroup.value))
+const automatic=computed(()=>{
+  if(activeGroup.value)return new Map(activeGroup.value.entries.map(e=>[e.id,'В группе'] as const))
+  return original.value?matches(entries.value,original.value,kind.value):new Map<number,string>()
+})
 const candidates=computed(()=>[...new Set([...(anchor.value?[anchor.value]:[]),...manual.value,...automatic.value.keys()])]
   .map(i=>map.value.get(i)!).filter(Boolean))
 const picked=computed(()=>candidates.value.filter(e=>e.id===anchor.value||checked.value.includes(e.id)))
@@ -29,9 +44,12 @@ const details=computed(()=>{
   const q=normalizedName(detailSearch.value)
   return (current.value?.rows||[]).filter(r=>!q||normalizedName(r.label+' '+r.description+' '+r.source).includes(q))
 })
-const selection=computed<Selection|null>(()=>!anchor.value||!checked.value.length?null:{
-  kind:kind.value,anchor:anchor.value,target:target.value||anchor.value,ids:selected.value,
-  decisions:Object.values(draft.value).map(d=>({...d}))
+// A group has no mandatory card. Supply an anchor only after two explicit choices.
+const selection=computed<Selection|null>(()=>{
+  const first=anchor.value??checked.value[0]
+  if(first==null||selected.value.length<2)return null
+  return {kind:kind.value,anchor:first,target:target.value??first,ids:selected.value,
+    decisions:Object.values(draft.value).map(d=>({...d}))}
 })
 const ready=computed(()=>!!(plan.value?.token&&final.value&&selection.value)&&!dirty.value&&!checking.value&&!error.value&&!working.value)
 const title=(i:number)=>entryCode(i)+' · '+(map.value.get(i)?.name||'')
@@ -51,7 +69,7 @@ function invalidate(){
 }
 function reset(){
   invalidate()
-  target.value=null;anchor.value=null;manual.value=[];checked.value=[]
+  activeGroup.value=null;target.value=null;anchor.value=null;manual.value=[];checked.value=[]
   plan.value=null;draft.value={};dirty.value=false;tab.value='';detailSearch.value='';error.value=''
 }
 function failure(e:unknown){
@@ -61,12 +79,15 @@ function failure(e:unknown){
   notify('Справочники УЛК',error.value,'error')
 }
 async function load(){
-  reset();entries.value=[];jump.value='';loading.value=true
+  reset();entries.value=[];jump.value='';groupQuery.value='';groupMode.value=true;loading.value=true
   const rev=request
   controller=new AbortController()
   try{
     const data=await $fetch<Entry[]>(base+'list',{query:{kind:kind.value},signal:controller.signal,retry:0})
-    if(rev===request)entries.value=data.sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true})||a.id-b.id)
+    if(rev!==request)return
+    const byName=new Intl.Collator('ru',{numeric:true})
+    entries.value=data.sort((a,b)=>byName.compare(a.name,b.name)||a.id-b.id)
+    activeGroup.value=groups.value[0]??null
   }catch(e){if(rev===request)failure(e)}
   finally{if(rev===request)loading.value=false}
 }
@@ -80,13 +101,21 @@ watch(jump,()=>{cursor.value=-1;locate()})
 watch(kind,()=>{receipt.value='';void load()})
 onMounted(load)
 onBeforeUnmount(invalidate)
+function mayReplace(){
+  return !(checked.value.length||manual.value.length)||window.confirm('Сбросить отмеченные карточки и решения по местам отбора?')
+}
+function compareGroup(group:DuplicateGroup){
+  if(group===activeGroup.value||!mayReplace())return
+  reset()
+  activeGroup.value=group
+}
 function start(r:Entry){
   if(r.id===anchor.value)return
-  if((checked.value.length||manual.value.length)&&!window.confirm('Выбрать другую исходную запись и сбросить текущий выбор?'))return
+  if(!mayReplace())return
   reset();receipt.value='';anchor.value=r.id
 }
 function add(id:number){
-  if(!anchor.value||id===anchor.value||manual.value.includes(id)||automatic.value.has(id))return
+  if(!comparing.value||id===anchor.value||manual.value.includes(id)||automatic.value.has(id))return
   manual.value.unshift(id)
   notify('Кандидат добавлен','Отметьте его после проверки.','info')
 }
@@ -202,37 +231,81 @@ function close(){
           </select></label>
           <UButton size="sm" color="neutral" variant="outline" icon="lucide:refresh-cw" :disabled="working||loading" @click="load">Обновить список</UButton>
           <span class="muted">Проверка не изменяет данные</span>
-          <UButton v-if="anchor" color="neutral" variant="ghost" size="sm" icon="lucide:rotate-ccw" @click="reset">Сбросить выбор</UButton>
+          <UButton v-if="anchor||checked.length||manual.length" color="neutral" variant="ghost" size="sm" icon="lucide:rotate-ccw" @click="reset">Сбросить выбор</UButton>
         </div>
         <p v-if="receipt" role="status" class="kept">{{receipt}}</p>
         <p v-if="error" role="alert" class="err">{{error}}</p>
         <div class="columns">
           <section>
-            <h3><b>1</b> Все записи <small>{{entries.length}}</small></h3>
-            <div class="bar">
-              <input v-model="jump" placeholder="Перейти по названию или ID" aria-label="Перейти к записи" class="text" type="search" @keydown.enter.prevent="locate"/>
-              <button v-if="jump" :disabled="!hits.length" type="button" class="link" @click="locate">{{cursor+1}}/{{hits.length}} ↓</button>
+            <h3><b>1</b> Поиск дублей <small v-if="!loading&&!error">Проверено · {{entries.length}}</small></h3>
+            <div class="switcher" role="group" aria-label="Режим поиска">
+              <button type="button" :aria-pressed="groupMode" @click="groupMode=true">Группы <b>{{groups.length}}</b></button>
+              <button type="button" :aria-pressed="!groupMode" @click="groupMode=false">Все записи <b>{{entries.length}}</b></button>
             </div>
-            <div ref="list" class="scroll all">
-              <p v-if="loading" class="empty">Загрузка справочника…</p>
-              <p v-else-if="!entries.length" class="empty">Записей нет</p>
-              <div v-for="e in entries" :key="e.id" class="entry" :data-entry="e.id"
-                :class="{selected:e.id===anchor,hit:hits[cursor]?.id===e.id}">
-                <button type="button" class="rowname" :aria-pressed="anchor===e.id" @click="start(e)">
-                  <span class="muted">{{entryCode(e.id)}} <em v-if="!e.active">Неактивна</em></span>
-                  <strong>{{e.name}}</strong><span v-if="e.detail">{{e.detail}}</span>
-                </button>
-                <button v-if="anchor&&anchor!==e.id" type="button" class="plus" :aria-label="'Добавить вручную '+entryCode(e.id)"
-                  :disabled="manual.includes(e.id)||automatic.has(e.id)" :title="manual.includes(e.id)||automatic.has(e.id)?'Уже в кандидатах':'Добавить к кандидатам'"
-                  @click="add(e.id)"><Icon :name="manual.includes(e.id)||automatic.has(e.id)?'lucide:check':'lucide:plus'" size="18"/></button>
+            <p v-if="loading" role="status" class="empty">Проверяем весь справочник…</p>
+            <template v-else-if="!entries.length">
+              <p class="empty">{{error?'Не удалось загрузить справочник':'В справочнике нет записей'}}</p>
+            </template>
+            <template v-else>
+              <div v-show="groupMode" class="group-pane">
+                <template v-if="groups.length">
+                  <div class="bar">
+                    <input v-model="groupQuery" type="search" class="text" aria-label="Поиск по группам" placeholder="Название или ID карточки"/>
+                    <span v-if="groupQuery" class="counter">{{shownGroups.length}}/{{groups.length}}</span>
+                  </div>
+                  <p class="tip" role="status">В группах {{foundCount}} из {{entries.length}} записей. {{kind==='objects'||kind==='organizations'?'Одна карточка может входить в несколько групп.':''}}</p>
+                  <div class="scroll groups" :key="groupQuery">
+                    <button v-for="g in shownGroups" :key="g.id" type="button" class="group-row" :data-group="g.id"
+                      :aria-pressed="g===activeGroup" @click="compareGroup(g)">
+                      <strong>{{g.names[0]}}</strong>
+                      <b class="tag" :aria-label="'Карточек в группе '+g.entries.length">{{g.entries.length}}</b>
+                      <span class="muted">{{g.reason}}</span>
+                      <span class="ids">{{g.entries.slice(0,4).map(e=>entryCode(e.id)).join(' · ')}}{{g.entries.length>4?' · ещё '+(g.entries.length-4):''}}</span>
+                    </button>
+                    <p v-if="!shownGroups.length" class="empty">Таких групп нет
+                      <button type="button" class="link" @click="groupQuery=''">Сбросить поиск</button>
+                    </p>
+                  </div>
+                </template>
+                <div v-else class="empty">
+                  <Icon name="lucide:check" size="26"/>Совпадений по названию нет
+                  <button type="button" class="link" @click="groupMode=false">Проверить вручную</button>
+                </div>
               </div>
-            </div>
+              <template v-if="!groupMode">
+                <div class="bar">
+                  <input v-model="jump" placeholder="Перейти по названию или ID" aria-label="Перейти к записи" class="text" type="search" @keydown.enter.prevent="locate"/>
+                  <button v-if="jump" :disabled="!hits.length" type="button" class="link" @click="locate">{{cursor+1}}/{{hits.length}} ↓</button>
+                </div>
+                <div ref="list" class="scroll all">
+                  <div v-for="e in entries" :key="e.id" class="entry" :data-entry="e.id"
+                    :class="{selected:e.id===anchor,hit:hits[cursor]?.id===e.id}">
+                    <button type="button" class="rowname" :aria-pressed="anchor===e.id" @click="start(e)">
+                      <span class="muted">{{entryCode(e.id)}} <em v-if="!e.active">Неактивна</em></span>
+                      <strong>{{e.name}}</strong><span v-if="e.detail">{{e.detail}}</span>
+                    </button>
+                    <button v-if="comparing&&anchor!==e.id" type="button" class="plus" :aria-label="'Добавить вручную '+entryCode(e.id)"
+                      :disabled="manual.includes(e.id)||automatic.has(e.id)" :title="manual.includes(e.id)||automatic.has(e.id)?'Уже в кандидатах':'Добавить к кандидатам'"
+                      @click="add(e.id)"><Icon :name="manual.includes(e.id)||automatic.has(e.id)?'lucide:check':'lucide:plus'" size="18"/></button>
+                  </div>
+                </div>
+              </template>
+            </template>
           </section>
           <section>
-            <h3><b>2</b> Сравнение <small>{{Math.max(0,candidates.length-1)}}</small></h3>
-            <p class="tip">Отметьте только проверенные дубли. Выберите одну карточку и название, которые нужно сохранить.</p>
-            <div v-if="!original" class="empty"><Icon name="lucide:mouse-pointer-click" size="29"/>Выберите исходную запись слева</div>
-            <div v-else class="scroll">
+            <h3><b>2</b> Сравнение <small v-if="comparing">Карточек · {{candidates.length}}</small></h3>
+            <div v-if="!comparing" class="empty"><Icon name="lucide:mouse-pointer-click" size="29"/>
+              {{groupMode&&groups.length?(shownGroups.length?'Выберите группу слева':'Измените запрос или сбросьте поиск'):'Выберите исходную карточку в разделе «Все записи»'}}
+            </div>
+            <div v-else :key="activeGroup?.id||anchor||0" class="scroll comparison">
+              <div v-if="activeGroup" class="common">
+                <p v-if="groupMode&&groupHidden">Текущая группа скрыта поиском. <button type="button" class="link" @click="groupQuery=''">Показать все группы</button></p>
+                <span>{{activeGroup.reason}}</span>
+                <strong v-for="name in activeGroup.names" :key="name">{{name}}</strong>
+                <p v-if="kind==='locations'">Места разных объектов можно объединить только при слиянии самих объектов.</p>
+                <p v-if="activeGroup.entries.length>maxEntries">За один раз можно объединить до {{maxEntries}} записей.</p>
+              </div>
+              <p class="tip">Отметьте только проверенные дубли и укажите, какую карточку оставить.</p>
               <div v-for="e in candidates" :key="e.id" class="option" :class="{kept:e.id===target}">
                 <label class="check">
                   <input type="checkbox" :checked="selected.includes(e.id)" :aria-label="'Дубль '+entryCode(e.id)" :disabled="e.id===anchor" @change="toggle(e.id)"/>
@@ -245,13 +318,14 @@ function close(){
                 <label v-if="e.active" class="radio"><input type="radio" name="retained" :checked="e.id===target" :disabled="!selected.includes(e.id)" :aria-label="'Сохранить '+entryCode(e.id)" @change="choose(e.id)"/> Оставить эту карточку</label>
                 <em v-else>Неактивная запись</em>
               </div>
-              <p class="tip">{{automatic.size?'Добавьте другие варианты кнопкой «+» слева.':'Совпадений по имени нет. Кнопка «+» слева добавит кандидата вручную.'}}</p>
+              <p v-if="groupMode" class="tip">Чтобы добавить карточку вручную, откройте «Все записи» и нажмите «+».</p>
+              <p v-else class="tip">{{automatic.size?'Добавьте другие варианты кнопкой «+» слева.':'Совпадений по имени нет. Кнопка «+» слева добавит кандидата вручную.'}}</p>
             </div>
           </section>
           <section>
             <h3><b>3</b> Связанные данные <small v-if="plan">{{sections.length}} групп</small></h3>
             <div v-if="checking" class="empty">Проверяем связи в РВК и РРД…</div>
-            <div v-else-if="!plan" class="empty"><Icon name="lucide:network" size="32"/>Здесь появятся связи выбранных записей
+            <div v-else-if="!plan" class="empty"><Icon name="lucide:network" size="32"/>{{selection?'Здесь появятся связи выбранных записей':'Для проверки связей отметьте минимум две карточки в разделе «Сравнение»'}}
               <UButton v-if="error&&selection" size="sm" @click="inspect">Проверить повторно</UButton>
             </div>
             <template v-else>
@@ -307,7 +381,7 @@ function close(){
     </template>
     <template #footer>
       <div class="du-foot">
-        <span v-if="!confirmOpen">{{picked.length}} выбрано · {{final?'Останется '+title(final.id):'Укажите итоговую карточку'}}</span>
+        <span v-if="!confirmOpen">{{picked.length?'Выбрано '+picked.length+' · '+(final?'Останется '+title(final.id):'Укажите итоговую карточку'):'Слияние требует отдельного подтверждения'}}</span>
         <UButton color="neutral" variant="outline" :disabled="working" @click="close">{{confirmOpen?'Вернуться к проверке':'Закрыть'}}</UButton>
         <UButton v-if="confirmOpen" color="error" :loading="working" :disabled="!ready||!accepted||!final||confirmation.trim()!==phrase(final.id)" @click="merge">Подтвердить слияние</UButton>
         <UButton v-else icon="lucide:combine" :disabled="!ready" @click="review">Перейти к подтверждению</UButton>
@@ -338,6 +412,24 @@ function close(){
 .du .tip{background:var(--soft)}
 .bar{border-bottom:1px solid var(--line)}
 .scroll{flex:1;overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-gutter:stable}
+.switcher{display:flex;margin:10px 12px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px}
+.switcher button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 3px;color:var(--muted);font-size:12px;font-weight:600;border-radius:5px;flex-wrap:wrap}
+.switcher b,.counter{font-size:12px;font-weight:600;flex:none;font-variant-numeric:tabular-nums}
+.switcher b{padding:1px 6px;border-radius:10px;background:var(--paper)}
+.switcher button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 3px #0001;color:var(--blue)}
+.switcher button[aria-pressed=true] b,.common{background:var(--tint)}
+.group-pane{display:flex;flex:1;flex-direction:column;min-height:0}
+.group-pane .bar{padding-top:0}
+.group-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;text-align:left;align-items:start;padding:12px 14px;width:100%;border-bottom:1px solid var(--line);overflow-wrap:anywhere;content-visibility:auto;contain-intrinsic-size:auto 88px}
+.group-row:hover{background:var(--soft)}
+.group-row[aria-pressed=true]{background:var(--tint);box-shadow:inset 3px 0 var(--blue)}
+.group-row[aria-pressed=true] b{background:var(--paper)}
+.group-row span{grid-column:1/-1}
+.ids{font-size:12px;font-variant-numeric:tabular-nums}
+.common{display:grid;gap:3px;padding:10px 12px;overflow-wrap:anywhere}
+.common span{font-size:12px;color:var(--blue);font-weight:600}
+.common p{font-size:12px}
+.option{content-visibility:auto;contain-intrinsic-size:auto 110px}
 .entry,.relation{border-bottom:1px solid var(--line);padding:9px 12px;overflow-wrap:anywhere;content-visibility:auto;contain-intrinsic-size:auto 65px}
 .entry:hover,.relation:hover,.option:hover{background:var(--soft)}
 .entry.selected{background:var(--tint);box-shadow:inset 3px 0 var(--blue)}
