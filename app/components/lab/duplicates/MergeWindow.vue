@@ -5,11 +5,13 @@ import {directories,entryCode,phrase,matches,duplicateGroups,filterGroups,maxEnt
 import ReviewDialogHead from '../reviewed-documents/ReviewDialogHead.vue'
 import {useReviewFeedback} from '../reviewed-documents/reviewFeedback'
 
-const emit=defineEmits<{close:[]}>()
+const props=defineProps<{initial?:{kind:Directory;cards:Array<{id:string;name:string;active:boolean;detail:string;aliases:string[]}>}}>()
+const emit=defineEmits<{close:[];merged:[]}>()
+let firstLoad=true
 const {notify}=useReviewFeedback()
 const base='/api/lab/duplicates/'
 const headers={'x-space-merge':'1'}
-const kind=ref<Directory>('objects'),expanded=ref(false),loading=ref(false),checking=ref(false),working=ref(false)
+const kind=ref<Directory>(props.initial?.kind||'objects'),expanded=ref(false),loading=ref(false),checking=ref(false),working=ref(false)
 const error=ref(''),receipt=ref(''),jump=ref(''),list=ref<HTMLElement>()
 const entries=shallowRef<Entry[]>([]),anchor=ref<number|null>(null),target=ref<number|null>(null)
 const manual=ref<number[]>([]),checked=ref<number[]>([]),tab=ref(''),detailSearch=ref('')
@@ -87,7 +89,21 @@ async function load(){
     if(rev!==request)return
     const byName=new Intl.Collator('ru',{numeric:true})
     entries.value=data.sort((a,b)=>byName.compare(a.name,b.name)||a.id-b.id)
-    activeGroup.value=groups.value[0]??null
+    if(props.initial){
+      groupMode.value=false
+      if(firstLoad&&props.initial.cards.length){
+        const subset=props.initial.cards.map(r=>map.value.get(Number(r.id)))
+        if(subset.some((row,i)=>{
+          const expected=props.initial!.cards[i]!
+          return !row||row.name!==expected.name||row.active!==expected.active||(row.detail||'')!==expected.detail||
+            (kind.value==='organizations'&&JSON.stringify(row.aliases||[])!==JSON.stringify(expected.aliases))
+        })){
+          entries.value=[]
+          error.value='Карточки изменились. Закройте окно и обновите поиск.'
+        }else activeGroup.value={id:'review',entries:subset as Entry[],names:[],reason:'Из результатов поиска. Сверьте карточки перед выбором.'}
+      }
+      firstLoad=false
+    }else activeGroup.value=groups.value[0]??null
   }catch(e){if(rev===request)failure(e)}
   finally{if(rev===request)loading.value=false}
 }
@@ -186,6 +202,7 @@ async function merge(){
     })
     receipt.value='Объединено в '+entryCode(r.id)+' · '+r.name+'. Журнал № '+r.auditId+'. Изменено документов РРД — '+r.documents+'.'
     notify('Слияние завершено',receipt.value)
+    emit('merged')
     await load()
   }catch(e){
     confirmOpen.value=false;plan.value=null;accepted.value=false;confirmation.value=''
@@ -226,7 +243,7 @@ function close(){
       </div>
       <div v-else class="du">
         <div class="toolbar">
-          <label>Справочник <select v-model="kind" aria-label="Справочник" :disabled="working">
+          <label>Справочник <select v-model="kind" aria-label="Справочник" :disabled="working||!!initial">
             <option v-for="(name,k) in directories" :key="k" :value="k">{{name}}</option>
           </select></label>
           <UButton size="sm" color="neutral" variant="outline" icon="lucide:refresh-cw" :disabled="working||loading" @click="load">Обновить список</UButton>
@@ -238,7 +255,7 @@ function close(){
         <div class="columns">
           <section>
             <h3><b>1</b> Поиск дублей <small v-if="!loading&&!error">Проверено · {{entries.length}}</small></h3>
-            <div class="switcher" role="group" aria-label="Режим поиска">
+            <div v-if="!initial" class="switcher" role="group" aria-label="Режим поиска">
               <button type="button" :aria-pressed="groupMode" @click="groupMode=true">Группы <b>{{groups.length}}</b></button>
               <button type="button" :aria-pressed="!groupMode" @click="groupMode=false">Все записи <b>{{entries.length}}</b></button>
             </div>

@@ -13,6 +13,7 @@ export const departmentPages = [
   { key: 'ointo', label: OINTO_TITLE, to: OINTO_PATH },
 ] as const
 export const toolPages = [
+  { label: 'Администрирование данных', to: '/admin/data', description: 'Поиск и сравнение дублей, сокращения и исключения по подразделениям.', icon: 'lucide:database', adminOnly: true },
   // SPACE_NEWS_V1
   { label: 'Управление новостями', to: '/admin/news', description: 'Корпоративные новости, объявления и обновления Space.', icon: 'lucide:newspaper', adminOnly: true },
   { label: 'Статистика', to: '/admin/statistics', description: 'Использование разделов, документов и коммуникаций Space.', icon: 'lucide:chart-no-axes-combined', resource: 'system.usage-statistics' },

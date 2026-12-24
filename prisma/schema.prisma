@@ -3533,3 +3533,32 @@ model RrdFilterTemplate {
   @@index([fullView, shared])
   @@map("rrd_filter_templates")
 }
+
+// Space Data Admin · v1
+model DataMatchRule {
+  id Int @id @default(autoincrement())
+  scope String @db.VarChar(180)
+  term String @db.VarChar(64)
+  expansion String @db.VarChar(180)
+  revision Int @default(1)
+  actor Int?
+  changedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@unique([scope, term])
+  @@map("data_match_rules")
+}
+
+model DataMatchExclusion {
+  id Int @id @default(autoincrement())
+  scope String @db.VarChar(180)
+  a String @db.VarChar(180)
+  b String @db.VarChar(180)
+  stamp String @db.VarChar(64)
+  actor Int
+  login String @db.VarChar(255)
+  changedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  revision Int @default(1)
+
+  @@unique([scope, a, b])
+  @@map("data_match_exclusions")
+}
