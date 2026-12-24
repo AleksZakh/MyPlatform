@@ -1,7 +1,7 @@
 <template>
   <UTabs
     v-model="activeTab"
-    :items="items"
+    :items="visibleItems"
     orientation="vertical"
     class="ulk-handbook absolute inset-0"
     color="info"
@@ -39,11 +39,21 @@
     <template #concrete>
       <ResourceGate v-if="activeTab === 'concrete'" :resource="RESOURCE"><ConcreteCatalog /></ResourceGate>
     </template>
+    <template #duplicates>
+      <div v-if="canMerge&&activeTab==='duplicates'" class="flex flex-col items-center justify-center gap-3 h-full p-5 bg-default text-center">
+        <Icon name="lucide:combine" size="38" class="text-primary"/>
+        <h2 class="text-xl font-semibold">Поиск и слияние дублей</h2>
+        <p class="text-sm text-muted">Сравните карточки и проверьте связи перед объединением.</p>
+        <UButton icon="lucide:search" @click="showMerge=true">Открыть поиск дублей</UButton>
+      </div>
+    </template>
   </UTabs>
+  <MergeWindow v-if="canMerge&&showMerge" @close="showMerge=false"/>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import MergeWindow from './duplicates/MergeWindow.vue';
 import SharedHandbookSection from './reviewed-documents/SharedHandbookSection.vue';
 import ConcreteCatalog from './reviewed-documents/ConcreteCatalog.vue';
 import RrdDictionaries from '~/components/lab/reviewed-documents/Dictionaries.vue';
@@ -60,6 +70,13 @@ const items = [
   { label: 'Коды документов', icon: 'lucide:tags', slot: 'types', value: 'types' },
   { label: 'Бетонные смеси', icon: 'lucide:sliders-horizontal', slot: 'concrete', value: 'concrete' },
 ];
+const canMerge=ref(false),showMerge=ref(false)
+const visibleItems=computed(()=>canMerge.value?[...items,{label:'Поиск дублей',icon:'lucide:combine',slot:'duplicates',value:'duplicates'}]:items)
+onMounted(async()=>{
+  try{canMerge.value=(await $fetch<{allowed:boolean}>('/api/lab/duplicates/access',{retry:0})).allowed}
+  catch{canMerge.value=false}
+})
+watch(activeTab,v=>{showMerge.value=canMerge.value&&v==='duplicates'})
 </script>
 
 <style scoped>
