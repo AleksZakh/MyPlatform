@@ -35,7 +35,38 @@ function exportCsv(){const cell=(s:string)=>'"'+(/^(?:\s*[=+\-@]|[\t\r\n])/.test
 <template><section class="odis-trips">
  <DiagnosticModuleTabs active="trips"><UDropdownMenu :items="[{label:'Добавить командировку',disabled:!rights.CREATE,onSelect:create},{label:'Изменить командировку',disabled:!selected||!rights.UPDATE||selected.status==='COMPLETED',onSelect:()=>open(true)},{label:'Закрыть командировку',disabled:!selected||!rights.UPDATE||selected.status==='COMPLETED',onSelect:closeTrip},{label:'Сформировать отчёт (CSV)',disabled:!visible.length,onSelect:exportCsv}]"><button class="diagnostic-quick">Быстрые действия <Icon name="lucide:chevron-down"/></button></UDropdownMenu><input v-model="search" class="trip-search" placeholder="Поиск командировок" aria-label="Поиск командировок"/></DiagnosticModuleTabs>
  <div class="trip-workspace"><div class="trip-workspace-title"><h1>Командировки</h1><label>Статус<select v-model="status"><option value="ALL">Все</option><option value="PLANNED">Запланированные</option><option value="COMPLETED">Завершённые</option></select></label><span class="trip-legend"><span class="trip-green-dot"></span>Завершённые</span><button :disabled="busy" @click="load">Обновить</button></div><p v-if="error" class="trip-error" role="alert">{{error}}</p>
- <p v-if="notice" class="trip-notice" role="status">{{notice}}</p><section v-if="removing" class="trip-delete-confirm" role="alert"><strong>Удалить командировку {{removing.number}}?</strong><p>Из списков будут удалены командировка и связанные с ней работы по сооружениям. Ожидающие уведомления будут отменены.</p><div><button class="trip-danger" :disabled="deleteBusy" @click="removeTrip">{{deleteBusy?'Удаление…':'Удалить командировку и работы'}}</button><button :disabled="deleteBusy" @click="removing=null">Отменить</button></div></section><div class="trip-register"><aside class="trip-actions"><ShareButton v-if="selected" kind="odis-trip" :id="selected.id"/><button :disabled="busy||!rights.CREATE" @click="create"><Icon name="lucide:clipboard-plus"/>Добавить</button><button :disabled="busy||!selected" @click="open()"><Icon name="lucide:eye"/>Просмотр</button><button :disabled="busy||!selected||!rights.UPDATE||selected.status==='COMPLETED'" @click="open(true)"><Icon name="lucide:pencil"/>Изменить</button><button :disabled="busy||!selected||!rights.UPDATE||selected.status==='COMPLETED'" @click="closeTrip"><Icon name="lucide:calendar-check"/>Закрыть командировку</button><button class="trip-danger" :disabled="busy||!selected||!rights.DELETE" @click="askDelete"><Icon name="lucide:trash-2"/>Удалить</button><button v-if="selected?.emails?.some(e=>['FAILED','UNKNOWN'].includes(e.status))" :disabled="busy||!rights.UPDATE" @click="retryMail">Повторить уведомления</button><button :disabled="!visible.length" @click="exportCsv"><Icon name="lucide:file-spreadsheet"/>Отчёт CSV</button></aside>
+ <p v-if="notice" class="trip-notice" role="status">{{notice}}</p><section v-if="removing" class="trip-delete-confirm" role="alert"><strong>Удалить командировку {{removing.number}}?</strong><p>Из списков будут удалены командировка и связанные с ней работы по сооружениям. Ожидающие уведомления будут отменены.</p><div><button class="trip-danger" :disabled="deleteBusy" @click="removeTrip">{{deleteBusy?'Удаление…':'Удалить командировку и работы'}}</button><button :disabled="deleteBusy" @click="removing=null">Отменить</button></div></section><div class="trip-register">
+  <aside class="trip-actions" aria-label="Действия с командировкой">
+   <ShareButton v-if="selected" kind="odis-trip" :id="selected.id"/>
+   <button type="button" :disabled="busy||!rights.CREATE" @click="create">
+    <Icon name="streamline-freehand-color:add-sign-bold" mode="svg" size="25" aria-hidden="true"/>
+    <span>Добавить</span>
+   </button>
+   <button type="button" :disabled="busy||!selected" @click="open()">
+    <Icon name="streamline-freehand-color:view-eye-1" mode="svg" size="25" aria-hidden="true"/>
+    <span>Просмотр</span>
+   </button>
+   <button type="button" :disabled="busy||!selected||!rights.UPDATE||selected.status==='COMPLETED'" @click="open(true)">
+    <Icon name="streamline-freehand-color:edit-pencil" mode="svg" size="25" aria-hidden="true"/>
+    <span>Изменить</span>
+   </button>
+   <button type="button" :disabled="busy||!selected||!rights.UPDATE||selected.status==='COMPLETED'" @click="closeTrip">
+    <Icon name="streamline-freehand-color:form-validation-check-double" mode="svg" size="25" aria-hidden="true"/>
+    <span>Закрыть командировку</span>
+   </button>
+   <button type="button" class="trip-danger" :disabled="busy||!selected||!rights.DELETE" @click="askDelete">
+    <Icon name="streamline-freehand-color:delete-bin-2" mode="svg" size="25" aria-hidden="true"/>
+    <span>Удалить</span>
+   </button>
+   <button v-if="selected?.emails?.some(e=>['FAILED','UNKNOWN'].includes(e.status))" type="button" :disabled="busy||!rights.UPDATE" @click="retryMail">
+    <Icon name="streamline-freehand-color:email-action-sync-1" mode="svg" size="25" aria-hidden="true"/>
+    <span>Повторить уведомления</span>
+   </button>
+   <button type="button" :disabled="!visible.length" @click="exportCsv">
+    <Icon name="streamline-freehand-color:office-file-sheet" mode="svg" size="25" aria-hidden="true"/>
+    <span>Отчёт CSV</span>
+   </button>
+  </aside>
  <div class="trip-table-scroll trip-register-table" :aria-busy="busy"><table><thead><tr><th v-for="c in columns" :key="c.key" :aria-sort="sortKey===c.key?(descending?'descending':'ascending'):'none'"><button @click="sort(c.key)">{{c.label}} <span v-if="sortKey===c.key">{{descending?'↓':'↑'}}</span></button></th></tr></thead><tbody><tr v-if="busy"><td colspan="8">Загрузка командировок…</td></tr><template v-else><tr v-for="r in visible" :key="r.id" :class="{'is-completed':r.status==='COMPLETED','is-selected':selectedId===r.id}" @click="selectedId=r.id" @dblclick="selectedId=r.id;open()"><td><button :aria-pressed="selectedId===r.id" @click.stop="selectedId=r.id;open()">{{r.number}}</button></td><td>{{tripDateLabel(r.start)}}</td><td>{{tripDateLabel(r.finish)}}</td><td>{{r.contractNumber}}</td><td>{{r.executor}}</td><td v-for="k in ['members','roads','locations']" :key="k" :title="value(r,k)">{{value(r,k)}}</td></tr><tr v-if="!visible.length"><td colspan="8">{{rows.length?'Командировки по заданным условиям не найдены.':'Командировок пока нет. Добавьте новую или выполните импорт.'}}</td></tr></template></tbody></table></div></div><div class="trip-register-summary">Показано: {{visible.length}} из {{rows.length}} · Запланировано: {{rows.filter(r=>r.status==='PLANNED').length}} · Завершено: {{rows.filter(r=>r.status==='COMPLETED').length}}</div>
  </div><TripEditor v-if="editor" :trip="editing" :initial-plan="initialPlan" :catalog="catalog" :read-only="readOnly" @close="editor=false" @saved="saved"/><TripClose v-if="closing" :trip="closing" :catalog="catalog" @close="closing=null" @saved="saved"/>
 </section></template>

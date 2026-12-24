@@ -19,6 +19,7 @@ import { structureLocationMetres } from '~~/shared/utils/diagnostic-structures';
 import { tripDateLabel } from '~~/shared/utils/diagnostic-trips';
 import WorkStatusIcon from '../contracts/WorkStatusIcon.vue';
 import TripDateInput from '../trips/TripDateInput.vue';
+const props = defineProps<{ initialEmployeeId?: number }>();
 const emit = defineEmits<{ close: []; saved: [number] }>();
 const modal = ref<HTMLDialogElement>(),
   prompt = ref<HTMLDialogElement>(),
@@ -81,10 +82,10 @@ async function loadOptions() {
   loadingOptions.value = true;
   loadError.value = '';
   try {
-    options.value = await $fetch<PlanOptions>('/api/diagnostic/planning/options');
-    employee.value = options.value.employees.some((e) => e.id === options.value!.currentUserId)
-      ? options.value.currentUserId
-      : 0;
+    const result = await $fetch<PlanOptions>('/api/diagnostic/planning/options');
+    options.value = result;
+    const initialId = props.initialEmployeeId ?? result.currentUserId;
+    employee.value = result.employees.some(person => person.id === initialId) ? initialId : 0;
   } catch (e: any) {
     loadError.value = e?.data?.message || 'Не удалось загрузить параметры планирования.';
   } finally {
@@ -461,6 +462,9 @@ async function save() {
           </div>
         </div>
         <p v-if="boundsError" role="alert">{{ boundsError }}</p>
+        <p v-if="options && props.initialEmployeeId && !employee" role="alert">
+          Выбранный сотрудник недоступен для планирования. Выберите другого сотрудника ОДИС.
+        </p>
         <div class="odp-line">
           <label
             >Сотрудник *

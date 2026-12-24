@@ -169,14 +169,23 @@ function moveTab(event:KeyboardEvent){tab.value=tab.value==='staff'?'external':'
 <template>
  <section class="odis-plans">
   <WorkFromList v-if="openedWork" :key="openedWork.key" :source="openedWork" :start-editing="editingRow" :can-edit="canEditWork" :employees="data?.employees??[]" @close="openedWork=null"/>
-  <PlanEditor v-if="planning" @close="planning=false" @saved="planSaved"/><p v-if="planNotice && section==='plans'" role="status">{{planNotice}}</p>
+  <PlanEditor v-if="planning" :initial-employee-id="selectedEmployee" @close="planning=false" @saved="planSaved"/><p v-if="planNotice && section==='plans'" role="status">{{planNotice}}</p>
   <DiagnosticModuleTabs active="plans"><label v-if="section==='plans'" class="opr-search"><Icon name="lucide:search" aria-hidden="true"/><input v-model="search" type="search" placeholder="Работа, договор, ФИО, ИССО" aria-label="Поиск работ" :disabled="tab!=='staff'"/></label></DiagnosticModuleTabs>
   <header class="opr-title"><h1>Планы и отчёты</h1></header>
   <div class="opr-layout">
    <nav class="opr-sections" aria-label="Подразделы планов и отчётов">
-    <button type="button" :aria-current="section==='plans'?'page':undefined" @click="section='plans'"><Icon name="lucide:calendar-days" aria-hidden="true"/>Планы</button>
-    <button type="button" :aria-current="section==='reports'?'page':undefined" @click="section='reports'"><Icon name="lucide:file-chart-column" aria-hidden="true"/>Отчёты</button>
-    <button type="button" :aria-current="section==='progress'?'page':undefined" @click="section='progress'" ><Icon name="lucide:chart-no-axes-combined" aria-hidden="true"/>Ход работ</button>
+    <button type="button" :aria-current="section==='plans'?'page':undefined" @click="section='plans'">
+     <Icon name="streamline-freehand-color:paragraphs-bullets" mode="svg" size="28" aria-hidden="true"/>
+     <span>Планы</span>
+    </button>
+    <button type="button" :aria-current="section==='reports'?'page':undefined" @click="section='reports'">
+     <Icon name="streamline-freehand-color:apps-monitor-graph-line" mode="svg" size="28" aria-hidden="true"/>
+     <span>Отчёты</span>
+    </button>
+    <button type="button" :aria-current="section==='progress'?'page':undefined" @click="section='progress'">
+     <Icon name="streamline-freehand-color:presentation-projector-screen-budget-analytics" mode="svg" size="28" aria-hidden="true"/>
+     <span>Ход работ</span>
+    </button>
    </nav>
    <ReportsPanel v-if="section==='reports'"/>
    <ProgressPanel v-else-if="section==='progress'"/>

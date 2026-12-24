@@ -137,7 +137,7 @@ table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 13px;
+  font-size: var(--text-sm, .875rem);
   color: var(--opr-text);
   text-align: left;
 }

@@ -214,8 +214,8 @@ onMounted(()=>{
 .report-group{border-top:1px solid var(--opr-line);padding:3px 0}.report-center{font-weight:600}.report-group .report-person{padding-left:26px}
 .report-roster p,.report-feedback,.report-message,.report-actions{padding:7px 12px}.report-message{color:var(--ui-error)}
 .report-actions{display:flex;gap:8px;border-bottom:1px solid var(--opr-line);font-size:13px}
-.report-table{min-height:0;max-height:calc(100dvh - 290px);overflow:auto;flex:1}.report-table thead th{position:sticky;top:0;z-index:1}
-.report-table table{width:100%;border-collapse:collapse;font-size:13px}
+.report-table{min-height:0;overflow:auto;flex:1}.report-table thead th{position:sticky;top:0;z-index:1}
+.report-table table{width:100%;border-collapse:collapse;font-size:var(--text-sm, .875rem)}
 .report-table caption{padding:9px 12px;background:var(--opr-panel);font-size:16px;font-weight:600;text-align:center}
 .report-table th{border:1px solid var(--opr-line);padding:5px 8px;background:var(--opr-panel);white-space:nowrap;text-align:left}
 .report-table td{padding:3px 7px;border:1px solid var(--opr-line);vertical-align:middle}.report-table .empty{text-align:center;padding:20px}.report-table .hours{text-align:right;font-variant-numeric:tabular-nums}.report-table .colored td{background:var(--row-color);color:#152a38}
