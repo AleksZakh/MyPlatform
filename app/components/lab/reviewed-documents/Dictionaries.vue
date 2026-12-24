@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {errors,notices}=useReviewFeedback()
+import ReviewSelect from './ReviewSelect.vue'
 import HandbookExport from '../HandbookExport.vue'
 import ObjectCard from './ObjectCard.vue';
 import HandbookSlidePanel from '../HandbookSlidePanel.vue';
@@ -54,6 +57,9 @@ watch(lookupSearch,()=>{clearTimeout(lookupTimer);lookupGeneration++;choice.valu
 watch(linkPage,()=>void loadLinks());
 onMounted(async()=>{try{const check=(action:string)=> $fetch<{allowed:boolean}>('/api/access/check',{query:{resource:RESOURCE,action}});const [c,u]=await Promise.all([check('CREATE'),check('UPDATE')]);canCreate.value=c.allowed;canUpdate.value=u.allowed;}catch(e){error.value=msg(e);}if(!alive)return;permissionsReady.value=true;if(!relationsMode.value)await load();});
 onBeforeUnmount(()=>{alive=false;generation++;lookupGeneration++;linkGeneration++;clearTimeout(searchTimer);clearTimeout(lookupTimer);});
+
+errors(()=>error.value)
+notices(()=>notice.value)
 </script>
 <template>
   <section class="rrd-dictionaries">
@@ -87,7 +93,7 @@ onBeforeUnmount(()=>{alive=false;generation++;lookupGeneration++;linkGeneration+
               <p class="dict-current-link">Соответствие во входном контроле (необязательно) — <strong>{{ chosenManufacturerName || (form.manufacturerId ? 'ID '+form.manufacturerId : 'не указан') }}</strong></p>
               <div class="dict-lookup">
                 <label>Поиск производителя<input v-model="lookupSearch" placeholder="Поиск в общем справочнике" /></label>
-                <label>Результаты<select v-model="choice"><option :value="null">Выберите производителя</option><option v-for="o in options" :key="o.id" :value="o.id">{{ o.name }}</option></select></label>
+                <label>Результаты<ReviewSelect v-model="choice" label="Производитель" :items="[{value:null,label:'Выберите производителя'},...options.map(o=>({value:o.id,label:o.name}))]"/></label>
                 <div class="dict-actions"><UButton type="button" size="sm" :disabled="choice===null" @click="form.isManufacturer=true;form.manufacturerId=choice;chosenManufacturerName=options.find(o=>o.id===choice)?.name||''">Связать</UButton><UButton type="button" size="sm" color="neutral" variant="outline" :disabled="form.manufacturerId===null" @click="form.manufacturerId=null;chosenManufacturerName=''">Снять связь</UButton></div>
               </div>
               <p v-if="lookupTotal>50" class="text-sm text-muted">Уточните поиск</p>
@@ -104,7 +110,7 @@ onBeforeUnmount(()=>{alive=false;generation++;lookupGeneration++;linkGeneration+
           <div class="dict-header"><h2 class="font-medium break-words min-w-0">Объекты договора {{ linkContract.number }}</h2><UButton color="neutral" variant="ghost" size="sm" :disabled="saving" @click="linkContract=null;linkGeneration++;reset()">Закрыть</UButton></div>
           <div v-if="canUpdate && linkContract.isActive" class="dict-lookup">
             <label>Поиск объекта<input v-model="lookupSearch" placeholder="Введите название" :disabled="saving" /></label>
-            <label>Объект<select v-model="choice" :disabled="saving"><option :value="null">Выберите объект</option><option v-for="o in options" :key="o.id" :value="o.id">{{ o.name }}</option></select></label>
+            <label>Объект<ReviewSelect v-model="choice" label="Объект" :disabled="saving" :items="[{value:null,label:'Выберите объект'},...options.map(o=>({value:o.id,label:o.name}))]"/></label>
             <div class="dict-actions"><UButton size="sm" :disabled="choice===null||saving" @click="changeLink(choice!,true)">Добавить связь</UButton></div>
           </div>
           <p v-if="lookupTotal>50" class="text-sm text-muted">Уточните поиск</p>
@@ -121,7 +127,7 @@ onBeforeUnmount(()=>{alive=false;generation++;lookupGeneration++;linkGeneration+
         </table>
         <p v-if="!loading&&!rows.length" class="p-3 text-muted">Записей не найдено.</p>
       </div>
-      <footer class="flex flex-wrap items-center justify-between gap-2"><span>Всего: {{ total }}</span><label>На странице <select v-model.number="pageSize"><option v-for="n in [10,25,50]" :key="n" :value="n">{{ n }}</option></select></label><div class="flex items-center gap-2"><UButton size="sm" :disabled="page<=1||loading" @click="page--">Назад</UButton><span>{{ page }} / {{ totalPages }}</span><UButton size="sm" :disabled="page>=totalPages||loading" @click="page++">Вперёд</UButton></div></footer>
+      <footer class="flex flex-wrap items-center justify-between gap-2"><span>Всего: {{ total }}</span><label>На странице <ReviewSelect v-model="pageSize" label="Строк на странице" :items="[10,25,50].map(n=>({value:n,label:String(n)}))" /></label><div class="flex items-center gap-2"><UButton size="sm" :disabled="page<=1||loading" @click="page--">Назад</UButton><span>{{ page }} / {{ totalPages }}</span><UButton size="sm" :disabled="page>=totalPages||loading" @click="page++">Вперёд</UButton></div></footer>
     </template>
   </section>
 </template>

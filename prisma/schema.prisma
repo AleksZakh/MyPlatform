@@ -731,6 +731,7 @@ enum AccessAction {
 }
 
 model User {
+  rrdFilterTemplates RrdFilterTemplate[]
   oitoLoanActions OintoLoanAction[]
   oitoIssuesPosted OintoIssue[] @relation("IssueActor")
   oitoIssuesReceived OintoIssue[] @relation("IssueRecipient")
@@ -3515,4 +3516,20 @@ model OintoReturnedAsset {
   @@id([issueId,assetId])
   @@index([actionId])
   @@map("ointo_returned_assets")
+}
+
+
+model RrdFilterTemplate {
+  id Int @id @default(autoincrement())
+  ownerId Int
+  owner User @relation(fields:[ownerId],references:[id],onDelete:Cascade)
+  name String @db.VarChar(120)
+  data Json
+  shared Boolean @default(false)
+  fullView Boolean
+  isDefault Boolean @default(false)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@unique([ownerId, fullView, name])
+  @@index([fullView, shared])
+  @@map("rrd_filter_templates")
 }

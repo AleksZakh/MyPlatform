@@ -1,3 +1,4 @@
+import { shortName } from '~~/shared/lab-reviewed-documents/registry';
 import {Prisma} from '@prisma/client';
 import {createError} from 'h3';
 
@@ -9,7 +10,7 @@ type Line={id:number;name:string;detail:string|null;count:number;pinned:boolean;
 export async function objectCard(db:Prisma.TransactionClient,id:number,section:Section,page:number,search:string,focus?:{kind:Section;id:number}){
   const object=await db.testObject.findFirst({where:{id,deletedAt:null},select:{id:true,name:true}});
   if(!object)throw createError({statusCode:404,message:'Объект недоступен.'});
-  const scope=sql`SELECT id,"pendingReviewerId","objectId","contractId","contractorId","supplierId","incomingDate","incomingNumber","sequenceNumber",
+  const scope=sql`SELECT id,"pendingReviewerId","objectId","contractId","contractorId",CASE WHEN "supplierId" IS NULL OR "supplierId" IN (SELECT id FROM lab_review_counterparties WHERE btrim(name) IN ('','-','—','–','−')) THEN "contractorId" ELSE "supplierId" END AS "supplierId","incomingDate","incomingNumber","sequenceNumber",
     "constructionLayerId","constructionLayerText","mixtureDescription","compositionNumber",status,"documentTypeId" FROM lab_reviewed_documents
     WHERE ("objectId"=${id}::int OR id IN
        (SELECT "documentId" FROM rrd_additional_objects WHERE "objectId"=${id}::int)) AND "archivedAt" IS NULL`;
@@ -84,5 +85,5 @@ export async function objectCard(db:Prisma.TransactionClient,id:number,section:S
     SELECT id,name,detail,count,pinned,hidden FROM items
     WHERE strpos(lower(concat_ws(' ',name,detail)),lower(${search}))>0
     ORDER BY ${order} LIMIT 26 OFFSET ${(page-1)*25}`);
-  return {object,rows:rows.slice(0,25),hasNext:rows.length>25};
+  return {object,rows:rows.slice(0,25).map(r=>section==='reviewers'?{...r,name:shortName(r.name)}:r),hasNext:rows.length>25};
 }

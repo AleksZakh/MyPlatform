@@ -8,12 +8,10 @@ const workspace = rrd('ReviewWorkspace')
 const hint = rrd('RegistryText')
 const detail = rrd('ReviewDetails')
 
-test('five registry actions use the local full-colour icons and keep their handlers', () => {
+test('three registry actions use the local full-colour icons and keep their handlers', () => {
   const toolbar = workspace.split('<header class="rrd-header">')[1].split('</header>')[0]
   const buttons = toolbar.match(/<UButton\b[\s\S]*?<\/UButton>/g)
   for (const [label, icon, click] of [
-    ['Обновить', 'data-transfer-sync', 'refresh'],
-    ['Карточки объектов', 'office-business-card', 'showObjects=true'],
     ['Настройки доступа', 'security-shield-settings', 'showAccess=true'],
     ['Статистика', 'trading-graph', 'showStatistics=true'],
     ['Настройка полей', 'app-window-layout', 'settings']
@@ -22,7 +20,7 @@ test('five registry actions use the local full-colour icons and keep their handl
     assert.ok(button?.includes('streamline-freehand-color:' + icon), label)
     assert.ok(button.includes('@click="' + click + '"'))
   }
-  assert.doesNotMatch(toolbar, /Столбцы/)
+  assert.doesNotMatch(toolbar, /Столбцы|Карточки объектов|Обновить/)
   const incoming = read('incominginspection')
   assert.match(incoming, /<UTooltip text="Настройка полей">[\s\S]*?@click="tableSettingsOpen"[\s\S]*?streamline-freehand-color:app-window-layout[\s\S]*?Настройка полей\s*<\/UButton>/)
   assert.doesNotMatch(incoming, /настройка полей таблицы/i)
@@ -65,6 +63,6 @@ test('details fill modal body, object and note span the grid, administrative fie
   assert.match(detail,/\.rrd-detail-body\s*\{[^}]*width:100%[^}]*overflow:auto/)
   assert.match(detail,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
   assert.match(detail,/@media\(max-width:700px\).*grid-template-columns:1fr/)
-  for (const title of ['Объект','Примечание']) assert.ok(detail.includes('rrd-detail-field rrd-wide"><span>'+title+'</span>'))
+  for (const title of ['Наименование объекта','Примечание']) assert.ok(detail.includes('rrd-detail-field rrd-wide"><span>'+title+'</span>'))
   assert.match(detail,/r\.createdBy&&r\.createdAt\?/)
 })

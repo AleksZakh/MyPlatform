@@ -1,9 +1,14 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {notify,errors}=useReviewFeedback()
 import {MAX_REVIEW_FILES,MAX_REVIEW_PDF_BYTES,parseReviewLink,type ReviewLink} from '~~/shared/lab-reviewed-documents/attachments';
 const files=defineModel<File[]>('files',{required:true});const links=defineModel<ReviewLink[]>('links',{required:true});
 const url=ref(''),label=ref(''),error=ref('');
 function select(e:Event){const input=e.target as HTMLInputElement;error.value='';const next=[...files.value,...Array.from(input.files||[])];input.value='';if(next.length>MAX_REVIEW_FILES||next.some(f=>!f.name.toLowerCase().endsWith('.pdf')||f.size<=0||f.size>MAX_REVIEW_PDF_BYTES)||next.reduce((s,f)=>s+f.size,0)>20*1024*1024){error.value='До 10 PDF, по 10 МиБ, суммарно до 20 МиБ.';return;}files.value=next;}
 function addLink(){error.value='';try{if(links.value.length>=MAX_REVIEW_FILES)throw Error('До 10 ссылок за запрос.');const link=parseReviewLink({url:url.value,label:label.value});links.value=[...links.value,link];url.value='';label.value='';}catch(e){error.value=e instanceof Error?e.message:'Некорректная ссылка.';}}
+
+errors(()=>error.value)
+watch(()=>files.value.length+links.value.length,(n,old)=>{if(n!==old)notify(n>old?'Вложение добавлено в форму':'Вложение удалено из формы','','info')})
 </script>
 <template><div class="flex flex-col gap-3 min-w-0 text-sm">
  <label class="flex flex-col gap-1">PDF-файлы (до 10 МиБ каждый, до 20 МиБ суммарно)<input type="file" multiple accept=".pdf,application/pdf" class="w-full border border-default rounded p-2" @change="select"/></label>

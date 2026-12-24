@@ -45,5 +45,5 @@ test('missing AD roster remains fail closed; empty roster distinct from missing 
  const h=service({rights:{8:['VIEW']}});const denied=await h.mod.grantList(event(),listDb(),7);assert.equal(denied.candidates.length,2);assert.equal(denied.candidates.some(x=>x.eligible),false);
 });
 test('UI shows unavailable employees as disabled options and explains missing base rights',()=>{
- const ui=read('app/components/lab/reviewed-documents/TemporaryAccess.vue');assert.match(ui,/:disabled="!u.eligible"/);assert.match(ui,/u.reason/);assert.match(ui,/eligibleCount/);assert.match(ui,/!editing.value&&!canChoose.value/);assert.match(ui,/назначьте VIEW и CREATE/);
+ const ui=read('app/components/lab/reviewed-documents/TemporaryAccess.vue');assert.match(ui,/disabled:!u.eligible/);assert.match(ui,/u.reason/);assert.match(ui,/eligibleCount/);assert.match(ui,/!editing.value&&!canChoose.value/);assert.match(ui,/назначьте VIEW и CREATE/);
 });

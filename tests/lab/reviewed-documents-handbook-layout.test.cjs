@@ -24,7 +24,7 @@ function fixture(section, allowed=true) {
   const calls=[], mounted=[], unmounted=[];
   const ref=value=>({value});
   const computed=fn=>({get value(){return fn()}});
-  const mocks={'vue':{ref,computed,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn),watch:()=>{}},'./Relations.vue':{},'../HandbookSlidePanel.vue':{},'~~/shared/lab-reviewed-documents/dictionaries':common,'~~/shared/lab-reviewed-documents/catalog':catalog};
+  const mocks={'./reviewFeedback':{useReviewFeedback:()=>({notices:()=>{},errors:()=>{}})},'vue':{ref,computed,onMounted:fn=>mounted.push(fn),onBeforeUnmount:fn=>unmounted.push(fn),watch:()=>{}},'./Relations.vue':{},'../HandbookSlidePanel.vue':{},'~~/shared/lab-reviewed-documents/dictionaries':common,'~~/shared/lab-reviewed-documents/catalog':catalog};
   const fetch=async (url,opts)=>{calls.push({url,opts});if(url==='/api/access/check')return {allowed};if(url.endsWith('/similar'))return {rows:[],limited:false};if(opts.method==='POST')return {success:true};return {rows:[],total:0};};
   const code=compile(script(dict),'Dictionaries.vue.ts');
   const state=new Function('require','exports','defineProps','$fetch',code+'\nreturn {kind,title,relationsMode,canCreate,canUpdate,permissionsReady,open,reset,form,editing,save};')(n=>mocks[n],{},()=>({section}),fetch);
@@ -71,7 +71,7 @@ test('RRD forms have broad responsive inputs, compact table and fixed footer',()
   assert.match(dict,/<HandbookSlidePanel :open="editing">/);assert.match(dict,/<HandbookSlidePanel :open="!!linkContract">/);
   assert.match(dict,/\.dict-primary-fields input, \.dict-lookup input, \.dict-lookup select \{ width:100%/);
   assert.match(dict,/\.dict-scroll \{ flex:1; min-height:80px/);assert.match(dict,/\.rrd-dictionaries footer \{ flex:none/);
-  assert.match(dict,/v-model.number="pageSize"/);assert.match(dict,/\[10,25,50\]/);assert.match(dict,/<fieldset :disabled="saving"/);
+  assert.match(dict,/ReviewSelect v-model="pageSize"/);assert.match(dict,/\[10,25,50\]/);assert.match(dict,/<fieldset :disabled="saving"/);
 });
 test('each RRD page loads only its own dictionary and retains access checks',async()=>{
   for(const section of common.dictionaryKinds){const f=fixture(section);await f.mount();assert.equal(f.state.kind.value,section);assert.equal(f.state.relationsMode.value,false);assert.deepEqual(f.calls.map(c=>c.opts.query?.action||c.opts.query?.kind),['CREATE','UPDATE',section]);assert.ok(f.state.canCreate.value&&f.state.canUpdate.value);}

@@ -1,3 +1,4 @@
+import { shortName } from '~~/shared/lab-reviewed-documents/registry';
 import {createError} from 'h3';
 import type {PrismaClient} from '@prisma/client';
 import {normalizeReviewDate} from '~~/shared/lab-reviewed-documents/date';
@@ -16,7 +17,7 @@ type RawRow={kind:string;key:string;name:string;documents:bigint;recommended:big
 export async function reviewReport(db:PrismaClient,period:ReportPeriod):Promise<ReviewReport>{
   const rows=await db.$queryRaw<RawRow[]>`
     WITH filtered AS (
-      SELECT id, status, "pendingReviewerId", "incomingDate", "documentTypeId", "objectId", "contractId", "supplierId", "contractorId"
+      SELECT id, status, "pendingReviewerId", "incomingDate", "documentTypeId", "objectId", "contractId", CASE WHEN "supplierId" IS NULL OR "supplierId" IN (SELECT id FROM lab_review_counterparties WHERE btrim(name) IN ('','-','—','–','−')) THEN "contractorId" ELSE "supplierId" END AS "supplierId", "contractorId"
       FROM lab_reviewed_documents WHERE "archivedAt" IS NULL
         AND "incomingDate" >= ${period.dateFrom}::date AND "incomingDate" <= ${period.dateTo}::date
     ), dimensions AS (
@@ -41,7 +42,7 @@ export async function reviewReport(db:PrismaClient,period:ReportPeriod):Promise<
     ORDER BY kind,documents DESC,key`;
   const groups:ReviewReport['groups']={month:[],types:[],objects:[],contracts:[],suppliers:[],contractors:[],reviewers:[],materials:[],manufacturers:[]};
   let totals={documents:0,recommended:0,notRecommended:0};
-  for(const r of rows){const item:ReportGroupRow={key:r.key,name:r.name,documents:Number(r.documents),recommended:Number(r.recommended),notRecommended:Number(r.notRecommended),components:Number(r.components)};
+  for(const r of rows){const item:ReportGroupRow={key:r.key,name:r.kind==='reviewers'?shortName(r.name):r.name,documents:Number(r.documents),recommended:Number(r.recommended),notRecommended:Number(r.notRecommended),components:Number(r.components)};
     if(r.kind==='total'){totals={documents:item.documents,recommended:item.recommended,notRecommended:item.notRecommended};continue;}
     if(Object.hasOwn(groups,r.kind))groups[r.kind as ReportGroupKey].push(item);
   }

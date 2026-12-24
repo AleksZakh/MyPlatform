@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {errors}=useReviewFeedback()
+import { shortName } from '~~/shared/lab-reviewed-documents/registry';
+
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 type Row = { id:number; timestamp:string; actorName:string; actorLogin:string|null; action:string; result:string|null; resourceKey:string|null; entityType:string|null; entityId:number|null; note:string|null; changes:unknown; afterData:unknown; beforeData:unknown };
 const rows=ref<Row[]>([]), total=ref(0), page=ref(1), busy=ref(false), error=ref('');
@@ -14,6 +18,8 @@ async function load(target=page.value){
   finally{if(current===generation)busy.value=false;}
 }
 onMounted(()=>void load()); onBeforeUnmount(()=>{generation++;});
+
+errors(()=>error.value)
 </script>
 <template>
   <section class="rrd-journal" :aria-busy="busy">
@@ -22,7 +28,7 @@ onMounted(()=>void load()); onBeforeUnmount(()=>{generation++;});
     <p v-if="error" role="alert" class="text-error">{{error}}</p>
     <div class="rrd-journal-scroll">
       <table><thead><tr><th>Дата и время</th><th>Сотрудник</th><th>Действие</th><th>Результат</th><th>Сведения</th></tr></thead>
-      <tbody><tr v-for="row in rows" :key="row.id"><td class="whitespace-nowrap">{{formatDate(row.timestamp)}}</td><td>{{row.actorName}}<div v-if="row.actorLogin && row.actorLogin!==row.actorName" class="text-xs text-muted">{{row.actorLogin}}</div></td><td>{{actions[row.action]||row.action}}</td><td :class="row.result==='DENIED'||row.result==='FAILED'?'text-error':''">{{results[row.result||'']||row.result||'—'}}</td><td>{{row.note||'—'}}<div v-if="row.entityId" class="text-xs text-muted">{{row.entityType}} № {{row.entityId}}</div><details v-if="row.changes||row.afterData||row.beforeData"><summary>Подробности</summary><pre>{{JSON.stringify({changes:row.changes,before:row.beforeData,after:row.afterData},null,2)}}</pre></details></td></tr>
+      <tbody><tr v-for="row in rows" :key="row.id"><td class="whitespace-nowrap">{{formatDate(row.timestamp)}}</td><td>{{shortName(row.actorName)}}<div v-if="row.actorLogin && row.actorLogin!==row.actorName" class="text-xs text-muted">{{row.actorLogin}}</div></td><td>{{actions[row.action]||row.action}}</td><td :class="row.result==='DENIED'||row.result==='FAILED'?'text-error':''">{{results[row.result||'']||row.result||'—'}}</td><td>{{row.note||'—'}}<div v-if="row.entityId" class="text-xs text-muted">{{row.entityType}} № {{row.entityId}}</div><details v-if="row.changes||row.afterData||row.beforeData"><summary>Подробности</summary><pre>{{JSON.stringify({changes:row.changes,before:row.beforeData,after:row.afterData},null,2)}}</pre></details></td></tr>
       <tr v-if="!rows.length && !busy && !error"><td colspan="5">Событий пока нет.</td></tr></tbody></table>
     </div>
     <footer class="flex items-center justify-between gap-2 flex-wrap"><span>Всего: {{total}}</span><div class="flex items-center gap-2"><UButton size="sm" variant="outline" color="neutral" :disabled="busy||page<=1" @click="load(page-1)">Назад</UButton><span>Стр. {{page}}</span><UButton size="sm" variant="outline" color="neutral" :disabled="busy||page*50>=total" @click="load(page+1)">Далее</UButton></div></footer>

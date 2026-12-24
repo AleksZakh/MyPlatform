@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {errors,notices}=useReviewFeedback()
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import { relationKinds, relationLabels, type RelationKind, type RelationOption } from '~~/shared/lab-reviewed-documents/relations';
 const props=defineProps<{canUpdate:boolean}>();
@@ -41,6 +43,9 @@ async function mutate(row:RelationOption,link:boolean){
 }
 onMounted(()=>void load('left'));
 onBeforeUnmount(()=>{for(const s of ['left','right','linked'] as const)generations[s]++;});
+
+errors(()=>error.value)
+notices(()=>notice.value)
 </script>
 <template>
 <section class="rrd-relations">

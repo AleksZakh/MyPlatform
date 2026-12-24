@@ -8,7 +8,7 @@ const script = sfc.match(/<script setup[^>]*>([\s\S]*?)<\/script>/)[1]
 const compile = source => ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText
-const shared = {}
+const shared = {'./reviewFeedback':{useReviewFeedback:()=>({notify:()=>{},errors:()=>{}})}}
 function sourceModule(name, path) {
   const out = {}
   new Function('exports', 'require', compile(readFileSync(path, 'utf8')))(out, dep => shared[dep])
@@ -144,12 +144,12 @@ test('create from object card blocks save only while pending and sends the linke
   }
   const context = {exports:{}, ref:vue.ref, computed:vue.computed, watch:vue.watch, nextTick:vue.nextTick,
     require:key=>shared[key], defineProps:()=>({initialObject:a}), defineEmits:()=>()=>{},
-    useRecordWindow:()=>({expanded:vue.ref(false)}), onMounted:()=>{}, $fetch:fetch}
+    useRecordWindow:()=>({expanded:vue.ref(false)}), onMounted:()=>{}, onBeforeUnmount:()=>{}, $fetch:fetch}
   const form = new Function(...Object.keys(context), compile(script) +
     '\nreturn {init,save,checkingContract,incomingDate,incomingNumber,type,contractor,status}')
   const vm = scope.run(() => form(...Object.values(context)))
   await vm.init()
-  vm.incomingDate.value = '22.12.2026'
+  vm.incomingDate.value = '22.12.2024'
   vm.incomingNumber.value = '100'
   vm.type.value = {id:4, code:'АБС'}
   vm.contractor.value = {id:9}

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {errors,notices}=useReviewFeedback()
+import ReviewSelect from './ReviewSelect.vue'
 import HandbookExport from '../HandbookExport.vue'
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
 import HandbookSlidePanel from '../HandbookSlidePanel.vue'
@@ -109,6 +112,9 @@ onMounted(async()=>{
   access.value={add,edit,make,update,remove}
 })
 onBeforeUnmount(()=>{generation++;lookupGeneration++;clearTimeout(timer)})
+
+errors(()=>error.value)
+notices(()=>notice.value)
 </script>
 
 <template>
@@ -141,19 +147,14 @@ onBeforeUnmount(()=>{generation++;lookupGeneration++;clearTimeout(timer)})
                 <UButton v-if="draft.id" type="button" size="xs" color="neutral" variant="outline" @click="origin='none';draft.manufacturerId=null;draft.sources=draft.sources.slice(1)">Снять основную привязку</UButton>
               </div>
               <div v-else-if="!draft.sources.length" class="bar">
-                <select v-model="origin" aria-label="Использование во входном контроле" @change="draft.manufacturerId=null;origin==='select'&&findManufacturer()">
-                  <option value="none">Только для РРД</option>
-                  <option v-if="access.make" value="create">Также создать во входном контроле</option>
-                  <option value="select">Связать с существующим производителем</option>
-                </select>
+                <ReviewSelect v-model="origin" label="Использование во входном контроле" @change="draft.manufacturerId=null;origin==='select'&&findManufacturer()"
+                  :items="[{value:'none' as const,label:'Только для РРД'},...(access.make?[{value:'create' as const,label:'Также создать во входном контроле'}]:[]),{value:'select' as const,label:'Связать с существующим производителем'}]"/>
                 <input v-if="origin==='create'" v-model="inputNote" class="grow" placeholder="Примечание входного контроля">
                 <template v-if="origin==='select'">
                   <input v-model="lookup" maxlength="500" class="grow" placeholder="Поиск производителя" @keydown.enter.prevent="findManufacturer">
                   <UButton type="button" size="sm" @click="findManufacturer">Найти</UButton>
-                  <select v-model="draft.manufacturerId" aria-label="Производитель входного контроля">
-                    <option :value="null">{{candidates.length?'Выберите производителя':'Нет свободных производителей'}}</option>
-                    <option v-for="x in candidates.slice(0,25)" :key="x.id" :value="x.id">{{x.name}}</option>
-                  </select>
+                  <ReviewSelect v-model="draft.manufacturerId" label="Производитель входного контроля"
+                      :items="[{value:null,label:candidates.length?'Выберите производителя':'Нет свободных производителей'},...candidates.slice(0,25).map(x=>({value:x.id,label:x.name}))]"/>
                   <span v-if="candidates.length>25">Уточните запрос для просмотра остальных вариантов.</span>
                 </template>
               </div>
@@ -174,7 +175,7 @@ onBeforeUnmount(()=>{generation++;lookupGeneration++;clearTimeout(timer)})
     </HandbookSlidePanel>
     <div class="bar">
       <input v-model="search" type="search" class="grow" placeholder="Название, прежнее написание или примечание" maxlength="500" @input="delay" @keydown.enter="load()">
-      <select v-model="role" aria-label="Роль" @change="load()"><option v-for="(label,key) in labels" :key="key" :value="key">{{label}}</option></select>
+      <ReviewSelect v-model="role" label="Роль" @change="load()" :items="(Object.keys(labels) as RoleFilter[]).map(k=>({value:k,label:labels[k]}))"/>
     </div>
     <p v-if="error" role="alert" class="text-error">{{error}}</p>
     <p v-else-if="notice" role="status" class="text-success">{{notice}}</p>
@@ -215,7 +216,7 @@ onBeforeUnmount(()=>{generation++;lookupGeneration++;clearTimeout(timer)})
     </div>
     <footer class="bar">
       <span class="grow">Всего организаций — {{total}}</span>
-      <label>На странице <select v-model.number="size" @change="load()"><option v-for="n in [10,25,50]" :key="n" :value="n">{{n}}</option></select></label>
+      <label>На странице <ReviewSelect v-model="size" label="Строк на странице" :items="[10,25,50].map(n=>({value:n,label:String(n)}))" @change="load()"/></label>
       <UButton size="sm" color="neutral" variant="outline" :disabled="page===1||loading" @click="load(page-1)">Назад</UButton>
       <span>{{page}} / {{pages}}</span>
       <UButton size="sm" color="neutral" variant="outline" :disabled="page>=pages||loading" @click="load(page+1)">Далее</UButton>

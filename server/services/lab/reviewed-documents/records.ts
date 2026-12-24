@@ -6,7 +6,7 @@ import { isStatisticsOwner } from '~~/server/services/usage-owner';
 import { adCache } from '~~/server/utils/adCache';
 import { REVIEWED_DOCUMENTS_RESOURCE as RESOURCE } from '~~/shared/lab-reviewed-documents/catalog';
 import { normalizeReviewDate } from '~~/shared/lab-reviewed-documents/date';
-import { reviewCurrentYear, isConcrete, parseConcrete, type ReviewCreateInput, type ReviewField, type ReviewLookup, type ReviewOption } from '~~/shared/lab-reviewed-documents/create';
+import { reviewToday, withoutMixture, reviewCurrentYear, isConcrete, parseConcrete, type ReviewCreateInput, type ReviewField, type ReviewLookup, type ReviewOption } from '~~/shared/lab-reviewed-documents/create';
 
 const fail=(message:string,statusCode=409,field?:ReviewField):never=>{throw createError({statusCode,message,data:{message,...(field?{fieldErrors:{[field]:message}}:{})}})};
 const nameSelect={id:true,name:true} as const;
@@ -36,12 +36,28 @@ export async function reviewOptions(db:Prisma.TransactionClient,kind:ReviewLooku
   const contains={contains:search,mode:'insensitive' as const};
   const paging={skip:(page-1)*25,take:26};const orderBy=[{name:'asc' as const},{id:'asc' as const}];
   let rows:ReviewOption[]=[],filtered=false;
-  if(kind==='objects')rows=await db.testObject.findMany({where:{deletedAt:null,name:contains,...(contractId?{reviewedDocumentContracts:{some:{contractId,contract:{isActive:true}}}}:{})},select:nameSelect,orderBy,...paging});
+  if(kind==='mixtures'){
+    if(!typeId)return fail('Сначала выберите код документа.',400,'documentTypeId');
+    const type=await db.labReviewDocumentType.findUnique({where:{id:typeId},select:{code:true}});
+    if(!type||withoutMixture(type.code)||isConcrete(type.code))return {rows:[],hasNext:false,filtered:true};
+    const choices=await db.labReviewedDocument.groupBy({
+      by:['mixtureDescription'],
+      where:{archivedAt:null,documentTypeId:typeId,mixtureDescription:{...contains,notIn:['','-','—','–','−']}},
+      orderBy:[{_count:{mixtureDescription:'desc'}},{mixtureDescription:'asc'}],...paging
+    });
+    // A designation is a literal value. A zero ID denotes free text, never a foreign key.
+    rows=choices.flatMap(r=>r.mixtureDescription?.trim()?[{id:0,name:r.mixtureDescription}]:[]);
+    filtered=true;
+  }
+  if(kind==='objects')rows=await db.testObject.findMany({where:{deletedAt:null,...(search?{OR:[
+    {name:contains},{fullName:contains},
+    {reviewedDocumentContracts:{some:{contract:{isActive:true,number:contains},...(contractId?{contractId}:{})}}}
+  ]}:{}),...(contractId?{reviewedDocumentContracts:{some:{contractId,contract:{isActive:true}}}}:{})},select:nameSelect,orderBy,...paging});
   if(kind==='contracts'){
     const list=await db.labReviewContract.findMany({where:{isActive:true,OR:[{number:contains},{title:contains}],...(objectId?{objects:{some:{objectId,object:{deletedAt:null}}}}:{})},select:{id:true,number:true,title:true},orderBy:[{number:'asc'},{id:'asc'}],...paging});rows=list.map(x=>({id:x.id,name:x.title?`${x.number} — ${x.title}`:x.number}));
   }
   if(kind==='suppliers'||kind==='contractors'){
-    const role=kind==='suppliers'?{isSupplier:true}:{isContractor:true};
+    const role={AND:[{OR:[{isSupplier:true},{isContractor:true}]},{name:{notIn:['','-','—','–','−']}}]};
     const base={isActive:true,...role};const hint=objectId&&!all&&!(kind==='suppliers'&&filters.contractorId)?{objects:{some:{objectId}}}:null;
     filtered=!!hint&&!!await db.labReviewCounterparty.findFirst({where:{...base,...hint},select:{id:true}});
     rows=await db.labReviewCounterparty.findMany({where:{...base,OR:[{name:contains},{aliases:{some:{alias:contains}}}],...(filtered?hint:{}),...(!all&&objectId?{preferences:{none:{objectId,role:kind,hidden:true}}}:{})},select:nameSelect,orderBy,...paging});
@@ -72,11 +88,18 @@ export async function validateReview(db:Prisma.TransactionClient,input:ReviewCre
   // New and repeat records belong to the signed-in creator, independently of the cached AD list.
   const reviewerIds=previous?selection:[actorId];
   const date=normalizeReviewDate(incomingDate,reviewCurrentYear());if(!date)return fail('Некорректная дата.',400,'incomingDate');
+  if(date.iso>reviewToday())return fail('Дата Входящего письма не может быть позже сегодняшней.',400,'incomingDate');
   const {objectId,contractId,supplierId,contractorId,constructionLayerId,documentTypeId}=fields;
   if(objectId!==previous?.objectId&&!await db.testObject.findFirst({where:{id:objectId,deletedAt:null},select:{id:true}}))return fail('Объект недоступен.',409,'objectId');
   if(contractId&&(contractId!==previous?.contractId||objectId!==previous?.objectId)&&!await db.labReviewContractObject.findFirst({where:{contractId,objectId,contract:{isActive:true}},select:{contractId:true}}))return fail('Договор не связан с выбранным объектом или отключён.',409,'contractId');
-  if(contractorId!==previous?.contractorId&&!await db.labReviewCounterparty.findFirst({where:{id:contractorId,isActive:true,isContractor:true},select:{id:true}}))return fail('Подрядчик недоступен.',409,'contractorId');
-  if(supplierId&&supplierId!==previous?.supplierId&&!await db.labReviewCounterparty.findFirst({where:{id:supplierId,isActive:true,isSupplier:true},select:{id:true}}))return fail('Поставщик недоступен.',409,'supplierId');
+  if(contractorId!==previous?.contractorId&&!await db.labReviewCounterparty.findFirst({where:{id:contractorId,isActive:true,OR:[{isContractor:true},{isSupplier:true}],name:{notIn:['','-','—','–','−']}},select:{id:true}}))return fail('Подрядчик недоступен.',409,'contractorId');
+  // The contractor can supply its own mix without a separate directory role.
+  if(!supplierId || supplierId===contractorId)fields.supplierId=contractorId;
+  else if(supplierId!==previous?.supplierId || supplierId===previous?.contractorId){
+    const selected=await db.labReviewCounterparty.findFirst({where:{id:supplierId,isActive:true,OR:[{isSupplier:true},{isContractor:true}]},select:{id:true,name:true}});
+    if(!selected)return fail('Поставщик недоступен.',409,'supplierId');
+    if(selected.name!==undefined && ['','-','—','–','−'].includes(selected.name.trim()))fields.supplierId=contractorId;
+  }
   if(constructionLayerId&&constructionLayerId!==previous?.constructionLayerId&&!await db.labReviewConstructionLayer.findFirst({where:{id:constructionLayerId,isActive:true},select:{id:true}}))return fail('Конструктив недоступен.',409,'constructionLayerId');
   const type=await db.labReviewDocumentType.findFirst({where:{id:documentTypeId,...(documentTypeId===previous?.documentTypeId?{}:{isActive:true})},select:{id:true,code:true}});if(!type)return fail('Код документа недоступен.',409,'documentTypeId');
   if(additionalObjectId){
@@ -85,6 +108,12 @@ export async function validateReview(db:Prisma.TransactionClient,input:ReviewCre
   }
   // Undefined leaves existing and imported records untouched. Null clears a changed specification.
   let concrete: {kind:string;strength:string;mobility:number;method:number|null;frost:number|null;water:number|null}|null|undefined;
+  if(withoutMixture(type.code)){
+    if(fields.mixtureDescription && fields.mixtureDescription!==previous?.mixtureDescription)
+      return fail('Для этого кода документа смесь не указывается.',400,'documentTypeId');
+    // Preserve an imported designation on an ordinary edit, never copy it into a new record.
+    fields.mixtureDescription=previous?.mixtureDescription??null;
+  }
   if(isConcrete(type.code)){
     const old=previous?.mixtureDescription?.trim();
     const unchanged=previous&&documentTypeId===previous.documentTypeId&&

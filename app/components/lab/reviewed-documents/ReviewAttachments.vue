@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {notify,errors}=useReviewFeedback()
 import AttachmentDraft from './AttachmentDraft.vue';
 import type {ReviewAttachment,ReviewLink} from '~~/shared/lab-reviewed-documents/attachments';
 const props=defineProps<{id:number;canEdit:boolean}>();const emit=defineEmits<{changed:[]}>();
@@ -10,11 +12,13 @@ const base=computed(()=>`/api/lab/reviewed-documents/records/${props.id}/attachm
 const message=(e:any)=>e?.data?.data?.message||e?.data?.message||e?.message||'Операция не выполнена.';
 async function load(){const g=++generation;loading.value=true;error.value='';try{const r=await $fetch<ReviewAttachment[]>(base.value,{retry:0});if(g===generation)rows.value=r;}catch(e){if(g===generation){rows.value=[];error.value=message(e);}}finally{if(g===generation)loading.value=false;}}
 onMounted(load);onBeforeUnmount(()=>{generation++;preview.value=null;});
-async function add(){if(busy.value||!props.canEdit||(!files.value.length&&!links.value.length))return;busy.value=true;error.value='';try{const form=new FormData();for(const f of files.value)form.append('pdf',f);form.append('links',JSON.stringify(links.value));await $fetch(base.value,{method:'POST',headers:{'x-space-rrd':'1'},body:form,retry:0});files.value=[];links.value=[];showAdd.value=false;emit('changed');await load();}catch(e){error.value=message(e)+' Проверьте список вложений перед повтором.';}finally{busy.value=false;}}
-async function remove(a:ReviewAttachment){if(busy.value||!props.canEdit||!window.confirm('Удалить вложение из документа?'))return;busy.value=true;error.value='';try{await $fetch(`${base.value}/${a.id}`,{method:'DELETE',headers:{'x-space-rrd':'1'},retry:0});preview.value=null;emit('changed');await load();}catch(e){error.value=message(e);}finally{busy.value=false;}}
+async function add(){if(busy.value||!props.canEdit||(!files.value.length&&!links.value.length))return;busy.value=true;error.value='';try{const form=new FormData();for(const f of files.value)form.append('pdf',f);form.append('links',JSON.stringify(links.value));await $fetch(base.value,{method:'POST',headers:{'x-space-rrd':'1'},body:form,retry:0});files.value=[];links.value=[];showAdd.value=false;notify('Вложения добавлены');emit('changed');await load();}catch(e){error.value=message(e)+' Проверьте список вложений перед повтором.';}finally{busy.value=false;}}
+async function remove(a:ReviewAttachment){if(busy.value||!props.canEdit||!window.confirm('Удалить вложение из документа?'))return;busy.value=true;error.value='';try{await $fetch(`${base.value}/${a.id}`,{method:'DELETE',headers:{'x-space-rrd':'1'},retry:0});preview.value=null;notify('Вложение удалено');emit('changed');await load();}catch(e){error.value=message(e);}finally{busy.value=false;}}
 async function showPdf(a:ReviewAttachment){if(busy.value)return;busy.value=true;error.value='';preview.value=null;const g=generation;try{const data=await $fetch<ArrayBuffer>(`${base.value}/${a.id}/content`,{query:{preview:'1'},responseType:'arrayBuffer',retry:0});if(g!==generation)return;zoom.value=100;rotation.value=0;page.value=1;pages.value=1;previewName.value=a.originalName||'PDF';preview.value=new Uint8Array(data);}catch(e){if(g===generation)error.value=message(e);}finally{busy.value=false;}}
-function loaded(doc:{numPages:number}){pages.value=Math.max(1,doc.numPages);}
+function loaded(doc:{numPages:number}){pages.value=Math.max(1,doc.numPages);notify('Открыт PDF',previewName.value,'info');}
 function previewError(){error.value='Не удалось отобразить PDF. Попробуйте скачать файл.';preview.value=null;}
+
+errors(()=>error.value)
 </script>
 <template><div class="flex flex-col gap-3 min-w-0 text-sm">
  <div class="flex flex-wrap items-center gap-2"><strong class="flex-1">Вложения и ссылки</strong><UButton v-if="canEdit" icon="lucide:plus" :disabled="busy" @click="showAdd=!showAdd">{{showAdd?'Закрыть форму':'Добавить'}}</UButton><UButton variant="outline" icon="lucide:refresh-cw" :disabled="busy||loading" @click="load">Обновить</UButton></div>

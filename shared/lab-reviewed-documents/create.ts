@@ -1,9 +1,9 @@
 import { isConcrete, parseConcrete } from './concrete';
 export { isConcrete, parseConcrete };
 import { normalizeReviewDate } from './date';
-export type ReviewOption = { id:number; name:string; code?:string; hint?:string };
-export type ReviewLookup = 'objects'|'contracts'|'suppliers'|'contractors'|'layers'|'types'|'materials'|'manufacturers';
-export const reviewLookups: readonly ReviewLookup[] = ['objects','contracts','suppliers','contractors','layers','types','materials','manufacturers'];
+export type ReviewOption = { id:number; name:string; code?:string; hint?:string; group?:string };
+export type ReviewLookup = 'mixtures'|'objects'|'contracts'|'suppliers'|'contractors'|'layers'|'types'|'materials'|'manufacturers';
+export const reviewLookups: readonly ReviewLookup[] = ['mixtures','objects','contracts','suppliers','contractors','layers','types','materials','manufacturers'];
 export type ReviewStatus = 'RECOMMENDED'|'NOT_RECOMMENDED';
 export type ReviewLine = { materialId:number|null; manufacturerId:number|null };
 export type ReviewCreateInput = {
@@ -12,13 +12,20 @@ export type ReviewCreateInput = {
   mixtureDescription:string|null; documentTypeId:number; compositionNumber:string|null; status:ReviewStatus; note:string|null;
   reviewerIds:number[]; materials:ReviewLine[];
 };
+// Both spellings are in use for the quality-control guide.
+export function withoutMixture(code?:string) {
+  return ['ППР','РКК','РРК','ТК','ТР'].includes(code?.trim().toUpperCase()||'')
+}
+export function reviewToday(now=new Date()):string {
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
+}
 export function reviewCurrentYear(now=new Date()):number {
   return Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',year:'numeric'}).format(now));
 }
 /** Stable field keys are used by the form and by server-side validation errors. */
 export type ReviewField = keyof ReviewCreateInput | 'attachments';
 export type ReviewFieldErrors = Partial<Record<ReviewField,string>>;
-export type ReviewFormContext = {autoReviewer?:boolean;basis?:'none'|'contract'|'letter';layerMode?:'none'|'dictionary'|'text';documentCode?:string;allowUnchangedMixture?:boolean};
+export type ReviewFormContext = {today?:string;autoReviewer?:boolean;basis?:'none'|'contract'|'letter';layerMode?:'none'|'dictionary'|'text';documentCode?:string;allowUnchangedMixture?:boolean};
 export function collectReviewFieldErrors(r:Record<string,unknown>,year=reviewCurrentYear(),context:ReviewFormContext={}):ReviewFieldErrors {
   const errors:ReviewFieldErrors={};
   const id=(v:unknown)=>typeof v==='number'&&Number.isInteger(v)&&v>0&&v<=2147483647;
@@ -35,7 +42,8 @@ export function collectReviewFieldErrors(r:Record<string,unknown>,year=reviewCur
   text('guaranteeLetterNumber',500,'Номер гарантийного письма',context.basis==='letter');
   if(id(r.contractId)&&!blank(r.guaranteeLetterNumber))errors.guaranteeLetterNumber='Укажите только одно основание рассмотрения.';
   if(typeof r.incomingDate!=='string'||!normalizeReviewDate(r.incomingDate,year))errors.incomingDate='Укажите корректную дату входящего письма.';
-  text('incomingNumber',500,'Номер входящего письма',true);
+  else if(context.today&&normalizeReviewDate(r.incomingDate,year)!.iso>context.today)errors.incomingDate='Дата Входящего письма не может быть позже сегодняшней.';
+  text('incomingNumber',500,'Номер Входящего письма',true);
   if(!context.autoReviewer&&(!Array.isArray(r.reviewerIds)||!r.reviewerIds.length||r.reviewerIds.length>100||!r.reviewerIds.every(id)))errors.reviewerIds='Выберите проверяющих (не более 100).';
   if(!id(r.contractorId))errors.contractorId='Выберите подрядчика.';
   if(r.supplierId!=null&&!id(r.supplierId))errors.supplierId='Выберите поставщика.';
@@ -48,7 +56,7 @@ export function collectReviewFieldErrors(r:Record<string,unknown>,year=reviewCur
     const parsed=parseConcrete(r.mixtureDescription,context.documentCode==='БСМ'?'БСМ':'БСТ');
     if(parsed.error)errors.mixtureDescription=parsed.error;
   }
-  text('compositionNumber',500,'№ состава');text('note',10000,'Примечание');
+  text('compositionNumber',500,'№ Состава');text('note',10000,'Примечание');
   if(r.status!=='RECOMMENDED'&&r.status!=='NOT_RECOMMENDED')errors.status='Выберите результат рассмотрения.';
   if(!Array.isArray(r.materials)||r.materials.length>200)errors.materials='Некорректный список материалов (технический предел 200 строк).';
   else if(r.materials.some(v=>!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['materialId','manufacturerId'].includes(k))||v.materialId!=null&&!id(v.materialId)||v.manufacturerId!=null&&!id(v.manufacturerId)))errors.materials='Проверьте материал и производителя в строках состава.';
@@ -94,7 +102,7 @@ export function parseReviewCreate(raw:unknown, year=reviewCurrentYear(), session
   if(contractId&&guaranteeLetterNumber)return fail('Укажите только одно основание рассмотрения.');
   const constructionLayerId=optId(r.constructionLayerId),constructionLayerText=text(r.constructionLayerText,'Слой / конструктив',2000);
   if(constructionLayerId&&constructionLayerText)return fail('Выберите конструктив или введите текст, но не оба варианта.');
-  return {objectId:id(r.objectId),...(Object.hasOwn(r,'additionalObjectId')?{additionalObjectId:optId(r.additionalObjectId)}:{}),contractId,guaranteeLetterNumber,incomingDate:date.display,incomingNumber:text(r.incomingNumber,'Номер входящего письма',500,true)!,supplierId:optId(r.supplierId),contractorId:id(r.contractorId),constructionLayerId,constructionLayerText,mixtureDescription:text(r.mixtureDescription,'Смесь / карта',2000),documentTypeId:id(r.documentTypeId),compositionNumber:text(r.compositionNumber,'№ состава',500),status:r.status,note:text(r.note,'Примечание',10000),reviewerIds,materials};
+  return {objectId:id(r.objectId),...(Object.hasOwn(r,'additionalObjectId')?{additionalObjectId:optId(r.additionalObjectId)}:{}),contractId,guaranteeLetterNumber,incomingDate:date.display,incomingNumber:text(r.incomingNumber,'Номер Входящего письма',500,true)!,supplierId:optId(r.supplierId),contractorId:id(r.contractorId),constructionLayerId,constructionLayerText,mixtureDescription:text(r.mixtureDescription,'Смесь / карта',2000),documentTypeId:id(r.documentTypeId),compositionNumber:text(r.compositionNumber,'№ Состава',500),status:r.status,note:text(r.note,'Примечание',10000),reviewerIds,materials};
 }
 
 /** Repeat metadata is accepted only by the create endpoint, never by editing. */

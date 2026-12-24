@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {errors,notices}=useReviewFeedback()
+import ReviewSelect from './ReviewSelect.vue'
+import { shortName } from '~~/shared/lab-reviewed-documents/registry';
+
 type Reviewer={id:number;name:string;count:number}
 type Account={id:number;fullName:string|null;login:string|null}
 type Result={rows:Reviewer[];candidates:Account[];more:boolean}
@@ -7,7 +12,7 @@ const catalog=ref<Result|null>(null), item=ref<number|null>(null), account=ref<n
 const query=ref(''), busy=ref(false), error=ref(''), success=ref(''), searched=ref(false)
 const author=computed(()=>catalog.value?.rows.find(r=>r.id===item.value))
 const person=computed(()=>catalog.value?.candidates.find(r=>r.id===account.value))
-const label=(u:Account)=>[u.fullName,u.login,'ID '+u.id].filter(Boolean).join(' · ')
+const label=(u:Account)=>[u.fullName?shortName(u.fullName):null,u.login,'ID '+u.id].filter(Boolean).join(' · ')
 const message=(e:any)=>e?.data?.data?.message||e?.data?.message||'Не удалось получить ответ. Обновите список.'
 function clearCandidates(){
   account.value=null
@@ -28,7 +33,7 @@ async function load(search=false){
 async function link(){
   const r=author.value,u=person.value
   if(!r||!u||busy.value)return
-  if(!window.confirm(`Проверяющий «${r.name}» — это ${label(u)}?\nБудет обновлено документов, включая архивные — ${r.count}.\nПрава доступа не изменятся.`))return
+  if(!window.confirm(`Проверяющий «${shortName(r.name)}» — это ${label(u)}?\nБудет обновлено документов, включая архивные — ${r.count}.\nПрава доступа не изменятся.`))return
   busy.value=true;error.value='';success.value=''
   try{
     await $fetch(endpoint,{method:'POST',headers:{'x-space-rrd':'1'},body:{id:r.id,userId:u.id,count:r.count},retry:0})
@@ -39,6 +44,9 @@ async function link(){
   await load()
 }
 function toggle(e:Event){if((e.target as HTMLDetailsElement).open&&!catalog.value)void load()}
+
+errors(()=>error.value)
+notices(()=>success.value)
 </script>
 
 <template>
@@ -54,10 +62,8 @@ function toggle(e:Event){if((e.target as HTMLDetailsElement).open&&!catalog.valu
     </div>
     <template v-if="catalog?.rows.length">
       <label>Подпись в Excel
-        <select v-model="item" :disabled="busy" @change="selectAuthor">
-          <option :value="null">Выберите проверяющего</option>
-          <option v-for="r in catalog.rows" :key="r.id" :value="r.id">{{r.name}} · документов {{r.count}}</option>
-        </select>
+        <ReviewSelect v-model="item" class="w-full" label="Исполнитель" :disabled="busy" @change="selectAuthor"
+        :items="[{value:null,label:'Выберите исполнителя'},...catalog.rows.map(r=>({value:r.id,label:shortName(r.name)+' · документов '+r.count,search:r.name}))]"/>
       </label>
       <form v-if="author" class="history-row" @submit.prevent="load(true)">
         <input v-model="query" :disabled="busy" maxlength="120" placeholder="Фамилия или логин" aria-label="Поиск сотрудника Space" @input="clearCandidates"/>
@@ -66,10 +72,8 @@ function toggle(e:Event){if((e.target as HTMLDetailsElement).open&&!catalog.valu
       <p v-if="searched&&!catalog.candidates.length">Совпадений нет. Подпись из Excel сохранена.</p>
       <p v-if="searched&&catalog.more">Показаны первые 25 совпадений. Уточните запрос.</p>
       <label v-if="searched&&author&&catalog.candidates.length">Учётная запись
-        <select v-model="account" :disabled="busy">
-          <option :value="null">Сверьте имя и логин</option>
-          <option v-for="u in catalog.candidates" :key="u.id" :value="u.id">{{label(u)}}</option>
-        </select>
+        <ReviewSelect v-model="account" class="w-full" label="Учётная запись" :disabled="busy"
+          :items="[{value:null,label:'Сверьте имя и логин'},...catalog.candidates.map(u=>({value:u.id,label:label(u),search:u.fullName||''}))]"/>
       </label>
       <UButton v-if="person&&author" type="button" size="sm" :disabled="busy" @click="link">Привязать документы ({{author.count}})</UButton>
     </template>

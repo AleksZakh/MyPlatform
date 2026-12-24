@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {notify,errors}=useReviewFeedback()
 import {computed,onMounted,onBeforeUnmount,ref} from 'vue'
 import {displayRegistryMixture} from '~~/shared/lab-reviewed-documents/registry'
 import ReviewLookup from './ReviewLookup.vue'
@@ -7,7 +9,7 @@ import CreateReview from './CreateReview.vue'
 import {REVIEWED_DOCUMENTS_DICTIONARIES_RESOURCE as DICT} from '~~/shared/lab-reviewed-documents/catalog'
 import type {ReviewOption} from '~~/shared/lab-reviewed-documents/create'
 const props=defineProps<{fixedObject?:ReviewOption;dialog?:boolean}>()
-const tabs={documents:'Документы и составы',layers:'Слои и конструктивы',reviewers:'Проверяющие',contracts:'Договоры',contractors:'Подрядчики',suppliers:'Поставщики смеси',manufacturers:'Производители',components:'Материалы и производители'}
+const tabs={documents:'Документы и составы',layers:'Слои и конструктивы',reviewers:'Исполнители',contracts:'Договоры',contractors:'Подрядчики',suppliers:'Поставщики смеси',manufacturers:'Производители',components:'Материалы и производители'}
 type Tab=keyof typeof tabs
 type Row={id:number;name:string;detail?:string;count:number;pinned:boolean;hidden:boolean}
 type Info={name:string;fullName:string|null;note:string|null}
@@ -51,7 +53,7 @@ async function save(path:string,body:unknown){
   saving.value=true;error.value=''
   try{
     await $fetch(base+path,{method:'POST',body:body as Record<string,unknown>,headers:{'x-space-rrd':'1'},retry:0})
-    choice.value=null;search.value='';await load();emit('changed')
+    choice.value=null;search.value='';await load();notify('Изменения в карточке сохранены');emit('changed')
   }catch(e){error.value=message(e)}finally{saving.value=false}
 }
 function preference(organizationId:number,mode:'pin'|'hide'|'reset'){
@@ -69,7 +71,7 @@ async function basics(){
     if(info.value&&canEditInfo.value){
       const {name,fullName,note}=info.value
       await $fetch('/api/lab/objects/'+object.value.id,{method:'PUT',body:{name,fullName:fullName||null,note:note||null},retry:0})
-      object.value={id:object.value.id,name:name.trim()};info.value=null;emit('changed')
+      object.value={id:object.value.id,name:name.trim()};info.value=null;notify('Сведения об объекте сохранены');emit('changed')
     }else{
       const r=await $fetch<{data:Info}>('/api/lab/objects/'+object.value.id,{retry:0})
       info.value=r.data
@@ -86,7 +88,9 @@ function rowContent(r:Row){
 }
 const listed=computed(()=>rows.value.map(r=>({...r,...rowContent(r)})))
 function editor(id?:number,repeated=false){detail.value=undefined;edit.value=repeated?undefined:id;repeat.value=repeated?id:undefined;form.value=true}
-function refresh(){detail.value=undefined;form.value=false;emit('changed');void load()}
+function refresh(){notify('Реестр обновлён');detail.value=undefined;form.value=false;emit('changed');void load()}
+
+errors(()=>error.value)
 </script>
 <template>
   <section class="object-card" :class="{standalone:dialog}">

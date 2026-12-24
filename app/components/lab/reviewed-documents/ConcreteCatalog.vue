@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {errors,notices}=useReviewFeedback()
 import HandbookExport from '../HandbookExport.vue'
 import { computed, ref, onMounted } from 'vue'
 import { axes, limits, labels, prefix, valueAllowed, normalizeValue, type Axis } from '~~/shared/lab-reviewed-documents/concrete'
@@ -49,6 +51,9 @@ async function save(toggle?:Row){
   }catch(e){error.value=message(e)}
   finally{busy.value=false}
 }
+
+errors(()=>error.value)
+notices(()=>notice.value)
 </script>
 <template>
   <section class="catalog">

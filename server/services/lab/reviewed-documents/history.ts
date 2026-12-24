@@ -14,13 +14,14 @@ export async function historyChoices(db:Prisma.TransactionClient,kind:ReviewLook
   if(f.all || (!suppliers&&!contractors&&!material&&!maker))return null;
   if((suppliers||contractors)&&!obj)return null;
   if((material||maker)&&!obj&&!sup&&!f.typeId&&!f.materialId&&!f.manufacturerId)return null;
-  const item=material?sql`l."materialId"`:maker?sql`l."manufacturerId"`:suppliers?sql`d."supplierId"`:sql`d."contractorId"`;
-  const role=material?sql`o."deletedAt" IS NULL`:sql`o."isActive" AND ${maker?sql`o."isManufacturer"`:suppliers?sql`o."isSupplier"`:sql`o."isContractor"`}`;
+  const supplier=sql`CASE WHEN d."supplierId" IS NULL OR d."supplierId" IN (SELECT id FROM lab_review_counterparties WHERE btrim(name) IN ('','-','—','–','−')) THEN d."contractorId" ELSE d."supplierId" END`;
+  const item=material?sql`l."materialId"`:maker?sql`l."manufacturerId"`:suppliers?supplier:sql`d."contractorId"`;
+  const role=material?sql`o."deletedAt" IS NULL`:sql`o."isActive" AND ${maker?sql`o."isManufacturer"`:sql`(o."isSupplier" OR o."isContractor") AND btrim(o.name) NOT IN ('','-','—','–','−')`}`;
   const atObject=obj?sql`(d."objectId"=${obj}::int OR d.id IN
     (SELECT "documentId" FROM rrd_additional_objects WHERE "objectId"=${obj}::int))`:sql`false`;
   const filters=material||maker?sql`
       AND d.status='RECOMMENDED'
-      ${optional(sup,sql`d."supplierId"`)}
+      ${optional(sup,supplier)}
       ${optional(f.typeId,sql`d."documentTypeId"`)}
       ${optional(material?f.manufacturerId:f.materialId,material?sql`l."manufacturerId"`:sql`l."materialId"`)}
       ${!sup&&!f.typeId&&!f.materialId&&!f.manufacturerId?sql`AND ${atObject}`:Prisma.empty}`

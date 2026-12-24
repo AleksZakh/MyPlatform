@@ -1,4 +1,4 @@
-export const reportGroups={month:'По месяцам',types:'Коды документов',materials:'Материалы',manufacturers:'Производители',objects:'Объекты',contracts:'Договоры',reviewers:'Проверяющие',suppliers:'Поставщики смеси',contractors:'Подрядчики'} as const;
+export const reportGroups={month:'По месяцам',types:'Коды документов',materials:'Материалы',manufacturers:'Производители',objects:'Объекты',contracts:'Договоры',reviewers:'Исполнители',suppliers:'Поставщики смеси',contractors:'Подрядчики'} as const;
 export type ReportGroupKey=keyof typeof reportGroups;
 export type ReportPeriod={dateFrom:string;dateTo:string};
 export type ReportGroupRow={key:string;name:string;documents:number;recommended:number;notRecommended:number;components:number};

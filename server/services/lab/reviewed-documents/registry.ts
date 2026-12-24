@@ -1,7 +1,14 @@
 import {createError} from 'h3';
 import type {Prisma} from '@prisma/client';
 import {normalizeReviewDate} from '~~/shared/lab-reviewed-documents/date';
-import {registryColumns,registryTextFilters,registryChoiceFields,type RegistryTextFilter,type RegistryChoiceField} from '~~/shared/lab-reviewed-documents/registry';
+import {emptySupplierNames,registryTextFilters,registryChoiceFields,type RegistryTextFilter,type RegistryChoiceField} from '~~/shared/lab-reviewed-documents/registry';
+function bySupplier(filter:Prisma.LabReviewCounterpartyWhereInput):Prisma.LabReviewedDocumentWhereInput {
+  const placeholder={name:{in:emptySupplierNames}}
+  return {OR:[
+    {supplier:{is:{AND:[filter,{NOT:placeholder}]}}},
+    {contractor:filter, OR:[{supplierId:null},{supplier:placeholder}]}
+  ]}
+}
 type Where=Prisma.LabReviewedDocumentWhereInput;
 type Order=Prisma.LabReviewedDocumentOrderByWithRelationInput;
 const bad=(message:string):never=>{throw createError({statusCode:400,message,data:{message}})};
@@ -23,7 +30,7 @@ function fieldWhere(key:RegistryTextFilter,s:string):Where {
     case 'object':return {OR:[{object:{name:f}},{additionalObjects:{some:{object:{name:f}}}}]};
     case 'incomingNumber':return {incomingNumber:f};
     case 'reviewers':return {OR:[{reviewers:{some:{user:{OR:[{fullName:f},{login:f}]}}}},{pendingReviewer:{name:f}}]};
-    case 'supplier':return {supplier:{name:f}};
+    case 'supplier':return bySupplier({name:f});
     case 'contractor':return {contractor:{name:f}};
     case 'layer':return {OR:[{constructionLayer:{name:f}},{constructionLayerText:f}]};
     case 'mixture':{const plain=s.replace(/F([₁₂])(?=\s+\d)/gi,(_,index:string)=>index==='₁'?'F1':'F2');return plain===s?{mixtureDescription:f}:{OR:[{mixtureDescription:f},{documentType:{code:'БСТ'},mixtureDescription:contains(plain)}]};}
@@ -49,7 +56,7 @@ function choiceWhere(k:RegistryChoiceField,c:Choice):Where {
   if('history' in c)return {pendingReviewerId:c.history};
   if('id' in c){const id=c.id;switch(k){
     case 'basis':return {contractId:id};case 'object':return {OR:[{objectId:id},{additionalObjects:{some:{objectId:id}}}]};case 'reviewers':return {reviewers:{some:{userId:id}}};
-    case 'supplier':return {supplierId:id};case 'contractor':return {contractorId:id};case 'layer':return {constructionLayerId:id};case 'code':return {documentTypeId:id};
+    case 'supplier':return bySupplier({id});case 'contractor':return {contractorId:id};case 'layer':return {constructionLayerId:id};case 'code':return {documentTypeId:id};
     default:return bad('Некорректное значение из списка.');
   }}
   const literal=c.literal;switch(k){
@@ -69,24 +76,25 @@ export function registryQuery(q:Record<string,unknown>,fullView:boolean){
   if(from||to)terms.push({incomingDate:{...(from?{gte:from}:{}),...(to?{lte:to}:{})}});
   const fields=registryTextFilters.filter(k=>fullView||!['materials','manufacturers'].includes(k));
   // Neither text nor selected IDs may expose hidden fields through a count or export.
-  if(!fullView&&(text(q.materials)||text(q.manufacturers)||q.materialsChoice!==undefined&&q.materialsChoice!==''||q.manufacturersChoice!==undefined&&q.manufacturersChoice!==''))throw createError({statusCode:403,message:'Фильтр недоступен.'});
+  if(!fullView&&(q.materialIds||text(q.materials)||text(q.manufacturers)||q.materialsChoice!==undefined&&q.materialsChoice!==''||q.manufacturersChoice!==undefined&&q.manufacturersChoice!==''))throw createError({statusCode:403,message:'Фильтр недоступен.'});
   const choices=new Map<RegistryChoiceField,Choice>();
   for(const k of registryChoiceFields){const c=parseChoice(k,q[`${k}Choice`]);if(c){if(text(q[k]))return bad('Выберите значение из списка или введите текст, но не оба варианта.');choices.set(k,c);}}
   for(const k of fields){if(k==='materials'||k==='manufacturers')continue;const v=text(q[k]);const c=k==='note'?undefined:choices.get(k);if(c&&k!=='note')terms.push(choiceWhere(k,c));else if(v)terms.push(fieldWhere(k,v));}
   if(fullView){const m=text(q.materials),p=text(q.manufacturers),mc=choices.get('materials'),pc=choices.get('manufacturers');
-    if(m||p||mc||pc)terms.push({materials:{some:{...(mc&&'id' in mc?{materialId:mc.id}:m?{material:{name:contains(m)}}:{}),...(pc&&'id' in pc?{manufacturerId:pc.id}:p?{manufacturer:{name:contains(p)}}:{})}}});}
+    const selected=text(q.materialIds,1100);
+    const ids=selected?selected.split(',').map(recordId):[];
+    if(ids.length>100||ids.length&&(m||mc))return bad('Некорректный выбор материалов.');
+    if(ids.length||m||p||mc||pc)terms.push({materials:{some:{...(ids.length?{materialId:{in:ids}}:mc&&'id' in mc?{materialId:mc.id}:m?{material:{name:contains(m)}}:{}),...(pc&&'id' in pc?{manufacturerId:pc.id}:p?{manufacturer:{name:contains(p)}}:{})}}});}
   if(search){const alternatives=fields.map(k=>fieldWhere(k,search));
     if(/^\d{1,10}$/.test(search)&&Number(search)>0&&Number(search)<=2147483647)alternatives.push({id:Number(search)},{sequenceNumber:Number(search)});
     const d=/^\d{1,2}[./-]\d{1,2}[./-]\d{4}$/.test(search)?normalizeReviewDate(search,0):null;if(d)alternatives.push({incomingDate:new Date(`${d.iso}T00:00:00.000Z`)});
     const seq=/^(\d{1,10})\s+(.+)$/.exec(search);if(seq&&Number(seq[1])>0&&Number(seq[1])<=2147483647)alternatives.push({sequenceNumber:Number(seq[1]),documentType:{code:contains(seq[2]!)}});
     terms.push({OR:alternatives});
   }
-  const sort=text(q.sort,30)||'createdAt',dir=text(q.dir,4)||'desc';
-  if((dir!=='asc'&&dir!=='desc')||!registryColumns.some(c=>c.key===sort&&c.sortable))return bad('Некорректная сортировка.');
-  const sortMap:Record<string,Order[]>={createdAt:[{createdAt:dir}],id:[{id:dir}],object:[{object:{name:dir}}],incomingDate:[{incomingDate:dir}],incomingNumber:[{incomingNumber:dir}],supplier:[{supplier:{name:dir}}],contractor:[{contractor:{name:dir}}],mixture:[{mixtureDescription:dir}],code:[{documentType:{code:dir}},{sequenceNumber:dir}],composition:[{compositionNumber:dir}],status:[{status:dir}],note:[{note:dir}]};
-  const orderBy=[...sortMap[sort]!,...(sort==='id'?[]:[{id:'desc' as const}])];
+  // Ignore sort preferences left by older clients, including saved links.
+  const orderBy:Order[]=[{createdAt:'desc'},{id:'desc'}];
   const where:Where={archivedAt:null,...(terms.length?{AND:terms}:{})};
-  return {page,pageSize,where,orderBy,filtered:terms.length>0||sort!=='createdAt'||dir!=='desc'};
+  return {page,pageSize,where,orderBy,filtered:terms.length>0};
 }
 export function registrySelect(fullView:boolean,adminView=false){return {...(fullView&&adminView?{createdAt:true,createdBy:{select:{fullName:true,login:true}}} as const:{}),id:true,sequenceNumber:true,incomingDate:true,incomingNumber:true,status:true,guaranteeLetterNumber:true,object:{select:{name:true}},additionalObjects:{select:{object:{select:{name:true}}}},contractObject:{select:{contract:{select:{number:true}}}},documentType:{select:{code:true}},contractor:{select:{name:true}},supplier:{select:{name:true}},constructionLayer:{select:{name:true}},constructionLayerText:true,mixtureDescription:true,compositionNumber:true,note:true,_count:fullView?{select:{attachments:true}}:false,materials:fullView?{orderBy:{position:'asc' as const},select:{position:true,material:{select:{name:true}},manufacturer:{select:{name:true}}}}:false,pendingReviewer:{select:{name:true}},reviewers:{select:{user:{select:{fullName:true,login:true}}}}} as const;}
 export function registryRow<T extends {incomingDate:Date;object:{name:string};additionalObjects?:{object:{name:string}}[]}>(r:T){

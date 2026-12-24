@@ -17,7 +17,12 @@ export default defineEventHandler(async event=>{
  }else if(q.kind==='registry'){
   let adminView=false;try{await requirePermission(event,RESOURCE,'UPDATE',{auditDenial:false});await requirePermission(event,RESOURCE,'DELETE',{auditDenial:false});for(const [resource,action] of RRD_SERVICE_FIELD_ACTIONS)await requirePermission(event,resource,action,{auditDenial:false});adminView=true;}catch(e:unknown){if((e as {statusCode?:number})?.statusCode!==403)throw e;}
   const {where,orderBy}=registryQuery(q,true);
-  buffer=await readReview(event,prisma,()=>registryWorkbook(prisma,where,orderBy,adminView),'Экспорт отфильтрованного реестра РРД','rrd.record.export',undefined,'EXPORT');
+  if(q.columnMode!==undefined||q.columns!==undefined){
+   const {exportColumns,writeRegistry}=await import('~~/server/services/lab/reviewed-documents/registry-export');
+   const spec=exportColumns(q.columnMode,q.columns,adminView);
+   buffer=await readReview(event,prisma,()=>writeRegistry(prisma,where,spec,adminView),
+    'Экспорт РРД — '+(spec.visible?'как в таблице':'все поля реестра'),'rrd.record.export',undefined,'EXPORT');
+  }else buffer=await readReview(event,prisma,()=>registryWorkbook(prisma,where,orderBy,adminView),'Экспорт отфильтрованного реестра РРД','rrd.record.export',undefined,'EXPORT');
   filename='Space-RRD-registry.xlsx';
  }else throw createError({statusCode:400,message:'Неизвестный вид отчёта.'});
  setHeader(event,'Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');setHeader(event,'Content-Disposition',`attachment; filename="${filename}"`);setHeader(event,'X-Content-Type-Options','nosniff');return buffer;

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import {useReviewFeedback} from './reviewFeedback'
+const {notify}=useReviewFeedback()
+import ReviewSelect from './ReviewSelect.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   axisOf, changeKind, formatConcrete, methodName, typedKind, warningsFor,
@@ -40,6 +43,7 @@ function input(raw:string){
 }
 function chooseKind(kind:ConcreteKind){
   if(values.value.kind===kind)return
+  notify('Тип смеси',kind,'info')
   emit('update:kind',kind)
   if(props.parsed.phase==='empty')return
   const raw=props.modelValue
@@ -62,6 +66,9 @@ async function copy(){
   try{await navigator.clipboard.writeText(text);copyStatus.value='Скопировано'}
   catch{copyStatus.value='Выделите наименование и нажмите Ctrl+C'}
 }
+
+watch(copyStatus,msg=>{if(msg)notify(msg,'','info')})
+watch(unavailable,v=>{if(v)notify('Списки значений недоступны','Можно ввести характеристики вручную.','warning')})
 </script>
 
 <template>
@@ -76,17 +83,45 @@ async function copy(){
         <span>Тип бетонной смеси</span>
         <div class="switch" role="group" aria-label="Тип бетонной смеси">
           <button v-for="[code,label] in choices" :key="code" type="button" :aria-pressed="values.kind===code" @click="chooseKind(code)">
-            <b>{{ code }}</b> {{ label }}
+            <b>{{ code }}</b> <span>{{ label }}</span>
           </button>
         </div>
       </div>
       <label>Характеристики смеси
         <span class="entry">
           <input :value="modelValue" maxlength="2000" :aria-invalid="blocked||!!issue" aria-label="Характеристики смеси"
-            placeholder="30 4 1300 8  или  В30 П4 F₁ 300 W8" autocomplete="off" :spellcheck="false" @input="input(read($event))"/>
+            placeholder="30 4 1300 8" autocomplete="off" :spellcheck="false" @input="input(read($event))"/>
           <button v-if="modelValue" type="button" aria-label="Очистить характеристики" @click="input('')">×</button>
         </span>
       </label>
+      <div class="fields">
+        <div class="rrd-param">Класс прочности
+          <ReviewSelect label="Класс прочности" :model-value="values.b" :disabled="invalid||!catalog" :class="{warn:notices['B']}"
+              :items="[{value:'',label:'В —'},...options('B',values.b).map(x=>({value:x,label:'В'+x}))]"
+              @update:model-value="set({b:$event})"/>
+        </div>
+        <div class="rrd-param">Подвижность
+          <ReviewSelect label="Подвижность" :model-value="values.p" :disabled="invalid||!catalog" :class="{warn:notices['P']}"
+              :items="[{value:'',label:'П —'},...options('P',values.p).map(x=>({value:x,label:'П'+x}))]"
+              @update:model-value="set({p:$event})"/>
+        </div>
+        <div>
+          <span>Морозостойкость</span>
+          <div class="pair">
+            <ReviewSelect label="Метод испытания" :model-value="values.m" :disabled="invalid" :class="{warn:parsed.phase==='method'}"
+              :items="[{value:'',label:'Метод'},{value:'1',label:'F₁',search:'1 F1'},{value:'2',label:'F₂',search:'2 F2'}]"
+              @update:model-value="method($event as Method)"/>
+            <ReviewSelect label="Марка морозостойкости" :model-value="values.f" :disabled="invalid||!catalog||!values.m" :class="{warn:notices[axis]}"
+              :items="[{value:'',label:'Марка'},...options(axis,values.f).map(x=>({value:x,label:''+x}))]"
+              @update:model-value="set({f:$event})"/>
+          </div>
+        </div>
+        <div class="rrd-param">Водонепроницаемость
+          <ReviewSelect label="Водонепроницаемость" :model-value="values.w" :disabled="invalid||!catalog" :class="{warn:notices['W']}"
+              :items="[{value:'',label:'W —'},...options('W',values.w).map(x=>({value:x,label:'W'+x}))]"
+              @update:model-value="set({w:$event})"/>
+        </div>
+      </div>
     </div>
     <div v-if="help||(!modelValue&&!unchanged)" class="examples">
       <span>Примеры ввода</span>
@@ -108,45 +143,13 @@ async function copy(){
           <span>{{ legacy?'В реестре сейчас':'Наименование в реестре' }}</span>
           <div class="name" aria-live="polite">
             <strong v-if="preview">{{ preview }}</strong>
-            <span v-else>{{ parsed.phase==='empty'?'Введите строку или выберите характеристики ниже':'Ожидается уточнение' }}</span>
+            <span v-else>{{ parsed.phase==='empty'?'Введите строку или выберите характеристики из списка':'Ожидается уточнение' }}</span>
             <button v-if="preview" type="button" class="copy" aria-label="Копировать наименование" title="Копировать наименование" @click="copy"><Icon name="lucide:copy" size="16"/></button>
             <small role="status">{{ copyStatus }}</small>
           </div>
         </div>
         <span v-if="legacy" class="badge">Без изменений</span>
         <span v-else-if="parsed.phase==='ready'" class="badge" :class="{warn:Object.keys(notices).length}">{{ Object.keys(notices).length?'Проверьте значения':values.m?'Полная запись':'Короткая запись' }}</span>
-      </div>
-      <div class="fields">
-        <label>Класс прочности
-          <select aria-label="Класс прочности" :value="values.b" :disabled="invalid||!catalog" :class="{warn:notices.B}" @change="set({b:read($event)})">
-            <option value="">В —</option>
-            <option v-for="x in options('B',values.b)" :key="x" :value="x">В{{ x }}</option>
-          </select>
-        </label>
-        <label>Подвижность
-          <select aria-label="Подвижность" :value="values.p" :disabled="invalid||!catalog" :class="{warn:notices.P}" @change="set({p:read($event)})">
-            <option value="">П —</option>
-            <option v-for="x in options('P',values.p)" :key="x" :value="x">П{{ x }}</option>
-          </select>
-        </label>
-        <div>
-          <span>Морозостойкость</span>
-          <div class="pair">
-            <select aria-label="Метод испытания" :value="values.m" :disabled="invalid" :class="{warn:parsed.phase==='method'}" @change="method(read($event) as Method)">
-              <option value="">Метод</option><option value="1">F₁</option><option value="2">F₂</option>
-            </select>
-            <select aria-label="Марка морозостойкости" :value="values.f" :disabled="invalid||!catalog||!values.m" :class="{warn:notices[axis]}" @change="set({f:read($event)})">
-              <option value="">Марка</option>
-              <option v-for="x in options(axis,values.f)" :key="x" :value="x">{{ x }}</option>
-            </select>
-          </div>
-        </div>
-        <label>Водонепроницаемость
-          <select aria-label="Водонепроницаемость" :value="values.w" :disabled="invalid||!catalog" :class="{warn:notices.W}" @change="set({w:read($event)})">
-            <option value="">W —</option>
-            <option v-for="x in options('W',values.w)" :key="x" :value="x">W{{ x }}</option>
-          </select>
-        </label>
       </div>
     </div>
     <div v-if="loading" role="status">Загрузка списка № 11…</div>
@@ -167,20 +170,20 @@ async function copy(){
 .top,.fields{display:grid;gap:12px;grid-template-columns:minmax(326px,38%) minmax(0,1fr)}
 .mix label,.top>div,.fields>div{display:flex;flex-direction:column;gap:4px;min-width:0}
 .switch{border:1px solid var(--border);border-radius:7px;padding:2px;background:var(--ui-bg-elevated,#f4f7fb);gap:2px}
-.mix button{cursor:pointer}.mix button:disabled,.mix select:disabled{opacity:.62;cursor:default}
+.mix button{cursor:pointer}.mix button:disabled,.mix .rrd-select:disabled{opacity:.62;cursor:default}
 .switch button,.choices button{padding:5px 7px;border-radius:5px;border:1px solid transparent;line-height:17px;flex:auto;white-space:nowrap}
 .switch button[aria-pressed=true],.choices button{border-color:currentColor;background:var(--bg);color:var(--blue)}
-.mix select,.mix input{color:inherit;border:1px solid var(--border);border-radius:6px;box-sizing:border-box;min-width:0;width:100%;padding:5px 7px;background:var(--bg);font-size:14px;height:33px}
+.mix .rrd-select,.mix input{color:inherit;border:1px solid var(--border);border-radius:6px;box-sizing:border-box;min-width:0;width:100%;padding:5px 7px;background:var(--bg);font-size:14px;height:33px}
 .entry{position:relative}.entry input{height:35px;padding-right:30px;font-size:15px;letter-spacing:.03em}
 .entry button{position:absolute;right:7px;font-size:20px;padding:0 4px;color:var(--muted)}
 .mix :is(input,button,select):focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .box{border-radius:8px;overflow:hidden;border:1px solid color-mix(in srgb,var(--blue) 34%,var(--border))}
 .result{background:color-mix(in srgb,var(--blue) 6%,var(--bg));padding:8px 12px;border-bottom:1px solid var(--border)}
-.result>div{min-width:0}.name{overflow-wrap:anywhere}.name strong{font-size:19px;line-height:1.35;user-select:all}
+.result>div{min-width:0}.name{overflow-wrap:anywhere}.name strong{font-size:13px;font-weight:700;line-height:1.4;user-select:all}
 .badge{font-size:11px;border-radius:20px;padding:3px 8px;color:var(--ui-success,#137755);background:color-mix(in srgb,currentColor 10%,var(--bg))}
 .fields{grid-template-columns:1fr 1fr 1.45fr 1.18fr;padding:9px 12px 11px}
-.pair select:first-child{width:46%}.pair select:last-child{flex:1}
-.hint,.fields,.result>div>span{color:var(--muted)}.fields select{color:var(--ink);font-weight:600}
+.pair .rrd-select:first-child{width:46%}.pair .rrd-select:last-child{flex:1}
+.hint,.fields,.result>div>span{color:var(--muted)}.fields .rrd-select{color:var(--ink);font-weight:600}
 .link{color:var(--blue);font-size:12px}.link:hover{text-decoration:underline}
 .attention,.mix .warn{color:var(--amber);border-color:currentColor}
 .attention{background:color-mix(in srgb,var(--amber) 8%,var(--bg));padding:6px 10px;border-radius:6px}
@@ -199,9 +202,35 @@ async function copy(){
 .switch button{padding-block:8px}
 .entry input{height:41px;font-weight:450;font-size:16px;letter-spacing:.035em;padding-left:12px}
 .result{padding:11px 16px;background:color-mix(in srgb,var(--blue) 7%,var(--bg))}
-.name strong{font-size:clamp(20px,2.3cqw,26px);letter-spacing:.01em;color:color-mix(in srgb,var(--ink) 68%,var(--blue))}
+.name strong{letter-spacing:.01em;color:color-mix(in srgb,var(--ink) 68%,var(--blue))}
 .badge{font-size:12px;font-weight:600}
-.fields{padding:12px 16px;gap:20px}.fields select{font-size:15px;height:36px}
+.top{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr) minmax(0,2fr);gap:12px;align-items:end}
+.top .fields{display:grid;padding:0;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,.94fr) minmax(0,1.62fr) minmax(0,1.38fr);align-items:end;font-size:12px;line-height:1.25}
+.top .fields :deep(.rrd-select),.top .entry input{height:36px;font-size:13px;padding-inline:6px;letter-spacing:normal}
+.top .entry input{padding-right:29px}
+.top .switch button{font-size:12px;padding:6px 4px}
+.top .switch{height:36px}
+.top .fields .pair{gap:5px}
+.top .fields .pair :deep(.rrd-select:first-child){width:49%}
+.top .fields :deep(.rrd-select){display:flex;align-items:center;gap:2px;padding-inline:6px;width:100%;min-width:0}
+.top .fields :deep(.rrd-select [data-slot="trailing"]){position:static;margin-left:auto;padding:0;flex:none}
+.top .fields :deep(.rrd-select [data-slot="value"]){min-width:0}
+.top .fields .pair :deep(.rrd-select){padding-inline:3px}
+.top .fields .pair :deep(.rrd-select:first-child){flex:none;width:49%}
+.top .fields .pair :deep(.rrd-select:last-child){flex:1;width:0}
+
+.top .fields label,.top .fields>div{overflow-wrap:anywhere}
+.result{border-bottom:0}
+@container(max-width:1080px){
+ .top{grid-template-columns:1fr 1fr}
+ .top>div:first-child{grid-column:1/-1;max-width:330px}
+ .top .fields{gap:5px;font-size:11px}
+}
+@container(max-width:950px){
+ .top{grid-template-columns:minmax(0,1fr)}
+ .top .fields{gap:9px;font-size:12px}
+}
+@container(max-width:490px){.top .fields{grid-template-columns:1fr 1fr}.top .switch{height:auto}}
 .hint{font-size:12px}
-@container(max-width:720px){.top,.fields{gap:10px}.fields,.result{padding:10px}.name strong{font-size:18px}}
+@container(max-width:720px){.top,.fields{gap:10px}.fields,.result{padding:10px}}
 </style>
